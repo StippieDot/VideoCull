@@ -46,6 +46,8 @@ The search works in two steps, sound first and pictures second, because reading 
 
 Sound alone is not enough: two videos with the same song, or the same studio jingle, share sound but not footage. That is why every stretch is also checked with pictures, and why the list separates pairs whose pictures match from pairs that only sound alike. The picture checks are kept, so a later search only checks stretches it has not checked before or whose files changed.
 
+Pictures are compared by what they show, not by how bright they are, as in duplicate review. Two duplicate settings apply here too: **Ignore black bars** also matches a picture with black bars to the same picture without them, and **Compare flipped videos** also matches a mirrored picture. Blank frames, such as a black screen or a fade, are always skipped, whatever **Skip blank frames** is set to: cuts often land on fades, and one fade matches any other.
+
 Two settings keep common sound out before any picture is read:
 
 - **Minimum shared part** (40% by default): a pair is only checked when the shared sound covers at least this share of the shorter video, or lasts five minutes. This drops videos that share only an intro or outro, and still finds two long recordings that overlap. A short clip that lies completely inside a long video shares 100% of itself, so it is always found.

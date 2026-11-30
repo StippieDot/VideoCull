@@ -825,7 +825,7 @@ export default function SettingsModal({ initialTab = 'general', tabRequestId = 0
                       <div className="settings-card settings-card-grid">
                         <SwitchRow
                           label="Ignore black bars"
-                          help="Matches copies that only differ by black bars above, below or beside the picture."
+                          help="Matches copies, and the pictures of partial clips, that only differ by black bars above, below or beside the picture."
                           checked={localSettings.duplicates.matchBlackBars}
                           onChange={(checked) => handleDuplicateChange('matchBlackBars', checked)}
                         />

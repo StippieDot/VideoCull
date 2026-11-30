@@ -244,7 +244,7 @@ async function searchSharedSound(tracks, skipPairKeys, workerCount, run, sendPro
  * that; could not be checked with fewer usable checks or when the shorter video shows a still. With
  * `compareFlipped` the mirrored picture of the shorter video counts too.
  */
-function judgeSegmentPictures(checks, { compareFlipped = false } = {}) {
+function judgeSegmentPictures(checks, { compareFlipped = false, matchBlackBars = true } = {}) {
   const usable = checks.filter((check) => check.frame && check.burst.length > 0
     && frameDarkRatio(check.frame.primary) < DARK_FRAME_RATIO
     && lumaRange(check.frame.primary) > BLANK_FRAME_MAX_LUMA_RANGE);
@@ -256,8 +256,10 @@ function judgeSegmentPictures(checks, { compareFlipped = false } = {}) {
   )));
   if (still) return { state: 'unconfirmed', pictureSimilarity: null, checks: usable.length, still: true };
 
-  const borderShort = detectBorder(usable.map((check) => check.frame.analysis), MIN_USABLE_CHECKS);
-  const borderOther = detectBorder(usable.flatMap((check) => check.burst.map((frame) => frame.analysis)), MIN_USABLE_CHECKS);
+  // The Match black bars setting, as in duplicate matching. Blank frames are always skipped above:
+  // cuts land on fades, and one fade matches any other.
+  const borderShort = matchBlackBars ? detectBorder(usable.map((check) => check.frame.analysis), MIN_USABLE_CHECKS) : null;
+  const borderOther = matchBlackBars ? detectBorder(usable.flatMap((check) => check.burst.map((frame) => frame.analysis)), MIN_USABLE_CHECKS) : null;
   // Hashes per check, for the full picture and, with bars, for the picture inside them.
   const shortHashes = (crop) => usable.map((check) => {
     const picture = crop ? cropToPrimary(check.frame.analysis, borderShort) : check.frame.primary;
@@ -302,12 +304,12 @@ async function checkSegmentPictures(shorter, other, segment, settings, run, exec
     }
     checks.push({ frame, burst });
   }
-  return { ...judgeSegmentPictures(checks, { compareFlipped: settings.compareFlipped }), readAll };
+  return { ...judgeSegmentPictures(checks, { compareFlipped: settings.compareFlipped, matchBlackBars: settings.matchBlackBars !== false }), readAll };
 }
 
 /** Like `checkSegmentPictures`, with verdicts from earlier runs reused and new complete ones kept. */
 async function storedSegmentPictures(pictureChecks, shorter, other, segment, settings, run, executionOptions) {
-  const key = pictureCheckKey(shorter, other, segment, settings.compareFlipped);
+  const key = pictureCheckKey(shorter, other, segment, settings.compareFlipped, settings.matchBlackBars !== false);
   const stored = pictureChecks?.get(key);
   if (stored) {
     pictureChecks.set(key, stored);

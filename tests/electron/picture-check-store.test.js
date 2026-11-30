@@ -12,6 +12,12 @@ describe('picture check store', () => {
   beforeEach(() => { rootDir = fs.mkdtempSync(path.join(os.tmpdir(), 'picture-check-store-')); });
   afterEach(() => fs.rmSync(rootDir, { recursive: true, force: true }));
 
+  test('matching black bars keeps the key verdicts had before; turning it off gives a new one', () => {
+    const args = [{ id: 'a', date: 1 }, { id: 'b', date: 2 }, { startShort: 1, startOther: 2.5, lengthSecs: 30 }, false];
+    expect(pictureCheckKey(...args, true)).toBe(key);
+    expect(pictureCheckKey(...args, false)).not.toBe(key);
+  });
+
   test('a saved verdict is read back by a new store and gone after clear', async () => {
     const store = createPictureCheckStore({ rootDir, writeJsonFile });
     await store.load();
