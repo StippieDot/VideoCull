@@ -302,6 +302,8 @@ export interface DuplicateSettings {
    * video without counting: intros and outros. Only labels results; the search does not use it.
    */
   partialClipEdgeSecs: number;
+  /** Experimental: partial clip cards suggest a keeper and the videos that can go. */
+  partialClipKeeper: boolean;
   maxSamplingDuration: number;
   retryFailedFingerprintExtraction: boolean;
   checkpointIntervalMinutes: number;

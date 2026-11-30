@@ -93,6 +93,7 @@ export const DEFAULT_DUPLICATE_SETTINGS: DuplicateSettings = {
   partialClipMinShare: 40,
   partialClipCommonLimit: 25,
   partialClipEdgeSecs: 10,
+  partialClipKeeper: true,
   maxSamplingDuration: 0,
   retryFailedFingerprintExtraction: false,
   checkpointIntervalMinutes: 5,

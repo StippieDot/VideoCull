@@ -330,6 +330,8 @@ export interface ClipCardOptions {
   codecOrder: string[];
   /** By partialClipCopyKey; see the store's partialClipKeepers. */
   chosenKeepers?: Record<string, string>;
+  /** The experimental partialClipKeeper setting; off leaves every card without keeper or deletions. */
+  suggestKeepers?: boolean;
 }
 
 const bitrateOf = (video: Video) => video.videoBitrate ?? video.totalBitrate ?? 0;
@@ -373,7 +375,7 @@ export function suggestKeeper(
 const pairScore = (clip: PartialClip) => clip.pictureSimilarity ?? clip.soundSimilarity;
 
 /** Every card of a result, unfiltered and in no particular order. */
-export function buildClipCards(entries: PartialClipEntry[], videosById: Map<string, Video>, { edgeSecs, keeperOrder, codecOrder, chosenKeepers }: ClipCardOptions): ClipCardData[] {
+export function buildClipCards(entries: PartialClipEntry[], videosById: Map<string, Video>, { edgeSecs, keeperOrder, codecOrder, chosenKeepers, suggestKeepers = true }: ClipCardOptions): ClipCardData[] {
   const kindOf = (clip: PartialClip): ClipKind => {
     const shorter = videosById.get(clip.shorterId);
     const longer = videosById.get(clip.shorterId === clip.aId ? clip.bId : clip.aId);
@@ -386,7 +388,9 @@ export function buildClipCards(entries: PartialClipEntry[], videosById: Map<stri
     if (lanes.length < 2) return [];
     const primaries = list.map((entry) => entry.primary);
     const size = (lane: Lane) => lane.video.sizeBytes ?? 0;
-    const keeper = suggestKeeper(lanes, keeperOrder, codecOrder, chosenKeepers);
+    const keeper = suggestKeepers
+      ? suggestKeeper(lanes, keeperOrder, codecOrder, chosenKeepers)
+      : { keeperId: lanes[0]!.video.id, keeperSelected: false, copyIds: [], deleteIds: [], betterPictureIds: [] };
     return [{
       entries: list,
       lanes,
@@ -437,18 +441,20 @@ export function usePartialClipCards() {
   const keeperOrder = useStore((s) => s.settings.duplicates.keeperOrder);
   const codecOrder = useStore((s) => s.settings.duplicates.codecOrder);
   const chosenKeepers = useStore((s) => s.partialClipKeepers);
+  const suggestKeepers = useStore((s) => s.settings.duplicates.partialClipKeeper);
   const pathFilter = useStore((s) => s.duplicatePathFilter);
   const kinds = useStore((s) => s.partialClipKinds);
-  const sortBy = useStore((s) => s.partialClipSortBy);
+  // Without suggestions nothing is to free, so that sort would order nothing.
+  const sortBy = useStore((s) => (!s.settings.duplicates.partialClipKeeper && s.partialClipSortBy === 'spaceToFree' ? 'sharedLength' : s.partialClipSortBy));
   const sortOrder = useStore((s) => s.partialClipSortOrder);
   const videosById = useMemo(() => new Map(videos.map((video) => [video.id, video])), [videos]);
   const cards = useMemo(
-    () => buildClipCards(mergeClipsByDuplicateGroup(clips ?? [], groups), videosById, { edgeSecs, keeperOrder, codecOrder, chosenKeepers }),
-    [chosenKeepers, clips, codecOrder, edgeSecs, groups, keeperOrder, videosById],
+    () => buildClipCards(mergeClipsByDuplicateGroup(clips ?? [], groups), videosById, { edgeSecs, keeperOrder, codecOrder, chosenKeepers, suggestKeepers }),
+    [chosenKeepers, clips, codecOrder, edgeSecs, groups, keeperOrder, suggestKeepers, videosById],
   );
   const matching = useMemo(() => cards.filter((card) => matchesPathFilter(card, pathFilter)), [cards, pathFilter]);
   const shown = useMemo(() => filterAndSortCards(matching, { kinds, sortBy, sortOrder }), [kinds, matching, sortBy, sortOrder]);
-  return { videosById, edgeSecs, cards, matching, shown };
+  return { videosById, edgeSecs, cards, matching, shown, suggestKeepers, sortBy };
 }
 
 function matchLabel(clip: PartialClip): string {

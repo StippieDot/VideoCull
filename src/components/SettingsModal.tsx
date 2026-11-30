@@ -914,6 +914,12 @@ export default function SettingsModal({ initialTab = 'general', tabRequestId = 0
                                 </div>
                               )}
                             </SettingRow>
+                            <SwitchRow
+                              label="Suggest a keeper (experimental)"
+                              help="Each entry suggests a video to keep and selects for deletion the copies and the videos whose footage all lies inside it. Off shows the matches only."
+                              checked={localSettings.duplicates.partialClipKeeper}
+                              onChange={(checked) => handleDuplicateChange('partialClipKeeper', checked)}
+                            />
                           </>
                         )}
                       </div>

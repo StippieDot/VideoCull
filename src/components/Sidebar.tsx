@@ -167,7 +167,7 @@ function SidebarDuplicateSection({
   const partialClipKinds = useStore((s) => s.partialClipKinds);
   const togglePartialClipKind = useStore((s) => s.togglePartialClipKind);
   // Counted as the list shows them: one card per set of related videos, after the filters.
-  const { matching: partialMatching, shown: partialShown } = usePartialClipCards();
+  const { matching: partialMatching, shown: partialShown, suggestKeepers, sortBy: partialSortShown } = usePartialClipCards();
   const partialEntryCount = partialShown.length;
   const summaryStats = useMemo(() => {
     if (partialClipsMode) {
@@ -176,7 +176,9 @@ function SidebarDuplicateSection({
       return [
         { label: partialEntryCount === 1 ? 'Entry' : 'Entries', value: partialEntryCount.toLocaleString() },
         { label: 'Videos', value: clipVideoCount.toLocaleString() },
-        { label: 'To free', value: formatSize(free), title: 'Space freed by deleting, in the entries shown, the copies and the videos that lie fully inside the longest video' },
+        ...(suggestKeepers
+          ? [{ label: 'To free', value: formatSize(free), title: 'Space freed by deleting, in the entries shown, the copies and the videos that lie fully inside the longest video' }]
+          : []),
       ];
     }
     const reclaim = reclaimableBytes(duplicateGroups, new Map(videos.map((video) => [video.id, video])));
@@ -185,7 +187,7 @@ function SidebarDuplicateSection({
       { label: 'Videos', value: duplicateCount.toLocaleString() },
       { label: 'To free', value: formatSize(reclaim), title: 'Space freed by deleting every copy except each group\'s keeper' },
     ];
-  }, [duplicateCount, duplicateGroupCount, duplicateGroups, partialClipsMode, partialEntryCount, partialShown, videos]);
+  }, [duplicateCount, duplicateGroupCount, duplicateGroups, partialClipsMode, partialEntryCount, partialShown, suggestKeepers, videos]);
 
   if (statsTotal <= 0) return null;
 
@@ -377,13 +379,13 @@ function SidebarDuplicateSection({
               {partialClipsMode ? (
                 <select
                   className="sidebar-select"
-                  value={partialClipSortBy}
+                  value={partialSortShown}
                   onChange={(e) => setPartialClipSortBy(e.target.value as PartialClipSortField)}
                 >
                   <option value="sharedLength">Shared length</option>
                   <option value="similarity">Similarity</option>
                   <option value="videoCount">Videos in entry</option>
-                  <option value="spaceToFree">Space to free</option>
+                  {suggestKeepers && <option value="spaceToFree">Space to free</option>}
                   <option value="totalSize">Total size</option>
                 </select>
               ) : (

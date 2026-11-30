@@ -393,6 +393,9 @@ describe('partial clips list', () => {
     expect(order('totalSize', { ...DEFAULT_PARTIAL_CLIP_KINDS, contains: true })).toEqual([shares]);
     expect(order('totalSize', { ...DEFAULT_PARTIAL_CLIP_KINDS, contains: true, excerpt: true })).toEqual([shares, inside]);
     expect(cards.filter((card) => matchesPathFilter(card, 'LONG2')).map((card) => card.entries[0])).toEqual([inside]);
+    // With the experimental keeper off, nothing is suggested or to free.
+    const plain = buildClipCards([shares, inside], videosById, { ...CARD_OPTIONS, suggestKeepers: false });
+    expect(plain.map((card) => [card.deleteIds, card.copyIds, card.betterPictureIds, card.freeBytes])).toEqual([[[], [], [], 0], [[], [], [], 0]]);
   });
 
   test('shared length counts matching pictures, so a long shared song sorts below a short real excerpt', () => {

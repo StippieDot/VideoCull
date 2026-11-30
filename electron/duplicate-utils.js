@@ -46,6 +46,7 @@ const DEFAULT_DUPLICATE_SETTINGS = {
   // Sound found in more than this many other videos is an intro, a jingle or a song, and is not searched.
   partialClipCommonLimit: 25,
   partialClipEdgeSecs: 10,
+  partialClipKeeper: true,
   maxSamplingDuration: 0,
   retryFailedFingerprintExtraction: false,
   checkpointIntervalMinutes: 5,
@@ -96,6 +97,7 @@ function normalizeDuplicateSettings(input = {}) {
     partialClipMinShare: Math.round(clamp(input.partialClipMinShare ?? DEFAULT_DUPLICATE_SETTINGS.partialClipMinShare, 0, 100)),
     partialClipCommonLimit: Math.round(clamp(input.partialClipCommonLimit ?? DEFAULT_DUPLICATE_SETTINGS.partialClipCommonLimit, 2, 1000)),
     partialClipEdgeSecs: Math.round(clamp(input.partialClipEdgeSecs ?? DEFAULT_DUPLICATE_SETTINGS.partialClipEdgeSecs, 0, 120)),
+    partialClipKeeper: input.partialClipKeeper !== false,
     nearMissRange: NEAR_MISS_RANGES.has(Number(input.nearMissRange)) ? Number(input.nearMissRange) : DEFAULT_DUPLICATE_SETTINGS.nearMissRange,
     visualOutlineCheck: input.visualOutlineCheck === 'off'
       ? 'off'
@@ -241,7 +243,7 @@ const NON_MATCHING_SETTING_KEYS = [
   'separateSimilarityThresholds', 'phashSimilarityThreshold', 'visualSimilarityThreshold',
   'retryFailedFingerprintExtraction', 'checkpointIntervalMinutes',
   // Partial clips are a separate result with its own run; duplicate matching does not depend on it.
-  'partialClips', 'partialClipMinShare', 'partialClipCommonLimit', 'partialClipEdgeSecs',
+  'partialClips', 'partialClipMinShare', 'partialClipCommonLimit', 'partialClipEdgeSecs', 'partialClipKeeper',
   // Applied to stored results when they are loaded: an ignored pair is removed and its group rebuilt.
   'ignoredDuplicatePairs',
   'phashDefaultApplied', 'averageSamplesDefaultApplied', 'visualCorrelationDefaultApplied',
