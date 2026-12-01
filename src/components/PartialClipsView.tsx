@@ -313,8 +313,8 @@ export interface ClipCardData {
   /** The longest video and its copies: the videos that can be chosen as keeper. */
   copyIds: string[];
   /**
-   * Videos whose footage all stays in the keeper: its other copies and the videos fully inside it.
-   * Videos that only share a stretch or sound are never in it.
+   * Videos whose footage all stays in the keeper: its other copies and the videos fully inside it, each
+   * only when the keeper has all of its footage. Videos that only share a stretch or sound are never in it.
    */
   deleteIds: string[];
   /** Of deleteIds, those with a better picture than the keeper; deleting them loses that quality. */
@@ -359,9 +359,21 @@ export function suggestKeeper(
   const keeperId = keeperSelected
     ? chosen!
     : (copies.length > 1 ? chooseSuggestedKeeperId(copies.map((lane) => lane.video), keeperOrder, codecOrder) : null) ?? lanes[0]!.video.id;
-  const keeper = lanes.find((lane) => lane.video.id === keeperId)!.video;
-  // An excerpt is fully inside the copy it was placed through, and every copy is the keeper's footage.
-  const deletable = lanes.filter((lane) => lane.video.id !== keeperId && (copies.includes(lane) || lane.role === 'excerpt'));
+  const keeperLane = lanes.find((lane) => lane.video.id === keeperId)!;
+  const keeper = keeperLane.video;
+  // On the master's timeline: the master is all of it, any other video its stretches whose picture
+  // was not shown to differ (as in missingFrom).
+  const masterSecs = Number(lanes[0]!.video.durationSecs) || 0;
+  const footage = (lane: Lane): Span[] => (lane.role === 'master'
+    ? [{ start: 0, end: masterSecs }]
+    : laneSpans(lane, masterSecs).filter((span) => span.state !== 'differentPicture'));
+  const kept = footage(keeperLane);
+  // A copy may be up to 5% shorter than the longest video and an excerpt may lie in that part, so
+  // each video is checked against the keeper itself; only alignment noise is allowed, not intros.
+  const inKeeper = (lane: Lane) => footage(lane).every((span) => (
+    gapsIn(kept.map((piece) => ({ start: piece.start - span.start, end: piece.end - span.start })), span.end - span.start, 0).length === 0
+  ));
+  const deletable = lanes.filter((lane) => lane !== keeperLane && (copies.includes(lane) || lane.role === 'excerpt') && inKeeper(lane));
   return {
     keeperId,
     keeperSelected,

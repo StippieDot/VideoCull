@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event';
 import type { ComponentType } from 'react';
 import { vi } from 'vitest';
 import PartialClipsView, { buildClipCards, cardFlags, filterAndSortCards, gapsIn, matchesPathFilter, placeOnMaster, laneSpans, matchBadge, matchedSeconds, mergeClipsByDuplicateGroup, type Lane } from '../../../src/components/PartialClipsView';
-import useStore, { DEFAULT_PARTIAL_CLIP_KINDS } from '../../../src/store';
+import useStore, { DEFAULT_PARTIAL_CLIP_KINDS, partialClipCopyKey } from '../../../src/store';
 import type { PartialClip } from '../../../src/types';
 import { makeDuplicateGroup, makeVideo } from '../../helpers/videoFactory';
 import { DEFAULT_DUPLICATE_SETTINGS } from '../../../src/keybind-defaults';
@@ -396,6 +396,22 @@ describe('partial clips list', () => {
     // With the experimental keeper off, nothing is suggested or to free.
     const plain = buildClipCards([shares, inside], videosById, { ...CARD_OPTIONS, suggestKeepers: false });
     expect(plain.map((card) => [card.deleteIds, card.copyIds, card.betterPictureIds, card.freeBytes])).toEqual([[[], [], [], 0], [[], [], [], 0]]);
+  });
+
+  test('a video is suggested for deletion only when the keeper itself has all of its footage', () => {
+    const video = (id: string, durationSecs: number, height: number) => makeVideo(id, { filename: `${id}.mp4`, durationSecs, width: Math.round((height * 16) / 9), height });
+    const videosById = new Map([video('master', 600, 480), video('sharp', 590, 1080), video('tail', 30, 480)].map((v) => [v.id, v]));
+    const stretch = (startA: number, lengthSecs: number) => [{ startA, startB: 0, lengthSecs, soundSimilarity: 96, pictureState: 'confirmed' as const, pictureSimilarity: 98 }];
+    // The sharper copy lacks the master's last 10 s, and the excerpt lies in them.
+    const copy = { primary: clip({ aId: 'master', bId: 'sharp', shorterId: 'sharp', segments: stretch(0, 590) }), others: [] };
+    const excerpt = { primary: clip({ aId: 'master', bId: 'tail', shorterId: 'tail', segments: stretch(570, 30) }), others: [] };
+    const [card] = buildClipCards([copy, excerpt], videosById, CARD_OPTIONS);
+    expect(card!.keeperId).toBe('sharp');
+    expect(card!.deleteIds).toEqual([]);
+    // Kept, the master has all of both.
+    const [chosen] = buildClipCards([copy, excerpt], videosById, { ...CARD_OPTIONS, chosenKeepers: { [partialClipCopyKey(['master', 'sharp'])]: 'master' } });
+    expect(chosen!.keeperId).toBe('master');
+    expect([...chosen!.deleteIds].sort()).toEqual(['sharp', 'tail']);
   });
 
   test('shared length counts matching pictures, so a long shared song sorts below a short real excerpt', () => {
