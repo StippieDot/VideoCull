@@ -51,7 +51,7 @@ import { KEEPER_RULE_LABELS } from '../keybind-defaults';
 import { rebuildDuplicateGroups } from '../duplicateGroupRebuild';
 
 type MetricState = 'best' | 'equal' | 'worse';
-type MetricFlags = Record<string, MetricState>;
+export type MetricFlags = Record<string, MetricState>;
 type DuplicateGroupView = {
   group: DuplicateGroup;
   videos: Video[];
@@ -150,13 +150,13 @@ function thumbSrc(video: Video): string | null {
   return video.osThumbnail ?? null;
 }
 
-function bitrateLabel(video: Video): string {
+export function bitrateLabel(video: Video): string {
   const bitrate = video.videoBitrate ?? video.totalBitrate;
   if (!bitrate) return 'bitrate --';
   return `${Math.round(bitrate / 1000).toLocaleString()} kbps`;
 }
 
-function computeBestFlags(videos: Video[], pictureSizes: DuplicateGroup['pictureSizes'] = {}): Map<string, MetricFlags> {
+export function computeBestFlags(videos: Video[], pictureSizes: DuplicateGroup['pictureSizes'] = {}): Map<string, MetricFlags> {
   const flags = new Map<string, MetricFlags>();
   for (const v of videos) flags.set(v.id, {});
   if (videos.length < 2) return flags;
@@ -437,8 +437,8 @@ function keeperDecisionLabel(group: DuplicateGroup): string | null {
 function groupEvidenceNotes(group: DuplicateGroup): { warnings: string[]; notes: string[] } {
   const warnings: string[] = [];
   if (group.confidence === 'low') {
-    if (group.comparedSamples === 1) warnings.push('Single-frame match — check before deleting');
-    if (group.static) warnings.push('Little movement — check before deleting');
+    if (group.comparedSamples === 1) warnings.push('Single-frame match, check before deleting');
+    if (group.static) warnings.push('Little movement, check before deleting');
   }
   const notes: string[] = [];
   if (group.borderAdjusted) notes.push('Black bars ignored');
@@ -824,32 +824,58 @@ function DuplicateGroupsView() {
     measureDevNextPaint('duplicates.selectSuggested.nextPaint', startedAt);
   };
 
-  const selectSuggestedDuplicatesForGroup = useCallback((groupView: DuplicateGroupView) => {
+  const withGroupSelected = useCallback((previousIds: Set<string>, groupView: DuplicateGroupView) => {
     const groupVideoIds = new Set(groupView.group.videoIds);
-    const groupIds = getMarkableDuplicateIds([groupView]);
-    setSelectedIds((previousIds) => {
-      const nextIds = new Set(
-        Array.from(previousIds).filter((id) => !groupVideoIds.has(id))
-      );
-      for (const id of groupIds) nextIds.add(id);
-      if (
-        nextIds.size === previousIds.size &&
-        Array.from(nextIds).every((id) => previousIds.has(id))
-      ) return previousIds;
-      return nextIds;
-    });
+    const nextIds = new Set(Array.from(previousIds).filter((id) => !groupVideoIds.has(id)));
+    for (const id of getMarkableDuplicateIds([groupView])) nextIds.add(id);
+    if (
+      nextIds.size === previousIds.size &&
+      Array.from(nextIds).every((id) => previousIds.has(id))
+    ) return previousIds;
+    return nextIds;
   }, [getMarkableDuplicateIds]);
+
+  const selectSuggestedDuplicatesForGroup = useCallback((groupView: DuplicateGroupView) => {
+    setSelectedIds((previousIds) => withGroupSelected(previousIds, groupView));
+  }, [withGroupSelected]);
+
+  // A selection made for one keeper can hold the next one (Mark as selected keeper, another keeper
+  // order), and marking it would delete every copy; such a group's selection is made again.
+  const keepersSeenRef = useRef(new Map<string, string | null>());
+  useEffect(() => {
+    const changed = visibleGroupViews.filter(({ group }) => {
+      const before = keepersSeenRef.current.get(group.id);
+      keepersSeenRef.current.set(group.id, group.suggestedKeeperId);
+      return before !== undefined && before !== group.suggestedKeeperId;
+    });
+    if (changed.length === 0) return;
+    setSelectedIds((previousIds) => changed.reduce(
+      (ids, groupView) => (groupView.group.videoIds.some((id) => ids.has(id)) ? withGroupSelected(ids, groupView) : ids),
+      previousIds,
+    ));
+  }, [visibleGroupViews, withGroupSelected]);
 
   const markSelectedDuplicates = () => {
     const startedAt = performance.now();
-    const ids = Array.from(selectedIds).filter((id) => Boolean(videosById.get(id)));
-    if (ids.length === 0) return;
+    // Checked again now: a keeper marked Delete after selecting (or selected too) would leave no copy,
+    // so the rest of its group stays unmarked.
+    const held = new Set(visibleGroupViews
+      .filter(({ group }) => group.suggestedKeeperId && (videosById.get(group.suggestedKeeperId)?.status === 'delete' || selectedIds.has(group.suggestedKeeperId)))
+      .flatMap(({ group }) => group.videoIds.filter((id) => id !== group.suggestedKeeperId)));
+    const existing = Array.from(selectedIds).filter((id) => Boolean(videosById.get(id)));
+    const ids = existing.filter((id) => !held.has(id));
+    const skipped = existing.length - ids.length;
+    const skippedNote = skipped > 0 ? ` ${skipped} not marked: ${skipped === 1 ? 'its keeper is' : 'their keepers are'} marked or selected for deletion too.` : '';
+    if (ids.length === 0) {
+      if (skipped > 0) pushToast({ title: 'Nothing marked', detail: skippedNote.trim(), kind: 'warning' });
+      return;
+    }
     setVideoStatusesBatch(ids, 'delete');
     measureDevNextPaint('duplicates.markSelected.nextPaint', startedAt);
     pushToast({
       title: 'Duplicates marked',
-      detail: `${ids.length} ${ids.length === 1 ? 'video' : 'videos'} marked for deletion. Nothing was deleted from disk.`,
-      kind: 'success',
+      detail: `${ids.length} ${ids.length === 1 ? 'video' : 'videos'} marked for deletion. Nothing was deleted from disk.${skippedNote}`,
+      kind: skipped > 0 ? 'warning' : 'success',
     });
   };
 

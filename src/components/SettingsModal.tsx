@@ -825,7 +825,7 @@ export default function SettingsModal({ initialTab = 'general', tabRequestId = 0
                       <div className="settings-card settings-card-grid">
                         <SwitchRow
                           label="Ignore black bars"
-                          help="Matches copies that only differ by black bars above, below or beside the picture."
+                          help="Matches copies, and the pictures of partial clips, that only differ by black bars above, below or beside the picture."
                           checked={localSettings.duplicates.matchBlackBars}
                           onChange={(checked) => handleDuplicateChange('matchBlackBars', checked)}
                         />
@@ -905,6 +905,21 @@ export default function SettingsModal({ initialTab = 'general', tabRequestId = 0
                                 </div>
                               )}
                             </SettingRow>
+                            {/* Sync: the tenth is EDGE_MAX_SHARE in PartialClipsView.tsx. */}
+                            <SettingRow label="Intros and outros" help="Footage at the start or end of a video that the other video lacks, up to this long, is not reported as missing and does not stop a video counting as fully inside. It is never more than a tenth of the video, so short clips stay strict. Gaps of up to three seconds anywhere are always ignored: the search places matches that close to the real cut. Only changes how results are labelled, not what is found.">
+                              {(id) => (
+                                <div className="flex-row duplicates-inline-value">
+                                  <input id={id} type="number" min="0" max="120" value={localSettings.duplicates.partialClipEdgeSecs} onChange={(e) => handleDuplicateChange('partialClipEdgeSecs', Number(e.target.value))} className="number-input" />
+                                  <span>seconds</span>
+                                </div>
+                              )}
+                            </SettingRow>
+                            <SwitchRow
+                              label="Suggest a keeper (experimental)"
+                              help="Each entry suggests a video to keep and selects for deletion the copies and the videos whose footage all lies inside it. Off shows the matches only."
+                              checked={localSettings.duplicates.partialClipKeeper}
+                              onChange={(checked) => handleDuplicateChange('partialClipKeeper', checked)}
+                            />
                           </>
                         )}
                       </div>

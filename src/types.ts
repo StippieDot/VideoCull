@@ -245,7 +245,9 @@ export type DuplicateMatchType = 'exact' | 'phash' | 'visual' | 'mixed' | null;
 export type DuplicateComparisonMode = 'phash' | 'visual';
 export type DuplicateViewMode = 'rows' | 'gallery';
 export type DuplicateSortField = 'similarity' | 'groupSize' | 'totalSize';
-export type PartialClipSortField = 'sharedLength' | 'coverage' | 'totalSize';
+export type PartialClipSortField = 'sharedLength' | 'similarity' | 'videoCount' | 'spaceToFree' | 'totalSize';
+/** What a partial clip card shows, as its badge names it: Same video, Fully inside, Shares, Same sound. */
+export type PartialClipKind = 'sameVideo' | 'excerpt' | 'contains' | 'sameSound';
 export type DuplicateScope = 'all' | 'filtered';
 export type DuplicateSamplingWindow = 'even' | '25-75' | '20-80' | '15-85' | 'custom';
 
@@ -295,6 +297,13 @@ export interface DuplicateSettings {
   partialClipMinShare: number;
   /** Sound found in more than this many other videos is common sound and is not searched. */
   partialClipCommonLimit: number;
+  /**
+   * Seconds at the start or end of a video (at most a tenth of it) that may be missing from the other
+   * video without counting: intros and outros. Only labels results; the search does not use it.
+   */
+  partialClipEdgeSecs: number;
+  /** Experimental: partial clip cards suggest a keeper and the videos that can go. */
+  partialClipKeeper: boolean;
   maxSamplingDuration: number;
   retryFailedFingerprintExtraction: boolean;
   checkpointIntervalMinutes: number;
@@ -635,6 +644,10 @@ export interface VideoStore {
   duplicateSortOrder: SortOrder;
   partialClipSortBy: PartialClipSortField;
   partialClipSortOrder: SortOrder;
+  /** The kinds of partial clip card the list is limited to; none chosen shows all. */
+  partialClipKinds: Record<PartialClipKind, boolean>;
+  /** Keepers chosen by hand among copies of one video, by partialClipCopyKey of those copies. */
+  partialClipKeepers: Record<string, string>;
   duplicateScrollTop: number;
   /** Review's place in its scope, for the title bar; null outside Review and on its finished screen. */
   reviewPosition: { index: number; total: number } | null;
@@ -741,6 +754,9 @@ export interface VideoStore {
   setDuplicateSortOrder: (order: SortOrder) => void;
   setPartialClipSortBy: (sortBy: PartialClipSortField) => void;
   setPartialClipSortOrder: (order: SortOrder) => void;
+  togglePartialClipKind: (kind: PartialClipKind) => void;
+  /** Chooses the keeper among `copyIds`; null goes back to the suggested one. */
+  setPartialClipKeeper: (copyIds: string[], videoId: string | null) => void;
   setDuplicateScrollTop: (scrollTop: number) => void;
   setReviewPosition: (position: { index: number; total: number } | null) => void;
   setDuplicatePosition: (position: { group: number; total: number } | null) => void;

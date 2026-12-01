@@ -1,6 +1,7 @@
 // @ts-check
 // Picture checks of partial clip candidates, kept between runs. A check depends only on the two files, the
-// shared stretch and whether mirrored pictures count, so a stored verdict stands until a file changes:
+// shared stretch, whether mirrored pictures count and whether black bars are matched, so a stored verdict
+// stands until a file changes:
 // the key holds each file's ID (path and size) and modification time.
 const fs = require('fs/promises');
 const path = require('path');
@@ -17,8 +18,9 @@ const STATES = new Set(['confirmed', 'differentPicture', 'unconfirmed']);
  * @param {{ id: string, date?: number }} other
  * @param {{ startShort: number, startOther: number, lengthSecs: number }} segment
  * @param {boolean} compareFlipped
+ * @param {boolean} [matchBlackBars]
  */
-function pictureCheckKey(shorter, other, segment, compareFlipped) {
+function pictureCheckKey(shorter, other, segment, compareFlipped, matchBlackBars = true) {
   return [
     `${shorter.id}@${shorter.date ?? ''}`,
     `${other.id}@${other.date ?? ''}`,
@@ -26,6 +28,8 @@ function pictureCheckKey(shorter, other, segment, compareFlipped) {
     segment.startOther.toFixed(2),
     segment.lengthSecs.toFixed(2),
     compareFlipped ? 'f' : '',
+    // Only when off, so verdicts kept before this setting counted (bars always matched) stay valid.
+    ...(matchBlackBars ? [] : ['nobars']),
   ].join('|');
 }
 

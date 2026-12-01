@@ -72,6 +72,23 @@ describe('picture check of shared sound', () => {
     expect(judgeSegmentPictures(checks, { compareFlipped: true }).state).toBe('confirmed');
   });
 
+  test('a letterboxed copy is confirmed only with black bars matched', () => {
+    // The other video's picture with 8 of 64 lines of black above and below it.
+    const letterboxed = (seed) => {
+      const { primary: inner } = picture(seed);
+      const analysis = Buffer.alloc(64 * 64);
+      for (let y = 8; y < 56; y++) {
+        for (let x = 0; x < 64; x++) analysis[y * 64 + x] = inner[Math.floor(((y - 8) * 32) / 48) * 32 + Math.floor(x / 2)];
+      }
+      const primary = Buffer.alloc(1024);
+      for (let i = 0; i < 1024; i++) primary[i] = analysis[Math.floor(i / 32) * 2 * 64 + (i % 32) * 2];
+      return { frame: { primary, analysis }, burst: [picture(seed)] };
+    };
+    const checks = [letterboxed(1), letterboxed(2), letterboxed(3)];
+    expect(judgeSegmentPictures(checks).state).toBe('confirmed');
+    expect(judgeSegmentPictures(checks, { matchBlackBars: false }).state).toBe('differentPicture');
+  });
+
   test('pairs inside duplicate groups and pairs marked as not a match are skipped', () => {
     const keys = skipPairKeysFor([{ videoIds: ['c', 'a', 'b'] }], ['x|y']);
     expect([...keys].sort()).toEqual(['a|b', 'a|c', 'b|c', 'x|y']);

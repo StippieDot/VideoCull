@@ -1,10 +1,10 @@
 import { describeUncheckedNearMisses, type DuplicateRunInfo } from '../duplicateResultsPersistence';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { mergeClipsByDuplicateGroup } from './PartialClipsView';
+import { usePartialClipCards } from './PartialClipsView';
 import { reclaimableBytes } from './locationMenus';
-import type { ColorTheme, DuplicateSortField, PartialClipSortField, RecentSession, StatusFilter, ToastInput, ToastKind } from '../types';
+import type { ColorTheme, DuplicateSortField, PartialClipKind, PartialClipSortField, RecentSession, StatusFilter, ToastInput, ToastKind } from '../types';
 import type { SortField } from '../types';
-import useStore, { DUPLICATE_METHOD_NAMES, otherDuplicateMethod } from '../store';
+import useStore, { DEFAULT_PARTIAL_CLIP_KINDS, DUPLICATE_METHOD_NAMES, otherDuplicateMethod } from '../store';
 import { beginDevInteraction } from '../perf-dev';
 import { usePersistedFlag } from '../hooks/usePersistedFlag';
 import useRecentSessions from '../hooks/useRecentSessions';
@@ -114,6 +114,14 @@ function getRangeTrackStyle(min: number, max: number, selectedMin: number, selec
 // SYNC NOTE: the progress stages of electron/partial-clips.js.
 const PARTIAL_CLIP_STAGES = new Set(['Reading sound', 'Searching partial clips', 'Checking pictures']);
 
+/** The partial clip kinds, named as the cards' badges name them. */
+const PARTIAL_KIND_PILLS: { kind: PartialClipKind; label: string; title: string }[] = [
+  { kind: 'sameVideo', label: 'Same video', title: 'Show only copies of one video over its whole length' },
+  { kind: 'excerpt', label: 'Fully inside', title: 'Show only videos whose footage is all in a longer video' },
+  { kind: 'contains', label: 'Shares', title: 'Show only videos that share a stretch and each have footage of their own' },
+  { kind: 'sameSound', label: 'Same sound', title: 'Show only videos whose sound matches but whose pictures differ or could not be compared' },
+];
+
 function SidebarDuplicateSection({
   onFindDuplicates,
   onSwitchDuplicateMethod,
@@ -154,16 +162,23 @@ function SidebarDuplicateSection({
   const isGenerating = useStore((s) => s.isGenerating);
   const generationPhase = useStore((s) => s.genProgress.phase);
   const duplicateGroups = useStore((s) => s.duplicateGroups);
-  // Counted as the list shows them: copies of the same videos are one entry.
-  const partialEntryCount = useMemo(() => mergeClipsByDuplicateGroup(partialClips ?? [], duplicateGroups).length, [partialClips, duplicateGroups]);
   const findingPartialClips = useStore((s) => s.isFindingDuplicates && PARTIAL_CLIP_STAGES.has(s.duplicateProgress?.stage ?? ''));
   const videos = useStore((s) => s.videos);
+  const partialClipKinds = useStore((s) => s.partialClipKinds);
+  const togglePartialClipKind = useStore((s) => s.togglePartialClipKind);
+  // Counted as the list shows them: one card per set of related videos, after the filters.
+  const { matching: partialMatching, shown: partialShown, suggestKeepers, sortBy: partialSortShown } = usePartialClipCards();
+  const partialEntryCount = partialShown.length;
   const summaryStats = useMemo(() => {
     if (partialClipsMode) {
-      const clipVideoCount = new Set((partialClips ?? []).flatMap((clip) => [clip.aId, clip.bId])).size;
+      const clipVideoCount = new Set(partialShown.flatMap((card) => card.lanes.map((lane) => lane.video.id))).size;
+      const free = partialShown.reduce((sum, card) => sum + card.freeBytes, 0);
       return [
         { label: partialEntryCount === 1 ? 'Entry' : 'Entries', value: partialEntryCount.toLocaleString() },
         { label: 'Videos', value: clipVideoCount.toLocaleString() },
+        ...(suggestKeepers
+          ? [{ label: 'To free', value: formatSize(free), title: 'Space freed by deleting, in the entries shown, the copies and the videos that lie fully inside the longest video' }]
+          : []),
       ];
     }
     const reclaim = reclaimableBytes(duplicateGroups, new Map(videos.map((video) => [video.id, video])));
@@ -172,7 +187,7 @@ function SidebarDuplicateSection({
       { label: 'Videos', value: duplicateCount.toLocaleString() },
       { label: 'To free', value: formatSize(reclaim), title: 'Space freed by deleting every copy except each group\'s keeper' },
     ];
-  }, [duplicateCount, duplicateGroupCount, duplicateGroups, partialClips, partialClipsMode, partialEntryCount, videos]);
+  }, [duplicateCount, duplicateGroupCount, duplicateGroups, partialClipsMode, partialEntryCount, partialShown, suggestKeepers, videos]);
 
   if (statsTotal <= 0) return null;
 
@@ -188,6 +203,7 @@ function SidebarDuplicateSection({
       : 'Find mostly identical whole-video duplicates';
   const duplicateListFiltersActive = duplicatePathFilter.trim() !== '' || (partialClipsMode
     ? partialClipSortBy !== 'sharedLength' || partialClipSortOrder !== 'desc'
+      || (Object.keys(DEFAULT_PARTIAL_CLIP_KINDS) as PartialClipKind[]).some((kind) => partialClipKinds[kind] !== DEFAULT_PARTIAL_CLIP_KINDS[kind])
     : duplicateMinSimilarity > 0 || duplicateSortBy !== 'similarity' || duplicateSortOrder !== 'desc');
   const sortOrder = partialClipsMode ? partialClipSortOrder : duplicateSortOrder;
   const toggleSortOrder = () => {
@@ -243,10 +259,10 @@ function SidebarDuplicateSection({
         {partialClips && (
           <div className="duplicate-sidebar-view-toggle" role="group" aria-label="Duplicate results">
             <button type="button" className={partialClipsMode ? '' : 'active'} aria-pressed={!partialClipsMode} onClick={() => setPartialClipsMode(false)}>
-              Groups <span className="duplicate-sidebar-count">{duplicateGroupCount}</span>
+              <span className="duplicate-sidebar-toggle-label">Duplicates</span> <span className="duplicate-sidebar-count">{duplicateGroupCount}</span>
             </button>
             <button type="button" className={partialClipsMode ? 'active' : ''} aria-pressed={partialClipsMode} onClick={() => setPartialClipsMode(true)}>
-              Partial clips <span className="duplicate-sidebar-count">{partialEntryCount}</span>
+              <span className="duplicate-sidebar-toggle-label">Partial clips</span> <span className="duplicate-sidebar-count">{partialEntryCount}</span>
             </button>
           </div>
         )}
@@ -260,7 +276,8 @@ function SidebarDuplicateSection({
               </div>
             ))}
           </div>
-          {duplicateRun?.restored && (
+          {/* The date is the duplicate run's; partial clips are searched separately, later. */}
+          {duplicateRun?.restored && !partialClipsMode && (
             <p className="duplicate-summary-caption">
               <History size={12} aria-hidden="true" />
               {describeRestoredRun(duplicateRun, videoCount)}
@@ -318,6 +335,26 @@ function SidebarDuplicateSection({
             />
           </label>
 
+          {partialClipsMode && (
+            <div className="filter-pills filter-pills-extra" role="group" aria-label="Show entries">
+              {PARTIAL_KIND_PILLS.map(({ kind, label, title }) => (
+                <button
+                  key={kind}
+                  type="button"
+                  className={`pill ${partialClipKinds[kind] ? 'pill-active' : ''}`}
+                  aria-pressed={partialClipKinds[kind]}
+                  onClick={() => togglePartialClipKind(kind)}
+                  title={title}
+                >
+                  <span className="pill-text">{label}</span>
+                  {partialClipKinds[kind]
+                    ? <X size={11} className="pill-clear-icon" />
+                    : <span className="pill-count">{partialMatching.filter((card) => card.kinds.includes(kind)).length}</span>}
+                </button>
+              ))}
+            </div>
+          )}
+
           {/* Similarity belongs to groups; partial clips have their own sort fields. */}
           {!partialClipsMode && (
             <label className="duplicate-sidebar-field">
@@ -342,11 +379,13 @@ function SidebarDuplicateSection({
               {partialClipsMode ? (
                 <select
                   className="sidebar-select"
-                  value={partialClipSortBy}
+                  value={partialSortShown}
                   onChange={(e) => setPartialClipSortBy(e.target.value as PartialClipSortField)}
                 >
                   <option value="sharedLength">Shared length</option>
-                  <option value="coverage">Share of shorter video</option>
+                  <option value="similarity">Similarity</option>
+                  <option value="videoCount">Videos in entry</option>
+                  {suggestKeepers && <option value="spaceToFree">Space to free</option>}
                   <option value="totalSize">Total size</option>
                 </select>
               ) : (
@@ -379,9 +418,9 @@ function SidebarDuplicateSection({
         {/* Skipped sound can hide a clip reused in many videos, so the list says it is not everything. */}
         {partialClipsMode && partialClipsCommonSound > 0 && (
           <p className="sidebar-duplicate-note">
-            Sound found in more than {duplicateSettings.partialClipCommonLimit} videos (intros, jingles, music) was skipped
-            in {partialClipsCommonSound.toLocaleString()} {partialClipsCommonSound === 1 ? 'video' : 'videos'}. A clip reused
-            that often is not listed; raise Common sound limit in Duplicate Settings to search it.
+            Sound heard in more than {duplicateSettings.partialClipCommonLimit} videos, like intros and music, was skipped
+            in {partialClipsCommonSound.toLocaleString()} {partialClipsCommonSound === 1 ? 'video' : 'videos'}. Raise Common
+            sound limit in Duplicate Settings to include it.
           </p>
         )}
 
@@ -499,7 +538,7 @@ function UncheckedNearMisses({ run, disabled, onCheck }: { run: DuplicateRunInfo
         <>
           <p className="sidebar-duplicate-note">
             {describeUncheckedNearMisses(verification.pending)}
-            {verification.manyNearMisses ? ' — many videos in this library look alike, so checking them all takes a while' : ''}
+            {verification.manyNearMisses ? '. Many videos in this library look alike, so checking them all takes a while' : ''}
           </p>
           <button className="btn btn-outline sidebar-wide-action" onClick={onCheck} disabled={disabled}>
             Check remaining near misses
@@ -516,11 +555,11 @@ function UncheckedNearMisses({ run, disabled, onCheck }: { run: DuplicateRunInfo
   );
 }
 
-/** "From 14 Nov 2026 — 3 videos added since", for groups brought back from an earlier run. */
+/** "From 14 Nov 2026, 3 videos added since", for groups brought back from an earlier run. */
 function describeRestoredRun(run: DuplicateRunInfo, videoCount: number): string {
   const date = new Date(run.createdAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
-  if (run.scope === 'filtered') return `From ${date} — covered ${run.videos.length} of ${videoCount} videos`;
-  if (run.addedSince > 0) return `From ${date} — ${run.addedSince} ${run.addedSince === 1 ? 'video' : 'videos'} added since`;
+  if (run.scope === 'filtered') return `From ${date}, covered ${run.videos.length} of ${videoCount} videos`;
+  if (run.addedSince > 0) return `From ${date}, ${run.addedSince} ${run.addedSince === 1 ? 'video' : 'videos'} added since`;
   return `From ${date}`;
 }
 

@@ -6,7 +6,7 @@ import type {
   Video, VideoReviewChanges, VideoReviewUpdate, VideoStatus, VideoStats, SidebarAggregates, VideoStore, ThumbReadyEvent,
   ScanProgress, ThumbProgress, UndoEntry,
   StatusFilter, SortField, SortOrder, FolderSortField, FolderFilter, RatingFilter,
-  ToastInput, ToastKind, SavedSession,
+  ToastInput, ToastKind, SavedSession, PartialClipKind,
 } from './types';
 import { DEFAULT_DUPLICATE_SETTINGS, DEFAULT_FEATURES, DEFAULT_KEYBINDS, migrateSettings, normalizeFeatureSettings } from './keybind-defaults';
 import { checkSessionFolders, folderKey, pruneRecentSessions, rememberSession, sameSessionFolders, sessionKey } from './sessions';
@@ -533,7 +533,7 @@ function rankKeeperCandidates(videos: Video[], order: string[], codecOrder: stri
   return { keeper: candidates[0]!, rule, tieBreak: KEEPER_TIE_BREAK_RULES.has(rule), reasons };
 }
 
-function chooseSuggestedKeeperId(
+export function chooseSuggestedKeeperId(
   videos: Video[],
   order: string[],
   codecOrder: string[] = DEFAULT_DUPLICATE_SETTINGS.codecOrder,
@@ -1136,6 +1136,12 @@ export function runWithUndoAction(edit: () => void): { actionLabel?: string; act
   };
 }
 
+/** One key for a set of copies of one video, whatever order they come in. */
+export const partialClipCopyKey = (copyIds: string[]) => [...copyIds].sort().join('|');
+
+/** No kind chosen: every entry is shown. Choosing kinds shows only those. */
+export const DEFAULT_PARTIAL_CLIP_KINDS: Record<PartialClipKind, boolean> = { sameVideo: false, excerpt: false, contains: false, sameSound: false };
+
 const useStore = create<VideoStore>((set, get) => ({
   // ── Directory ──
   directory: null,
@@ -1197,6 +1203,8 @@ const useStore = create<VideoStore>((set, get) => ({
   duplicateSortOrder: 'desc',
   partialClipSortBy: 'sharedLength',
   partialClipSortOrder: 'desc',
+  partialClipKinds: DEFAULT_PARTIAL_CLIP_KINDS,
+  partialClipKeepers: {},
   duplicateScrollTop: 0,
   reviewPosition: null,
   duplicatePosition: null,
@@ -1293,6 +1301,8 @@ const useStore = create<VideoStore>((set, get) => ({
       duplicateSortOrder: 'desc',
       partialClipSortBy: 'sharedLength',
       partialClipSortOrder: 'desc',
+      partialClipKinds: DEFAULT_PARTIAL_CLIP_KINDS,
+      partialClipKeepers: {},
       undoStack: [],
       redoStack: [],
       gridSelectionIds: new Set(),
@@ -1336,6 +1346,8 @@ const useStore = create<VideoStore>((set, get) => ({
       duplicateSortOrder: 'desc',
       partialClipSortBy: 'sharedLength',
       partialClipSortOrder: 'desc',
+      partialClipKinds: DEFAULT_PARTIAL_CLIP_KINDS,
+      partialClipKeepers: {},
       undoStack: [],
       redoStack: [],
       gridSelectionIds: new Set(),
@@ -1981,6 +1993,12 @@ const useStore = create<VideoStore>((set, get) => ({
     partialClipSortOrder: state.partialClipSortBy === partialClipSortBy ? state.partialClipSortOrder : 'desc',
   })),
   setPartialClipSortOrder: (partialClipSortOrder) => set({ partialClipSortOrder }),
+  togglePartialClipKind: (kind) => set((state) => ({ partialClipKinds: { ...state.partialClipKinds, [kind]: !state.partialClipKinds[kind] } })),
+  setPartialClipKeeper: (copyIds, videoId) => set((state) => {
+    const key = partialClipCopyKey(copyIds);
+    const { [key]: _previous, ...rest } = state.partialClipKeepers;
+    return { partialClipKeepers: videoId ? { ...rest, [key]: videoId } : rest };
+  }),
   setDuplicateScrollTop: (duplicateScrollTop) => set({ duplicateScrollTop: Math.max(0, duplicateScrollTop) }),
   setReviewPosition: (reviewPosition) => {
     const current = get().reviewPosition;
@@ -2001,6 +2019,7 @@ const useStore = create<VideoStore>((set, get) => ({
     duplicateSortOrder: 'desc',
     partialClipSortBy: 'sharedLength',
     partialClipSortOrder: 'desc',
+    partialClipKinds: DEFAULT_PARTIAL_CLIP_KINDS,
   }),
   setGridSelectionIds: (gridSelectionIds) => set((state) => ({
     gridSelectionIds: typeof gridSelectionIds === 'function'

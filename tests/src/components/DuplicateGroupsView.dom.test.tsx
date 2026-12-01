@@ -250,7 +250,7 @@ describe('DuplicateGroupsView behavior', () => {
     const secondRow = (await screen.findByText('b.mp4')).closest('.duplicate-row');
     fireEvent.contextMenu(secondRow!);
     await userEvent.click(await screen.findByRole('button', { name: 'Mark as selected keeper' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Select for deletion' }));
+    // The selection follows the new keeper without selecting again, so the keeper is never marked.
     await userEvent.click(screen.getByRole('button', { name: /Mark selected as Delete \(2\)/i }));
 
     await waitFor(() => {
@@ -258,6 +258,22 @@ describe('DuplicateGroupsView behavior', () => {
       expect(useStore.getState().videos.find((video) => video.id === 'b')?.status).toBe('pending');
       expect(useStore.getState().videos.find((video) => video.id === 'c')?.status).toBe('delete');
     });
+  });
+
+  test('a keeper marked Delete after selecting keeps the rest of its group unmarked', async () => {
+    const groupId = 'group-1';
+    useStore.setState({
+      videos: [
+        makeVideo('a', { duplicateGroupId: groupId, path: 'D:\\Media\\a.mp4' }),
+        makeVideo('b', { duplicateGroupId: groupId, path: 'D:\\Media\\b.mp4' }),
+      ],
+      duplicateGroups: [makeDuplicateGroup({ id: groupId, videoIds: ['a', 'b'], suggestedKeeperId: 'a' })],
+    });
+    render(<DuplicateGroupsView />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Select suggested deletions' }));
+    act(() => useStore.getState().setVideoStatusesBatch(['a'], 'delete'));
+    await userEvent.click(screen.getByRole('button', { name: /Mark selected as Delete \(1\)/i }));
+    expect(useStore.getState().videos.find((video) => video.id === 'b')?.status).toBe('pending');
   });
 
   test('clears duplicate selections when filters hide the selected videos', async () => {
@@ -323,11 +339,11 @@ describe('DuplicateGroupsView behavior', () => {
 
     render(<DuplicateGroupsView />);
 
-    const warning = await screen.findByText('Single-frame match — check before deleting');
+    const warning = await screen.findByText('Single-frame match, check before deleting');
     expect(screen.getByText('Partly unreadable')).toBeTruthy();
     expect(screen.getByText('Lengths differ by 2.5 s')).toBeTruthy();
     expect(screen.getByText('Starts a moment earlier or later')).toBeTruthy();
-    expect(screen.queryByText('Little movement — check before deleting')).toBeNull();
+    expect(screen.queryByText('Little movement, check before deleting')).toBeNull();
     // Sorted by similarity, highest first, the 100% group would lead; needing a check puts it last.
     const normalReason = screen.getByText('Same content at 3 of 3 sampled moments');
     expect(normalReason.compareDocumentPosition(warning) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
