@@ -433,6 +433,13 @@ describe('partial clips list', () => {
     const [differs] = buildClipCards([{ primary: clip({ aId: 'master', bId: 'sharp', shorterId: 'sharp', segments: split }), others: [] }], sameLength, CARD_OPTIONS);
     expect(differs!.keeperId).toBe('sharp');
     expect(differs!.deleteIds).toEqual([]);
+
+    // A copy with a 10 s outro of its own: labelled a copy by the intros allowance, but not deleted.
+    const outro = new Map([video('master', 600, 1080), video('own', 590, 480)].map((v) => [v.id, v]));
+    const [card2] = buildClipCards([{ primary: clip({ aId: 'master', bId: 'own', shorterId: 'own', segments: stretch(0, 580) }), others: [] }], outro, CARD_OPTIONS);
+    expect(card2!.lanes[1]!.role).toBe('copy');
+    expect(card2!.keeperId).toBe('master');
+    expect(card2!.deleteIds).toEqual([]);
   });
 
   test('shared length counts matching pictures, so a long shared song sorts below a short real excerpt', () => {

@@ -375,12 +375,24 @@ export function suggestKeeper(
   // A copy may be up to 5% shorter than the longest video and an excerpt may lie in that part, so
   // each video is checked against the keeper itself. Only alignment noise is allowed: not intros,
   // and not gapsIn's share of the length, which on a long video would hide a known picture difference.
-  const inKeeper = (lane: Lane) => footage(lane).every((span) => {
-    const length = span.end - span.start;
-    const noise = Math.min(GAP_NOISE_SECS, EDGE_MAX_SHARE * length);
-    return uncoveredParts(kept.map((piece) => ({ start: piece.start - span.start, end: piece.end - span.start })), length)
-      .every((gap) => gap.end - gap.start <= noise);
-  });
+  const onlyNoise = (cover: Span[], length: number) => uncoveredParts(cover, length)
+    .every((gap) => gap.end - gap.start <= Math.min(GAP_NOISE_SECS, EDGE_MAX_SHARE * length));
+  // Its own start and end too: the intros and outros allowance that labels it a copy or fully
+  // inside would otherwise let an unmatched outro go with it.
+  const allMatched = (lane: Lane) => {
+    if (!lane.via) return true;
+    const { clip } = lane.via;
+    const own = clip.segments
+      .filter((segment) => segment.pictureState !== 'differentPicture')
+      .map((segment) => {
+        const start = lane.video.id === clip.aId ? segment.startA : segment.startB;
+        return { start, end: start + segment.lengthSecs };
+      });
+    return onlyNoise(own, Number(lane.video.durationSecs) || 0);
+  };
+  const inKeeper = (lane: Lane) => allMatched(lane) && footage(lane).every((span) => (
+    onlyNoise(kept.map((piece) => ({ start: piece.start - span.start, end: piece.end - span.start })), span.end - span.start)
+  ));
   const deletable = lanes.filter((lane) => lane !== keeperLane && (copies.includes(lane) || lane.role === 'excerpt') && inKeeper(lane));
   return {
     keeperId,
