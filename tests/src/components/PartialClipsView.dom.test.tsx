@@ -240,6 +240,11 @@ describe('partial clips list', () => {
     expect(label('concert.mp4')).toBe('Longest');
     // The selection follows the new keeper, so the keeper itself is never marked.
     expect([checked('concert.mp4'), checked('concert-small.mp4')]).toEqual([true, false]);
+    // The keeper marked Delete after selecting: marking the selection would leave no copy.
+    act(() => useStore.getState().setVideoStatusesBatch([OTHER], 'delete'));
+    await userEvent.click(screen.getByRole('button', { name: 'Mark selected as Delete (1)' }));
+    expect(useStore.getState().videos.find((video) => video.id === SOURCE)?.status).not.toBe('delete');
+    act(() => useStore.getState().setVideoStatusesBatch([OTHER], 'pending'));
     // The keeper's menu does not offer it again.
     await userEvent.pointer({ keys: '[MouseRight]', target: screen.getByText('concert-small.mp4') });
     expect(screen.queryByRole('menuitem', { name: 'Mark as selected keeper' })).toBeNull();
@@ -417,6 +422,17 @@ describe('partial clips list', () => {
     const [chosen] = buildClipCards([copy, excerpt], videosById, { ...CARD_OPTIONS, chosenKeepers: { [partialClipCopyKey(['master', 'sharp'])]: 'master' } });
     expect(chosen!.keeperId).toBe('master');
     expect([...chosen!.deleteIds].sort()).toEqual(['sharp', 'tail']);
+
+    // Kept, a copy whose picture differs for 5 s in the middle does not hold the master's 5 s there.
+    const split = [
+      { startA: 0, startB: 0, lengthSecs: 300, soundSimilarity: 96, pictureState: 'confirmed' as const, pictureSimilarity: 98 },
+      { startA: 300, startB: 300, lengthSecs: 5, soundSimilarity: 96, pictureState: 'differentPicture' as const, pictureSimilarity: 40 },
+      { startA: 305, startB: 305, lengthSecs: 295, soundSimilarity: 96, pictureState: 'confirmed' as const, pictureSimilarity: 98 },
+    ];
+    const sameLength = new Map([video('master', 600, 480), video('sharp', 600, 1080)].map((v) => [v.id, v]));
+    const [differs] = buildClipCards([{ primary: clip({ aId: 'master', bId: 'sharp', shorterId: 'sharp', segments: split }), others: [] }], sameLength, CARD_OPTIONS);
+    expect(differs!.keeperId).toBe('sharp');
+    expect(differs!.deleteIds).toEqual([]);
   });
 
   test('shared length counts matching pictures, so a long shared song sorts below a short real excerpt', () => {

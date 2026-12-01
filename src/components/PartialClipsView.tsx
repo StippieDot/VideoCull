@@ -364,15 +364,23 @@ export function suggestKeeper(
   // On the master's timeline: the master is all of it, any other video its stretches whose picture
   // was not shown to differ (as in missingFrom).
   const masterSecs = Number(lanes[0]!.video.durationSecs) || 0;
+  // Not laneSpans: it joins matching stretches across a short one whose picture differs.
   const footage = (lane: Lane): Span[] => (lane.role === 'master'
     ? [{ start: 0, end: masterSecs }]
-    : laneSpans(lane, masterSecs).filter((span) => span.state !== 'differentPicture'));
+    : lane.segments
+      .filter((segment) => segment.state !== 'differentPicture')
+      .map((segment) => ({ start: Math.max(0, segment.start), end: Math.min(masterSecs, segment.end) }))
+      .filter((span) => span.end > span.start));
   const kept = footage(keeperLane);
   // A copy may be up to 5% shorter than the longest video and an excerpt may lie in that part, so
-  // each video is checked against the keeper itself; only alignment noise is allowed, not intros.
-  const inKeeper = (lane: Lane) => footage(lane).every((span) => (
-    gapsIn(kept.map((piece) => ({ start: piece.start - span.start, end: piece.end - span.start })), span.end - span.start, 0).length === 0
-  ));
+  // each video is checked against the keeper itself. Only alignment noise is allowed: not intros,
+  // and not gapsIn's share of the length, which on a long video would hide a known picture difference.
+  const inKeeper = (lane: Lane) => footage(lane).every((span) => {
+    const length = span.end - span.start;
+    const noise = Math.min(GAP_NOISE_SECS, EDGE_MAX_SHARE * length);
+    return uncoveredParts(kept.map((piece) => ({ start: piece.start - span.start, end: piece.end - span.start })), length)
+      .every((gap) => gap.end - gap.start <= noise);
+  });
   const deletable = lanes.filter((lane) => lane !== keeperLane && (copies.includes(lane) || lane.role === 'excerpt') && inKeeper(lane));
   return {
     keeperId,
@@ -500,6 +508,18 @@ const GAP_NOISE_SECS = 3;
 // Sync: the Intros and outros setting's help in SettingsModal.tsx states this share.
 const EDGE_MAX_SHARE = 0.1;
 
+/** Every part of 0..length that no span covers. */
+function uncoveredParts(spans: Span[], length: number): Span[] {
+  const gaps: Span[] = [];
+  let reach = 0;
+  for (const span of [...spans].sort((x, y) => x.start - y.start)) {
+    if (span.start > reach && reach < length) gaps.push({ start: reach, end: Math.min(span.start, length) });
+    reach = Math.max(reach, span.end);
+  }
+  if (reach < length) gaps.push({ start: reach, end: length });
+  return gaps;
+}
+
 /**
  * The parts of 0..length that no span covers, leaving out gaps no longer than the ones laneSpans
  * joins (so a bar drawn whole is never also reported as missing a piece), alignment noise, and
@@ -508,14 +528,7 @@ const EDGE_MAX_SHARE = 0.1;
 export function gapsIn(spans: Span[], length: number, edgeSecs: number): Span[] {
   const noise = Math.min(GAP_NOISE_SECS, EDGE_MAX_SHARE * length);
   const edge = Math.min(edgeSecs, EDGE_MAX_SHARE * length);
-  const gaps: Span[] = [];
-  let reach = 0;
-  for (const span of [...spans].sort((x, y) => x.start - y.start)) {
-    if (span.start > reach) gaps.push({ start: reach, end: Math.min(span.start, length) });
-    reach = Math.max(reach, span.end);
-  }
-  if (reach < length) gaps.push({ start: reach, end: length });
-  return gaps.filter((gap) => {
+  return uncoveredParts(spans, length).filter((gap) => {
     const secs = gap.end - gap.start;
     const atEdge = gap.start <= 0 || gap.end >= length;
     return secs > Math.max(JOIN_GAP_SHARE * length, noise) && (!atEdge || secs > edge);
@@ -919,13 +932,24 @@ function PartialClipsView() {
     ));
   }, [cards, withCardSelected]);
   const markSelected = () => {
-    const ids = [...selectedIds].filter((id) => videosById.has(id));
-    if (ids.length === 0) return;
+    // Checked again now: a keeper marked Delete after selecting (or selected too) would leave no copy
+    // of its footage, so the videos that only it covers stay unmarked.
+    const held = new Set(cards
+      .filter((card) => videosById.get(card.keeperId)?.status === 'delete' || selectedIds.has(card.keeperId))
+      .flatMap((card) => card.deleteIds));
+    const existing = [...selectedIds].filter((id) => videosById.has(id));
+    const ids = existing.filter((id) => !held.has(id));
+    const skipped = existing.length - ids.length;
+    const skippedNote = skipped > 0 ? ` ${skipped} not marked: ${skipped === 1 ? 'its keeper is' : 'their keepers are'} marked or selected for deletion too.` : '';
+    if (ids.length === 0) {
+      if (skipped > 0) useStore.getState().pushToast({ title: 'Nothing marked', detail: skippedNote.trim(), kind: 'warning' });
+      return;
+    }
     useStore.getState().setVideoStatusesBatch(ids, 'delete');
     useStore.getState().pushToast({
       title: 'Partial clips marked',
-      detail: `${ids.length} ${ids.length === 1 ? 'video' : 'videos'} marked for deletion. Nothing was deleted from disk.`,
-      kind: 'success',
+      detail: `${ids.length} ${ids.length === 1 ? 'video' : 'videos'} marked for deletion. Nothing was deleted from disk.${skippedNote}`,
+      kind: skipped > 0 ? 'warning' : 'success',
     });
   };
   const listRef = useRef<ListImperativeAPI | null>(null);
