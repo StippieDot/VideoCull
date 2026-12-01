@@ -4,9 +4,22 @@ All notable changes to VideoCull will be documented here.
 
 ## [Unreleased]
 
+### Added
+- **Suggested keeper for partial clips** (experimental): each card of Find Partial Clips suggests a video to keep, by your **Suggested keeper priority** among the longest video and its copies, and its label says **Suggested keeper** in green. **Select for deletion** on a card selects the videos whose footage all stays in that keeper: its other copies and the videos fully inside it, each only when the keeper has all of its footage, including its own start and end. Videos that only share a stretch or sound are never selected, nor are videos marked Keep (or Skipped, when protected). A clip with a better picture than the keeper is still selected, with **Better picture than the keeper** under its bar. **Mark as selected keeper** in a copy's right-click menu keeps that copy instead. **Suggest a keeper (experimental)** in Settings > Duplicates > Partial clips turns all of this off.
+- Partial clips can be filtered by kind in the sidebar (**Same video**, **Fully inside**, **Shares**, **Same sound**; none chosen shows all) and sorted by shared length, similarity, videos in entry, space to free or total size. The sidebar counts the space the shown suggestions would free.
+- **Intros and outros** in Settings > Duplicates > Partial clips (10 seconds by default): footage at the start or end of a video that the other lacks, up to this long, is not reported as missing and does not stop a video counting as fully inside. It changes labels only, not what is found or suggested for deletion.
+- Each partial clip row shows resolution, frame rate and bitrate, marking the best of the card, and says in amber which parts of the video the others do not have.
+
 ### Changed
+- Partial clips are shown as cards like duplicate groups: copies and excerpts of one video share a card, with every video placed on the longest video's timeline, and the header shows what the videos share, the match score, the number of videos and their total size. The list is shorter, ranked by how well the pictures match, and scrolls faster.
+- Partial clip picture checks follow **Ignore black bars**, as duplicate matching does; before, black bars were always ignored there. Blank frames stay skipped in partial clips whatever **Skip blank frames** is set to, since cuts often land on fades.
+- The switch at the top of the duplicate sidebar says **Duplicates** instead of Groups, and shows each count under its label.
 - A failed delete now says why: a file that is in use, protected, already gone, changed since the scan or outside the session. Only a missing Recycle Bin or Trash offers the permanent delete, and a file in use offers Retry for just those files. Thumbnail and metadata work on files being deleted is stopped first, and Review is left so the player lets go of the file.
 - The Linux AppImage no longer needs FUSE 2 to be installed.
+
+### Fixed
+- Find Partial Clips no longer lists large numbers of weak matches for videos that only share repeated background music.
+- In duplicate review, choosing another keeper with **Mark as selected keeper** after **Select for deletion** left the new keeper selected, so **Mark selected as Delete** could mark every copy. The group's selection now follows the new keeper. **Mark selected as Delete** also leaves a group's copies unmarked when its keeper was marked Delete after selecting, or is selected too, and says so.
 
 ## [2.6.0] - 2026-11-25
 

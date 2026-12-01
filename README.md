@@ -114,7 +114,7 @@ Find likely duplicates across all loaded videos or just the current filtered vie
 - Two visual comparison methods: pHash (strict, few false positives) and visual similarity (catches more alternate encodes and resized copies, with more false positives)
 - Adjustable similarity threshold and sample count; results below roughly 95% deserve careful review
 - Optional mirrored-copy comparison, and matches for copies with black bars, a start shifted by a moment, or damaged stretches
-- Optional **Find Partial Clips**: finds videos that contain part of another, such as an excerpt of a longer recording or a compilation, by comparing sound and then pictures, and shows where the clip lies on a time bar
+- Optional **Find Partial Clips**: finds videos that contain part of another, such as an excerpt of a longer recording or a compilation, by comparing sound and then pictures. Copies and excerpts of one video share a card, each placed on the longest video's timeline with what it is missing, and the list can be filtered by kind and sorted by shared length, similarity, size or space to free
 - Groups come back when you reopen a session
 - Suggested keeper priority based on resolution, bitrate, duration, FPS, file size, and codec
 - Protection rules for videos already marked Keep or Skip
@@ -123,7 +123,7 @@ Find likely duplicates across all loaded videos or just the current filtered vie
 - Optional "run after scan" mode for duplicate detection
 - Never deletes automatically: selected copies are marked Delete and wait for the normal confirmed delete action
 
-Frames are compared at matching points in each file, so duplicate groups do not include clips cut from a longer video. Find Partial Clips lists those separately; it is off by default (Settings > Duplicates) and suggests no keeper, since an excerpt is not interchangeable with its source.
+Frames are compared at matching points in each file, so duplicate groups do not include clips cut from a longer video. Find Partial Clips lists those separately; it is off by default (Settings > Duplicates). Its suggested keeper is experimental and can be turned off: a video is only suggested for deletion when the keeper has all of its footage, since an excerpt is not otherwise interchangeable with its source.
 
 ### Thumbnail Generation
 
