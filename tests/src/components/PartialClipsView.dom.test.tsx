@@ -230,11 +230,16 @@ describe('partial clips list', () => {
     render(<PartialClipsView />);
     const label = (name: string) => screen.getByText(name).closest('.partial-clip-video')!.querySelector('.partial-clip-role')!.textContent;
     expect(label('concert.mp4')).toBe('Longest·Suggested keeper');
+    const checked = (name: string) => (screen.getByRole('checkbox', { name: `Select ${name}` }) as HTMLInputElement).checked;
+    await userEvent.click(screen.getByRole('button', { name: 'Select suggested deletions' }));
+    expect([checked('concert.mp4'), checked('concert-small.mp4')]).toEqual([false, true]);
 
     await userEvent.pointer({ keys: '[MouseRight]', target: screen.getByText('concert-small.mp4') });
     await userEvent.click(screen.getByRole('menuitem', { name: 'Mark as selected keeper' }));
     expect(label('concert-small.mp4')).toBe('Same video·Selected keeper');
     expect(label('concert.mp4')).toBe('Longest');
+    // The selection follows the new keeper, so the keeper itself is never marked.
+    expect([checked('concert.mp4'), checked('concert-small.mp4')]).toEqual([true, false]);
     // The keeper's menu does not offer it again.
     await userEvent.pointer({ keys: '[MouseRight]', target: screen.getByText('concert-small.mp4') });
     expect(screen.queryByRole('menuitem', { name: 'Mark as selected keeper' })).toBeNull();

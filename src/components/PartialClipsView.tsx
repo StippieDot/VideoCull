@@ -897,10 +897,27 @@ function PartialClipsView() {
     if (!next.delete(videoId)) next.add(videoId);
     return next;
   }), []);
-  const selectForDeletion = useCallback((card: ClipCardData) => setSelectedIds((previous) => {
+  const withCardSelected = useCallback((previous: Set<string>, card: ClipCardData) => {
     const inCard = new Set(card.lanes.map((lane) => lane.video.id));
     return new Set([...[...previous].filter((id) => !inCard.has(id)), ...markableIds(card)]);
-  }), [markableIds]);
+  }, [markableIds]);
+  const selectForDeletion = useCallback((card: ClipCardData) => setSelectedIds((previous) => withCardSelected(previous, card)), [withCardSelected]);
+  // A selection made for one keeper can hold the next one (Mark as selected keeper, another keeper
+  // order), and marking it would delete every copy; such a card's selection is made again.
+  const keepersSeen = useRef(new Map<string, string>());
+  useEffect(() => {
+    const changed = cards.filter((card) => {
+      const key = card.lanes.map((lane) => lane.video.id).sort().join('|');
+      const before = keepersSeen.current.get(key);
+      keepersSeen.current.set(key, card.keeperId);
+      return before !== undefined && before !== card.keeperId;
+    });
+    if (changed.length === 0) return;
+    setSelectedIds((previous) => changed.reduce(
+      (ids, card) => (card.lanes.some((lane) => ids.has(lane.video.id)) ? withCardSelected(ids, card) : ids),
+      previous,
+    ));
+  }, [cards, withCardSelected]);
   const markSelected = () => {
     const ids = [...selectedIds].filter((id) => videosById.has(id));
     if (ids.length === 0) return;
