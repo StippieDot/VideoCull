@@ -11,6 +11,7 @@ const { createFileOpsDelete } = require('./file-ops-delete');
 const {
   processVideos, processMetadata, cancelProcessing, cancelThumbnails, cancelMetadata, getConcurrentLimit,
   skipThumbnailFiles, skipMetadataFiles, isThumbnailFileActive, isMetadataFileActive,
+  expectedThumbnailCount, resolveSingleThumbnailCutoff, thumbnailSetIncomplete,
 } = require('./processor');
 const cache = require('./cache');
 const { migrateCacheMoves } = require('./cache-migration');
@@ -130,7 +131,6 @@ let lastEventLoopUtilization = typeof nodePerformance.eventLoopUtilization === '
 const RESPONSIVE_SCAN_YIELD_MS = 16;
 const CACHE_IO_CONCURRENCY = 6;
 const METADATA_FLUSH_CONCURRENCY = 6;
-const SINGLE_THUMBNAIL_VIDEO_DURATION_SECS = 10;
 const ALLOWED_EXTERNAL_URLS = new Set([
   'https://github.com/StippieDot/VideoCull',
   'https://github.com/StippieDot/VideoCull/releases',
@@ -2271,25 +2271,16 @@ ipcMain.handle('generate-thumbnails', (_event, videos, dirPath, options = {}) =>
     // Defaults are fine
   }
   const targetThumbCount = Math.max(1, Number(config.thumbsPerVideo) || 6);
-  const skipIntroDelaySecs = config.skipIntroDelaySecs !== undefined ? Number(config.skipIntroDelaySecs) : 3;
-  const expectedThumbCount = (video) => {
-    if (video.durationSecs != null && video.durationSecs > 0) {
-      const end = video.durationSecs * 0.97;
-      if (
-        video.durationSecs < SINGLE_THUMBNAIL_VIDEO_DURATION_SECS ||
-        video.durationSecs < skipIntroDelaySecs ||
-        end <= skipIntroDelaySecs
-      ) return 1;
-    }
-    return targetThumbCount;
-  };
+  const skipIntroSecs = config.skipIntroDelaySecs !== undefined ? Number(config.skipIntroDelaySecs) : 3;
+  const singleThumbnailBelowSecs = resolveSingleThumbnailCutoff(config.singleThumbnailBelowSecs);
+  const expectedThumbCount = (video) => expectedThumbnailCount(video.durationSecs, targetThumbCount, skipIntroSecs, singleThumbnailBelowSecs);
 
   const forceRegenerate = Boolean(options?.force);
   const needThumbs = forceRegenerate
     ? safeVideos
     : safeVideos.filter((v) => (
       !v.thumbnails ||
-      v.thumbnails.length < expectedThumbCount(v)
+      thumbnailSetIncomplete(v.thumbnails.length, expectedThumbCount(v))
     ));
 
   let readyBatch = [];

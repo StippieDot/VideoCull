@@ -33,7 +33,6 @@ import { sameSessionFolders } from './sessions';
 import { describeUncheckedNearMisses } from './duplicateResultsPersistence';
 
 const CURRENT_METADATA_VERSION = 2;
-const SINGLE_THUMBNAIL_VIDEO_DURATION_SECS = 10;
 const METADATA_FAILURE_RETRY_MS = 24 * 60 * 60 * 1000;
 
 function hasRecentMetadataFailure(video: Video): boolean {
@@ -52,17 +51,21 @@ function groupVideosByLoadedRoot(videos: Video[], roots: string[], fallbackRoot:
   return groups;
 }
 
-function expectedThumbnailCountForDuration(durationSecs: number | null | undefined, thumbsPerVideo: number, skipIntroDelaySecs: number): number {
+// Mirrors expectedThumbnailCount in electron/processor.js; both read the same setting.
+function expectedThumbnailCountForDuration(durationSecs: number | null | undefined, thumbsPerVideo: number, skipIntroDelaySecs: number, singleThumbnailBelowSecs: number): number {
   if (durationSecs !== null && durationSecs !== undefined && durationSecs > 0) {
     const end = durationSecs * 0.97;
     if (
-      durationSecs < SINGLE_THUMBNAIL_VIDEO_DURATION_SECS ||
+      durationSecs < singleThumbnailBelowSecs ||
       durationSecs < skipIntroDelaySecs ||
       end <= skipIntroDelaySecs
     ) return 1;
   }
   return thumbsPerVideo;
 }
+
+// A single stored frame is never rebuilt on its own, so changing the cut-off leaves existing thumbnails alone.
+const thumbnailSetIncomplete = (storedCount: number, expectedCount: number): boolean => storedCount < expectedCount && storedCount !== 1;
 
 function needsMetadataRefresh(video: Video): boolean {
   return video.metadataVersion !== CURRENT_METADATA_VERSION;
@@ -131,6 +134,7 @@ export default function App() {
   const includeSubfolders = useStore((s) => s.includeSubfolders);
   const thumbsPerVideo = useStore((s) => s.settings.thumbsPerVideo);
   const skipIntroDelaySecs = useStore((s) => s.settings.skipIntroDelaySecs);
+  const singleThumbnailBelowSecs = useStore((s) => s.settings.singleThumbnailBelowSecs ?? 10);
   const pushToast = useStore((s) => s.pushToast);
   const scanIdRef = useRef(0);
   const duplicateRunIdRef = useRef(0);
@@ -564,11 +568,12 @@ export default function App() {
         }),
       }));
       const allVideos = uniqueScannedGroups.flatMap((group) => group.videos);
-      const expectedThumbCount = (v: typeof allVideos[number]) => expectedThumbnailCountForDuration(v.durationSecs, thumbsPerVideo, skipIntroDelaySecs);
+      const expectedThumbCount = (v: typeof allVideos[number]) => expectedThumbnailCountForDuration(v.durationSecs, thumbsPerVideo, skipIntroDelaySecs, singleThumbnailBelowSecs);
       const normalizeVideoThumbs = (video: typeof allVideos[number]) => ({
         ...video,
-        thumbnails: video.thumbnails?.slice(0, expectedThumbCount(video)) ?? [],
-        thumbSeekSecs: video.thumbSeekSecs?.slice(0, expectedThumbCount(video)),
+        // Capped at the frames-per-video setting, not at what a cut-off change would now expect.
+        thumbnails: video.thumbnails?.slice(0, thumbsPerVideo) ?? [],
+        thumbSeekSecs: video.thumbSeekSecs?.slice(0, thumbsPerVideo),
         compatible: detectVideoCompatibility(video.containerFormat, video.videoCodec, video.path),
       });
       const normalizedGroups = uniqueScannedGroups.map((group) => {
@@ -632,7 +637,7 @@ export default function App() {
       }
       const needsThumbnails = (v: typeof allVideos[number]) => (
         !hasRecentMetadataFailure(v) &&
-        (!v.thumbnails || v.thumbnails.length < expectedThumbCount(v))
+        (!v.thumbnails || thumbnailSetIncomplete(v.thumbnails.length, expectedThumbCount(v)))
       );
       const metadataTasks = normalizedVideos.filter(needsMetadataRefresh);
       if (metadataTasks.length > 0) {
@@ -696,7 +701,7 @@ export default function App() {
           const currentVideos = useStore.getState().videos;
           const stillIncomplete = currentVideos.filter((v) => (
             thumbnailTaskIds.has(v.id) &&
-            (!v.thumbnails || v.thumbnails.length < expectedThumbCount(v))
+            (!v.thumbnails || thumbnailSetIncomplete(v.thumbnails.length, expectedThumbCount(v)))
           )).length;
           pushToast(stillIncomplete > 0
             ? {
@@ -744,7 +749,7 @@ export default function App() {
         kind: 'error',
       });
     }
-  }, [applyDuplicateResult, includeSubfolders, thumbsPerVideo, skipIntroDelaySecs, setVideos, setIsScanning, setScanProgress, setIsGenerating, setGenProgress, setDuplicateProgress, setIsFindingDuplicates, pushToast]);
+  }, [applyDuplicateResult, includeSubfolders, thumbsPerVideo, skipIntroDelaySecs, singleThumbnailBelowSecs, setVideos, setIsScanning, setScanProgress, setIsGenerating, setGenProgress, setDuplicateProgress, setIsFindingDuplicates, pushToast]);
 
   const handleRegenerateThumbnails = useCallback(async (selectedVideos: Video[]) => {
     if (!window.electronAPI || !directory || selectedVideos.length === 0) return;
@@ -758,11 +763,11 @@ export default function App() {
       directory,
     );
 
-    const expectedThumbCount = (video: Video) => expectedThumbnailCountForDuration(video.durationSecs, thumbsPerVideo, skipIntroDelaySecs);
+    const expectedThumbCount = (video: Video) => expectedThumbnailCountForDuration(video.durationSecs, thumbsPerVideo, skipIntroDelaySecs, singleThumbnailBelowSecs);
 
     const countIncompleteSelected = () => useStore.getState().videos.filter((video) => (
       selectedIds.has(video.id) &&
-      (!video.thumbnails || video.thumbnails.length < expectedThumbCount(video))
+      (!video.thumbnails || thumbnailSetIncomplete(video.thumbnails.length, expectedThumbCount(video)))
     )).length;
 
     genProgressBaseRef.current = 0;
@@ -817,7 +822,7 @@ export default function App() {
       genProgressBaseRef.current = 0;
       genProgressTotalRef.current = 0;
     }
-  }, [directory, directories, setVideos, setIsGenerating, setGenProgress, pushToast, skipIntroDelaySecs, thumbsPerVideo]);
+  }, [directory, directories, setVideos, setIsGenerating, setGenProgress, pushToast, skipIntroDelaySecs, singleThumbnailBelowSecs, thumbsPerVideo]);
 
   useEffect(() => {
     void (async () => {

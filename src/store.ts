@@ -1243,6 +1243,7 @@ const useStore = create<VideoStore>((set, get) => ({
     maxConcurrent: 'auto',
     cpuThreadsLimited: true,
     skipIntroDelaySecs: 3,
+    singleThumbnailBelowSecs: 10,
     hardwareAccel: false,
     keepAwakeWhileProcessing: true,
     micaTitleBar: true,

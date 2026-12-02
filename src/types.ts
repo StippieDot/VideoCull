@@ -543,6 +543,8 @@ export interface AppSettings {
   maxConcurrent: number | 'auto';
   cpuThreadsLimited: boolean;
   skipIntroDelaySecs: number;
+  /** Videos shorter than this many seconds get one thumbnail; 0 gives every video the full set. */
+  singleThumbnailBelowSecs: number;
   hardwareAccel: boolean;
   keepAwakeWhileProcessing: boolean;
   /** Windows 11 only; temporary while the look is evaluated. */

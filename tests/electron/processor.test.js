@@ -58,8 +58,9 @@ test('videos under 10 seconds only expect one thumbnail', () => {
   assert.equal(__test.expectedThumbnailCount(10, 6, 3), 6);
 });
 
-test('videos under 10 seconds still generate the normal thumbnail count when capture range is valid', () => {
-  assert.equal(__test.calculateTimestamps(9, 6, 3).length, 6);
+test('videos under the cut-off generate the single thumbnail they are expected to have', () => {
+  assert.deepEqual(__test.calculateTimestamps(9, 6, 3), [4.5]);
+  assert.equal(__test.calculateTimestamps(10, 6, 3).length, 6);
 });
 
 test('videos shorter than the intro skip still generate one midpoint timestamp', () => {
@@ -413,4 +414,35 @@ test('a video whose thumbnails live in a rebuilt folder is reused from there', a
   } finally {
     await fs.rm(thumbRoot, { recursive: true, force: true });
   }
+});
+
+test('the single-thumbnail cut-off is one setting: timestamps and expected count always agree', () => {
+  const { calculateTimestamps, expectedThumbnailCount } = __test;
+  const { resolveSingleThumbnailCutoff, thumbnailSetIncomplete } = require('../../electron/processor');
+  for (const cutoff of [0, 10, 30]) {
+    for (const duration of [5, 9.99, 10, 25, 60]) {
+      assert.equal(
+        calculateTimestamps(duration, 6, 0, cutoff).length,
+        expectedThumbnailCount(duration, 6, 0, cutoff),
+        `duration ${duration}, cut-off ${cutoff}`,
+      );
+    }
+  }
+  // Default unchanged, exactly at the cut-off is not short, 0 gives the full set.
+  assert.equal(expectedThumbnailCount(9.99, 6, 0), 1);
+  assert.equal(expectedThumbnailCount(10, 6, 0), 6);
+  assert.equal(expectedThumbnailCount(5, 6, 0, 0), 6);
+  assert.equal(expectedThumbnailCount(25, 6, 0, 30), 1);
+
+  assert.equal(resolveSingleThumbnailCutoff(undefined), 10);
+  assert.equal(resolveSingleThumbnailCutoff(null), 10);
+  assert.equal(resolveSingleThumbnailCutoff(-1), 10);
+  assert.equal(resolveSingleThumbnailCutoff(0), 0);
+  assert.equal(resolveSingleThumbnailCutoff('30'), 30);
+
+  // Changing the cut-off never rebuilds stored thumbnails by itself.
+  assert.equal(thumbnailSetIncomplete(1, 6), false);
+  assert.equal(thumbnailSetIncomplete(6, 1), false);
+  assert.equal(thumbnailSetIncomplete(0, 1), true);
+  assert.equal(thumbnailSetIncomplete(3, 6), true);
 });

@@ -309,6 +309,7 @@ export default function SettingsModal({ initialTab = 'general', tabRequestId = 0
     const hasProcessingChanges =
       before.thumbsPerVideo !== after.thumbsPerVideo ||
       before.skipIntroDelaySecs !== after.skipIntroDelaySecs ||
+      before.singleThumbnailBelowSecs !== after.singleThumbnailBelowSecs ||
       before.maxConcurrent !== after.maxConcurrent ||
       before.cpuThreadsLimited !== after.cpuThreadsLimited ||
       before.hardwareAccel !== after.hardwareAccel;
@@ -1327,6 +1328,17 @@ export default function SettingsModal({ initialTab = 'general', tabRequestId = 0
                       {(id) => (
                         <div className="flex-row">
                           <input id={id} type="number" min="0" max="60" value={localSettings.skipIntroDelaySecs} onChange={(e) => handleChange('skipIntroDelaySecs', Number(e.target.value))} className="number-input" />
+                          <span>seconds</span>
+                        </div>
+                      )}
+                    </SettingRow>
+                    <SettingRow
+                      label="Single thumbnail for short videos"
+                      help="Videos shorter than this get one thumbnail. Set 0 to give every video the full set. Existing thumbnails keep their frames; use Regenerate Thumbnails to rebuild them."
+                    >
+                      {(id) => (
+                        <div className="flex-row">
+                          <input id={id} type="number" min="0" max="600" value={localSettings.singleThumbnailBelowSecs} onChange={(e) => handleChange('singleThumbnailBelowSecs', Math.max(0, Number(e.target.value) || 0))} className="number-input" />
                           <span>seconds</span>
                         </div>
                       )}

@@ -36,7 +36,13 @@ function createRunFiles() {
 let thumbFiles = createRunFiles();
 let metadataFiles = createRunFiles();
 const METADATA_SCHEMA_VERSION = 2;
-const SINGLE_THUMBNAIL_VIDEO_DURATION_SECS = 10;
+const DEFAULT_SINGLE_THUMBNAIL_BELOW_SECS = 10;
+
+/** Videos shorter than this get one thumbnail; 0 turns that off. Anything unusable means the default. */
+function resolveSingleThumbnailCutoff(value) {
+  const secs = Number(value);
+  return value != null && Number.isFinite(secs) && secs >= 0 ? secs : DEFAULT_SINGLE_THUMBNAIL_BELOW_SECS;
+}
 // A single-frame seek normally takes well under a second. These limits only stop a hung decoder,
 // or a file on a very slow share, from holding a worker slot for the rest of the run.
 const FRAME_EXTRACTION_TIMEOUT_MS = 120_000;
@@ -122,8 +128,9 @@ function mediaProbeOrNull(filePath, token) {
  * Calculate N evenly-spaced timestamps.
  * Handles very short videos gracefully.
  */
-function calculateTimestamps(duration, count, skipDelaySecs) {
+function calculateTimestamps(duration, count, skipDelaySecs, singleBelowSecs = DEFAULT_SINGLE_THUMBNAIL_BELOW_SECS) {
   if (duration <= 0) return [0];
+  if (duration < singleBelowSecs) return [duration * 0.5];
 
   const start = skipDelaySecs;
   const end = duration * 0.97;
@@ -146,13 +153,19 @@ function calculateTimestamps(duration, count, skipDelaySecs) {
   return timestamps;
 }
 
-function expectedThumbnailCount(duration, count, skipDelaySecs) {
+function expectedThumbnailCount(duration, count, skipDelaySecs, singleBelowSecs = DEFAULT_SINGLE_THUMBNAIL_BELOW_SECS) {
   if (duration != null && duration > 0) {
     const end = duration * 0.97;
-    if (duration < SINGLE_THUMBNAIL_VIDEO_DURATION_SECS || duration < skipDelaySecs || end <= skipDelaySecs) return 1;
+    if (duration < singleBelowSecs || duration < skipDelaySecs || end <= skipDelaySecs) return 1;
   }
   return count;
 }
+
+/**
+ * A single stored frame is never rebuilt on its own. Changing the cut-off must not regenerate existing
+ * thumbnails silently, and one frame cannot be told apart from a short video's deliberate single frame.
+ */
+const thumbnailSetIncomplete = (storedCount, expectedCount) => storedCount < expectedCount && storedCount !== 1;
 
 async function isNonemptyFile(filePath) {
   try {
@@ -361,7 +374,7 @@ async function buildThumbnailsInDir(video, videoThumbDir, config, token, options
   try {
     const existing = await fs.readdir(videoThumbDir);
     if (!options.forceRegenerate) {
-      const expectedCount = expectedThumbnailCount(duration, THUMB_COUNT, skipDelay);
+      const expectedCount = expectedThumbnailCount(duration, THUMB_COUNT, skipDelay, resolveSingleThumbnailCutoff(config.singleThumbnailBelowSecs));
       const reusablePaths = await getReusableThumbnailPaths(existing, videoThumbDir, expectedCount);
       if (reusablePaths && await thumbnailsMatchSource(video, videoThumbDir, reusablePaths)) {
         await fs.writeFile(path.join(videoThumbDir, THUMB_SOURCE_MARKER), `${video.sizeBytes}:${video.date}`).catch(() => {});
@@ -400,7 +413,7 @@ async function buildThumbnailsInDir(video, videoThumbDir, config, token, options
     }
   }
 
-  const timestamps = calculateTimestamps(duration, THUMB_COUNT, skipDelay);
+  const timestamps = calculateTimestamps(duration, THUMB_COUNT, skipDelay, resolveSingleThumbnailCutoff(config.singleThumbnailBelowSecs));
   const thumbnails = [];
   const budget = createExtractionBudget();
 
@@ -660,6 +673,9 @@ module.exports = {
   isThumbnailFileActive,
   isMetadataFileActive,
   getConcurrentLimit,
+  expectedThumbnailCount,
+  resolveSingleThumbnailCutoff,
+  thumbnailSetIncomplete,
   METADATA_SCHEMA_VERSION,
   __test: {
     thumbnailsMatchSource,
