@@ -160,6 +160,11 @@
   opacity: 0;
   transition: opacity var(--transition);
   z-index: 3;
+  /* Only the play button takes clicks, so the frames underneath can be clicked. */
+  pointer-events: none;
+}
+.card-hover-overlay .card-action-btn {
+  pointer-events: auto;
 }
 .card-thumb-area:hover .card-hover-overlay {
   opacity: 1;
