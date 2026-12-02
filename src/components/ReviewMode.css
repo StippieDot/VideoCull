@@ -886,3 +886,8 @@
   object-fit: contain;
   background: #000;
 }
+
+/* The player's own hover popup would show a second, empty time label beside the footage preview. */
+.review-video-skin .media-time-slider .media-slider-preview {
+  display: none;
+}
