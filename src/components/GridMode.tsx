@@ -640,7 +640,8 @@ export default function GridMode({ onReviewFolder, onRegenerateThumbnails }: Gri
   const handleCardPlay = useCallback((video: Video, event: ReactMouseEvent, startAt?: number) => {
     persistCurrentScroll();
     const canPlayInReview = isWebSupported(video.path) && (!compatibilityCheckEnabled || video.compatible !== false);
-    if (canPlayInReview && !event.ctrlKey && !event.metaKey) {
+    // A start time means a frame was Ctrl/Cmd+clicked: play it here rather than in the external player.
+    if (canPlayInReview && (startAt !== undefined || (!event.ctrlKey && !event.metaKey))) {
       useStore.getState().enterReviewAndPlay(video.id, undefined, { startAt });
     } else if (window.electronAPI) {
       openVideoExternally(video.path);

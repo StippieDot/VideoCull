@@ -97,24 +97,21 @@ export default function VideoCard({ video, style, isSelected = false, showSelect
     }
   };
 
-  // A frame opens Review at the moment it was taken (legacy frames have no time and open at the start).
-  // In selection mode it toggles selection instead, like the rest of the card.
+  // A plain click on a frame is a click on the card (Review, not playing). Ctrl/Cmd+click plays from the
+  // moment the frame was taken; legacy frames use an estimate, and 0 means the start.
   const handleFrameClick = (index: number, e: React.MouseEvent) => {
+    if (showSelectionControls || (!e.ctrlKey && !e.metaKey)) return;
     e.stopPropagation();
-    if (showSelectionControls && onToggleSelect) {
-      onToggleSelect(video, e);
-      return;
-    }
+    const startAt = thumbnailSeekSecs(video, index, skipIntroDelaySecs) ?? 0;
+    if (onPlay) onPlay(video, e, startAt);
+    else if (canPlayInReview) enterReviewAndPlay(video.id, undefined, { startAt });
+    else if (window.electronAPI) openVideoExternally(video.path);
+  };
+
+  const frameTitle = (index: number) => {
+    if (showSelectionControls || !canPlayInReview) return undefined;
     const startAt = thumbnailSeekSecs(video, index, skipIntroDelaySecs);
-    if (onPlay) {
-      onPlay(video, e, startAt);
-      return;
-    }
-    if (canPlayInReview && !e.ctrlKey && !e.metaKey) {
-      enterReviewAndPlay(video.id, undefined, { startAt });
-    } else if (window.electronAPI) {
-      openVideoExternally(video.path);
-    }
+    return `${modKeyName()}+Click to play${startAt ? ` from ${formatDuration(startAt)}` : ''}`;
   };
 
   return (
@@ -144,7 +141,7 @@ export default function VideoCard({ video, style, isSelected = false, showSelect
         )}
 
         {isVisible ? (
-          <ThumbnailStrip thumbnails={video.thumbnails} compact onFrameClick={handleFrameClick} />
+          <ThumbnailStrip thumbnails={video.thumbnails} compact onFrameClick={handleFrameClick} frameTitle={frameTitle} />
         ) : (
           <div className="thumb-strip thumb-strip-placeholder thumb-strip-compact" />
         )}

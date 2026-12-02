@@ -842,7 +842,8 @@ a stored time open Review at the start — no guessing from slot numbers. Tracke
 even-spacing rule over the stored frames (`thumbnailSeekSecs` in `src/utils.ts`); nothing is estimated for a
 single frame, an unknown length or a gap in the frame numbers. The Review seek-bar hover shows the actual
 footage (a second muted `<video>` seeked to the hovered time) instead of stored frames, so no scrub cues are
-built and legacy videos get it too. Frames in Review's own strip are clickable as well.
+built and legacy videos get it too. Frames in Review's own strip are clickable as well. In the grid a plain frame click stays a card click (Review, not
+playing); Ctrl/Cmd+click plays from the frame, so Review without playback stays one click away.
 
 **Status: implemented, with these differences.** Frame times travel as a parallel `thumbSeekSecs` array next
 to `thumbnails: string[]` (not a `ThumbnailFrame` object), so the ~70 existing `thumbnails` call sites are

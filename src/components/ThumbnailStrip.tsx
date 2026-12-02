@@ -8,9 +8,10 @@ interface ThumbnailStripProps {
   compact?: boolean;
   /** Makes every frame a button; receives the frame's index. */
   onFrameClick?: (index: number, event: React.MouseEvent) => void;
+  frameTitle?: (index: number) => string | undefined;
 }
 
-export default function ThumbnailStrip({ thumbnails, osThumbnail, compact = false, onFrameClick }: ThumbnailStripProps) {
+export default function ThumbnailStrip({ thumbnails, osThumbnail, compact = false, onFrameClick, frameTitle }: ThumbnailStripProps) {
   if (!thumbnails || thumbnails.length === 0) {
     if (osThumbnail) {
       return (
@@ -45,6 +46,7 @@ export default function ThumbnailStrip({ thumbnails, osThumbnail, compact = fals
           key={thumb}
           src={`thumb://local/${encodeURIComponent(thumb)}`}
           alt={`Frame ${i + 1}`}
+          title={frameTitle?.(i)}
           onClick={onFrameClick ? (event) => onFrameClick(i, event) : undefined}
         />
       ))}
@@ -52,7 +54,7 @@ export default function ThumbnailStrip({ thumbnails, osThumbnail, compact = fals
   );
 }
 
-function FadingThumbImage({ src, alt, onClick }: { src: string; alt: string; onClick?: (event: React.MouseEvent) => void }) {
+function FadingThumbImage({ src, alt, title, onClick }: { src: string; alt: string; title?: string; onClick?: (event: React.MouseEvent) => void }) {
   const [loaded, setLoaded] = useState(false);
   const imageRef = useRef<HTMLImageElement>(null);
 
@@ -76,7 +78,7 @@ function FadingThumbImage({ src, alt, onClick }: { src: string; alt: string; onC
   );
   if (!onClick) return image;
   return (
-    <button type="button" className="thumb-frame-btn" onClick={onClick} aria-label={`Play from ${alt}`}>
+    <button type="button" className="thumb-frame-btn" onClick={onClick} title={title} aria-label={`Play from ${alt}`}>
       {image}
     </button>
   );
