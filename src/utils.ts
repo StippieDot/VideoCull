@@ -101,6 +101,33 @@ export function formatDate(timestampMs: number | null | undefined): string {
  * Calculate the optimal grid columns/rows for a given number of thumbnails.
  * Returns { cols, rows } for use in CSS grid layout and aspect ratio calculations.
  */
+/**
+ * The moment a thumbnail was taken. Exact when it was stored; for thumbnails made before times were stored
+ * it is estimated by repeating the old even-spacing rule over the frames that exist. The estimate can be a
+ * few seconds off (the intro-skip setting may have changed since, retry offsets are unknown), which is fine
+ * for "play from about here" but is not used where a wrong frame would mislead. Returns undefined when it
+ * cannot be estimated sensibly: a single frame, an unknown length, or a gap in the frame numbers.
+ */
+export function thumbnailSeekSecs(
+  video: Pick<Video, 'thumbnails' | 'thumbSeekSecs' | 'durationSecs'>,
+  index: number,
+  skipIntroDelaySecs = 3,
+): number | undefined {
+  const stored = video.thumbSeekSecs?.[index];
+  if (typeof stored === 'number' && Number.isFinite(stored)) return stored;
+
+  const count = video.thumbnails.length;
+  const duration = video.durationSecs ?? 0;
+  if (count < 2 || !(duration > 0)) return undefined;
+  const slotsAreContiguous = video.thumbnails.every((thumb, i) => (
+    Number((thumb.split(/[/\\]/).pop() ?? '').match(/thumb[_-]?(\d+)/i)?.[1]) === i + 1
+  ));
+  const end = duration * 0.97;
+  if (!slotsAreContiguous || duration < skipIntroDelaySecs || end <= skipIntroDelaySecs) return undefined;
+  const step = (end - skipIntroDelaySecs) / count;
+  return Math.round((skipIntroDelaySecs + step * 0.5 + step * index) * 100) / 100;
+}
+
 export function calcThumbGrid(count: number): { cols: number; rows: number } {
   if (count === 1) return { cols: 1, rows: 1 };
   if (count === 2) return { cols: 2, rows: 1 };

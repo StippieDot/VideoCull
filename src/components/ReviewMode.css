@@ -857,3 +857,32 @@
      There is no title overlay in Review, so only the strip behind the control bar needs a scrim. */
   --media-controls-gradient: linear-gradient(to top, rgba(0, 0, 0, 0.6), transparent calc(var(--media-spacing) * 28));
 }
+
+/* Footage preview above the seek bar; positioned from the pointer by ReviewMode. */
+.review-scrub-preview {
+  position: absolute;
+  z-index: 20;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--radius-sm);
+  background: rgba(0, 0, 0, 0.85);
+  color: #fff;
+  font-size: 0.75rem;
+  pointer-events: none;
+}
+
+.review-scrub-preview[hidden] {
+  display: none;
+}
+
+.review-scrub-preview video {
+  display: block;
+  width: 176px;
+  aspect-ratio: 16 / 9;
+  object-fit: contain;
+  background: #000;
+}

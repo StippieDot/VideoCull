@@ -838,6 +838,12 @@ a stored time open Review at the start — no guessing from slot numbers. Tracke
   check, `App.tsx` no longer builds cleared-video arrays, and the existing `processor.test.js` and
   `processor.helpers.test.js` pass unchanged before new tests are added.
 
+**Revised after use:** old thumbnails (no stored time) now open at an *estimated* moment, repeating the old
+even-spacing rule over the stored frames (`thumbnailSeekSecs` in `src/utils.ts`); nothing is estimated for a
+single frame, an unknown length or a gap in the frame numbers. The Review seek-bar hover shows the actual
+footage (a second muted `<video>` seeked to the hovered time) instead of stored frames, so no scrub cues are
+built and legacy videos get it too. Frames in Review's own strip are clickable as well.
+
 **Status: implemented, with these differences.** Frame times travel as a parallel `thumbSeekSecs` array next
 to `thumbnails: string[]` (not a `ThumbnailFrame` object), so the ~70 existing `thumbnails` call sites are
 untouched; `thumbGeneration` is `legacy` / `v2-seek-times`. Rebuild folders, awaited publication, `liveThumbDir`

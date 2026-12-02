@@ -2,7 +2,7 @@ import { useState, useRef, useEffect } from 'react';
 import type { Video } from '../types';
 import useStore from '../store';
 import ThumbnailStrip from './ThumbnailStrip';
-import { formatSize, formatDuration, formatCodecLabel, formatFps, formatResolutionLabel, isWebSupported, modKeyName } from '../utils';
+import { formatSize, formatDuration, formatCodecLabel, formatFps, formatResolutionLabel, isWebSupported, modKeyName, thumbnailSeekSecs } from '../utils';
 import { Check, SkipForward, Square, CheckSquare, Trash2, Play, Heart, Star } from 'lucide-react';
 import './VideoCard.css';
 import { openVideoExternally } from '../appCommands';
@@ -51,6 +51,7 @@ export default function VideoCard({ video, style, isSelected = false, showSelect
   const setVideoRating = useStore((s) => s.setVideoRating);
   const toggleFavorite = useStore((s) => s.toggleFavorite);
   const features = useStore((s) => s.settings.features);
+  const skipIntroDelaySecs = useStore((s) => s.settings.skipIntroDelaySecs);
 
   const statusClass =
     video.status === 'keep' ? 'card-keep' :
@@ -104,7 +105,7 @@ export default function VideoCard({ video, style, isSelected = false, showSelect
       onToggleSelect(video, e);
       return;
     }
-    const startAt = video.thumbSeekSecs?.[index] ?? undefined;
+    const startAt = thumbnailSeekSecs(video, index, skipIntroDelaySecs);
     if (onPlay) {
       onPlay(video, e, startAt);
       return;
