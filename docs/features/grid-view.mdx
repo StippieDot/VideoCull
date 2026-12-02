@@ -43,6 +43,8 @@ Use the floating down-arrow when several folder groups are visible to jump to th
 
 ## Read and open cards
 
+Click a frame of a card's thumbnail strip to open Review at the moment that frame was taken. Thumbnails made by older versions open at the start until you regenerate them. In selection mode a click on a frame selects the card instead.
+
 Cards show the filename, file size, duration, thumbnail strip, and Keep/Delete controls. Depending on enabled features and available metadata, they also show rating, favorite, resolution, codec, FPS, duplicate, status, and compatibility information.
 
 - Click **Keep** or **Delete** again to toggle that status back to Pending.
@@ -68,6 +70,9 @@ Batch selection is useful when a filter, folder, or visible range already identi
   <Step title="Select a range">
     Hold `Shift` and click another card to add the full visible range between the selection anchor and that card. The range follows the current filtered and sorted order, including across folder groups.
   </Step>
+  <Step title="Or drag over cards">
+    With **Selecting several videos** set to Drag or Both (Settings > View), press on a thumbnail and drag across other cards. Starting on an unselected card selects what you pass over, starting on a selected one unselects it, and `Esc` undoes the drag. The grid scrolls when you hold the pointer near its top or bottom edge.
+  </Step>
   <Step title="Apply one action">
     Choose Keep, Delete, Skip, Reset status, Reset everything, or Thumbs from the batch bar. Status and thumbnail actions clear the selection after they finish.
   </Step>
@@ -84,7 +89,7 @@ Changing filters removes selected videos that are no longer visible. Press `Esc`
 | Skip | Marks every selected video Skipped for a later decision. |
 | Reset status | Returns every selected video to Pending. Ratings, favorites, and bookmarks remain unchanged. |
 | Reset everything | Returns every selected video to Pending and clears its bookmarks, and its rating and favorite while those features are shown. Also in the right-click menu of a card and of a folder header. |
-| Thumbs | Clears and regenerates thumbnails and reads the file metadata again for the selected videos. It is unavailable during scanning or other thumbnail generation. |
+| Thumbs | Regenerates thumbnails (the old frames stay until the new ones are saved) and reads the file metadata again for the selected videos. It is unavailable during scanning or other thumbnail generation. |
 | Clear | Clears selection only. It does not alter videos. |
 
 Each batch change is undoable as one step, from the **Undo** button in the notice that follows it or with `Ctrl + Z`. The final sidebar Delete action is different: it acts on every loaded video marked Delete, including videos hidden by current filters. See [Delete and safety](/features/delete-and-safety) before committing a large batch.

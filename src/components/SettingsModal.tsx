@@ -637,6 +637,18 @@ export default function SettingsModal({ initialTab = 'general', tabRequestId = 0
                         </div>
                       )}
                     </SettingRow>
+                    <SettingRow
+                      label="Selecting several videos"
+                      help="Shift-click selects a range. Drag selects every card you pass over, starting from a thumbnail; starting on a selected card unselects instead, and Escape undoes the drag."
+                    >
+                      {(id) => (
+                        <select id={id} value={localSettings.selectionGesture ?? 'shift'} onChange={(e) => handleChange('selectionGesture', e.target.value)}>
+                          <option value="shift">Shift-click range</option>
+                          <option value="drag">Drag to select</option>
+                          <option value="both">Both</option>
+                        </select>
+                      )}
+                    </SettingRow>
                     <SwitchRow
                       wide
                       label="Group videos by folder"

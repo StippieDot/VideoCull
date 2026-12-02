@@ -542,6 +542,8 @@ export interface AppSettings {
   seekStepSecs: number;
   maxConcurrent: number | 'auto';
   cpuThreadsLimited: boolean;
+  /** How to select several cards: Shift-click a range, drag over them, or both. */
+  selectionGesture: 'shift' | 'drag' | 'both';
   skipIntroDelaySecs: number;
   /** Videos shorter than this many seconds get one thumbnail; 0 gives every video the full set. */
   singleThumbnailBelowSecs: number;
