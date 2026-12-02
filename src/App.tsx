@@ -568,6 +568,7 @@ export default function App() {
       const normalizeVideoThumbs = (video: typeof allVideos[number]) => ({
         ...video,
         thumbnails: video.thumbnails?.slice(0, expectedThumbCount(video)) ?? [],
+        thumbSeekSecs: video.thumbSeekSecs?.slice(0, expectedThumbCount(video)),
         compatible: detectVideoCompatibility(video.containerFormat, video.videoCodec, video.path),
       });
       const normalizedGroups = uniqueScannedGroups.map((group) => {
@@ -750,29 +751,12 @@ export default function App() {
 
     const uniqueSelected = Array.from(new Map(selectedVideos.map((video) => [video.id, video])).values());
     const selectedIds = new Set(uniqueSelected.map((video) => video.id));
-    const previousVideos = useStore.getState().videos;
-    const clearedVideos = previousVideos.map((video) => (
-      selectedIds.has(video.id) ? { ...video, thumbnails: [] } : video
-    ));
-    const clearedSelectedVideos = clearedVideos.filter((video) => selectedIds.has(video.id));
-
-    setVideos(clearedVideos);
-    const clearedGroups = groupVideosByLoadedRoot(clearedSelectedVideos, directories, directory);
-    const clearResults = await Promise.all(
-      Array.from(clearedGroups.entries()).map(([root, videosForRoot]) => (
-        window.electronAPI!.saveCacheAtomic(root, videosForRoot)
-      ))
+    // The old frames stay on screen until the rebuilt ones arrive; main swaps them in only once saved.
+    const selectedGroups = groupVideosByLoadedRoot(
+      useStore.getState().videos.filter((video) => selectedIds.has(video.id)),
+      directories,
+      directory,
     );
-    if (clearResults.some((ok) => !ok)) {
-      setVideos(previousVideos);
-      pushToast({
-        title: 'Regeneration cancelled',
-        detail: 'Could not safely clear the selected thumbnail cache.',
-        kind: 'error',
-        dedupeKey: `thumbs-regenerate-clear:${Array.from(selectedIds).join('|')}`,
-      });
-      return;
-    }
 
     const expectedThumbCount = (video: Video) => expectedThumbnailCountForDuration(video.durationSecs, thumbsPerVideo, skipIntroDelaySecs);
 
@@ -780,29 +764,6 @@ export default function App() {
       selectedIds.has(video.id) &&
       (!video.thumbnails || video.thumbnails.length < expectedThumbCount(video))
     )).length;
-
-    const waitForStoreThumbnailUpdate = () => new Promise<number>((resolve) => {
-      const currentIncomplete = countIncompleteSelected();
-      if (currentIncomplete === 0) {
-        resolve(0);
-        return;
-      }
-
-      let unsubscribe: (() => void) | null = null;
-      const timeout = window.setTimeout(() => {
-        unsubscribe?.();
-        resolve(countIncompleteSelected());
-      }, 2000);
-
-      unsubscribe = useStore.subscribe(() => {
-        const incomplete = countIncompleteSelected();
-        if (incomplete === 0) {
-          window.clearTimeout(timeout);
-          unsubscribe?.();
-          resolve(0);
-        }
-      });
-    });
 
     genProgressBaseRef.current = 0;
     genProgressTotalRef.current = uniqueSelected.length;
@@ -812,7 +773,7 @@ export default function App() {
 
     try {
       let completedGroups = 0;
-      for (const [root, videosForRoot] of clearedGroups) {
+      for (const [root, videosForRoot] of selectedGroups) {
         genProgressBaseRef.current = completedGroups;
         const ok = await window.electronAPI.generateThumbnails(videosForRoot, root, { force: true });
         if (!ok) {
@@ -828,7 +789,8 @@ export default function App() {
         setGenProgress({ current: completedGroups, total: uniqueSelected.length, phase: 'thumbnails' });
       }
 
-      const incomplete = await waitForStoreThumbnailUpdate();
+      // Results are pushed to the store before the generate call returns.
+      const incomplete = countIncompleteSelected();
 
       pushToast(incomplete > 0
         ? {

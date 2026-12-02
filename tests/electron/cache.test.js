@@ -1017,3 +1017,40 @@ test('per-drive caches on macOS and Linux go to the mounted drive, or home for t
   assert.equal(rootOf('/mnt/nas/trip'), '/mnt/nas/.videocull/cache');
   assert.equal(rootOf('/home/me/Videos'), path.join(os.homedir(), '.videocull', 'cache'));
 });
+
+test('thumbnail seek times are stored with the frames and survive a cache save without times', async (t) => {
+  const setup = await openTempCacheDb(t);
+  if (!setup) return;
+  const { tempRoot, folderPath, db } = setup;
+
+  try {
+    const video = buildCachedVideo('a', path.join(folderPath, 'a.mp4'), { thumbnails: ['thumbs/a/thumb_01.jpg', 'thumbs/a/thumb_03.jpg'] });
+    cache.saveCache(db, [video]);
+    // A legacy row: frames without times, generation unknown.
+    let [loaded] = cache.loadCacheVideos(db);
+    assert.deepEqual(loaded.thumbSeekSecs, [null, null]);
+    assert.equal(loaded.thumbGeneration, 'legacy');
+
+    // Slot 2 is missing: the times stay paired with their own frames.
+    cache.updateVideoThumbnailMetadataBatch(db, [{
+      videoId: 'a',
+      thumbnails: ['thumbs/a/thumb_01.jpg', 'thumbs/a/thumb_03.jpg'],
+      thumbSeekSecs: [3.25, 9],
+      thumbGeneration: 'v2-seek-times',
+    }]);
+    [loaded] = cache.loadCacheVideos(db);
+    assert.deepEqual(loaded.thumbSeekSecs, [3.25, 9]);
+    assert.equal(loaded.thumbGeneration, 'v2-seek-times');
+
+    // Same names, new times: rewritten.
+    cache.updateVideoThumbnailMetadataBatch(db, [{ videoId: 'a', thumbnails: loaded.thumbnails, thumbSeekSecs: [3.5, 9] }]);
+    assert.deepEqual(cache.loadCacheVideos(db)[0].thumbSeekSecs, [3.5, 9]);
+
+    // A renderer save carries no times and must not erase them.
+    cache.saveCache(db, [{ ...video, thumbSeekSecs: undefined }]);
+    assert.deepEqual(cache.loadCacheVideos(db)[0].thumbSeekSecs, [3.5, 9]);
+  } finally {
+    cache.closeDb?.(db);
+    await fs.rm(tempRoot, { recursive: true, force: true });
+  }
+});

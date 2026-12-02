@@ -157,6 +157,7 @@ const VideoPlayer = memo(({ videoUrl, videoRef, muted }: {
         onClick={(e: React.MouseEvent) => e.stopPropagation()}
       >
         <track kind="chapters" label="Bookmarks" default />
+        <track kind="metadata" label="thumbnails" />
       </Video>
       <PlayerHotkeys />
     </NeutralVideoSkin>
@@ -289,6 +290,29 @@ export default function ReviewMode({ keyboardBlocked = false }: { keyboardBlocke
     setAudioDecodeError(false);
   }, [video?.id]);
 
+  // Jump to the moment a clicked grid frame was taken at: at once when the player already knows the
+  // length, otherwise as soon as it does. A request for another video (the user navigated away) is dropped.
+  const seekRequest = useStore((s) => s.reviewSeekRequest);
+  useEffect(() => {
+    if (!seekRequest) return;
+    if (seekRequest.videoId !== video?.id) {
+      useStore.getState().clearReviewSeekRequest();
+      return;
+    }
+    const el = videoRef.current;
+    if (!isPlaying || !el) return;
+    const seek = () => {
+      el.currentTime = seekRequest.secs;
+      useStore.getState().clearReviewSeekRequest();
+    };
+    if (el.readyState >= HTMLMediaElement.HAVE_METADATA) {
+      seek();
+      return;
+    }
+    el.addEventListener('loadedmetadata', seek, { once: true });
+    return () => el.removeEventListener('loadedmetadata', seek);
+  }, [seekRequest, video?.id, isPlaying]);
+
   // When playback starts: apply persisted speed, then sync speed changes back from the player
   useEffect(() => {
     if (!isPlaying) return;
@@ -356,6 +380,40 @@ export default function ReviewMode({ keyboardBlocked = false }: { keyboardBlocke
       el.removeEventListener('durationchange', syncBookmarks);
     };
   }, [isPlaying, videoUrl, video?.bookmarks]);
+
+  // Hovering the seek bar previews the stored frame nearest that moment. Only frames with a recorded
+  // time take part: legacy frames give no preview rather than a guess from their slot number.
+  useEffect(() => {
+    if (!isPlaying) return;
+    const el = videoRef.current;
+    const track = el?.querySelector<HTMLTrackElement>('track[kind="metadata"]')?.track;
+    if (!el || !track) return;
+
+    const syncThumbnails = () => {
+      track.mode = 'hidden';
+      for (const cue of Array.from(track.cues ?? [])) track.removeCue(cue);
+      const duration = el.duration;
+      const frames = (video?.thumbnails ?? [])
+        .map((thumb, i) => ({ thumb, secs: video?.thumbSeekSecs?.[i] }))
+        .filter((frame): frame is { thumb: string; secs: number } => Number.isFinite(frame.secs));
+      if (Number.isFinite(duration) && duration > 0) {
+        frames.forEach((frame, i) => {
+          const start = i === 0 ? 0 : (frames[i - 1].secs + frame.secs) / 2;
+          const end = i === frames.length - 1 ? duration : (frame.secs + frames[i + 1].secs) / 2;
+          if (end > start) track.addCue(new VTTCue(start, end, `thumb://local/${encodeURIComponent(frame.thumb)}`));
+        });
+      }
+      el.textTracks.dispatchEvent(new Event('change'));
+    };
+
+    syncThumbnails();
+    el.addEventListener('loadedmetadata', syncThumbnails);
+    el.addEventListener('durationchange', syncThumbnails);
+    return () => {
+      el.removeEventListener('loadedmetadata', syncThumbnails);
+      el.removeEventListener('durationchange', syncThumbnails);
+    };
+  }, [isPlaying, videoUrl, video?.thumbnails, video?.thumbSeekSecs]);
 
   // Show an overlay when Chromium can't decode the audio stream (AC3/EAC3/DTS etc.)
   // Muting doesn't prevent decoding — only an external player can handle these codecs.

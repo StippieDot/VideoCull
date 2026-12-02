@@ -66,6 +66,8 @@ test('migrateJsonIfNeeded imports legacy JSON review decisions and deletes the o
       metadataFailedAt: null,
       metadataFailureReason: null,
       thumbnails: [],
+      thumbSeekSecs: [],
+      thumbGeneration: 'legacy',
       bookmarks: [12.5, 48],
       duplicateHash: null,
       rating: 0,

@@ -48,26 +48,36 @@ function orderedThumbnails(thumbnails) {
   return Array.isArray(thumbnails) ? [...thumbnails].sort(compareThumbnailPaths) : [];
 }
 
-function sameOrderedThumbnailPaths(rows, thumbnails) {
-  if (rows.length !== thumbnails.length) return false;
-  for (let i = 0; i < thumbnails.length; i++) {
-    if (rows[i].file_path !== thumbnails[i]) return false;
-  }
-  return true;
+// Pairs each thumbnail path with the time it was taken (null when unknown), in slot order.
+function orderedThumbnailFrames(thumbnails, seekSecs) {
+  const frames = (Array.isArray(thumbnails) ? thumbnails : []).map((filePath, i) => ({
+    path: filePath,
+    seekSecs: Number.isFinite(seekSecs?.[i]) ? seekSecs[i] : null,
+  }));
+  return frames.sort((a, b) => compareThumbnailPaths(a.path, b.path));
 }
 
-function writeThumbnailRowsIfChanged(selectThumbs, deleteThumbs, insertThumb, videoId, thumbnails) {
-  const ordered = orderedThumbnails(thumbnails);
+function sameThumbnailFrames(rows, frames, compareTimes) {
+  if (rows.length !== frames.length) return false;
+  return frames.every((frame, i) => (
+    rows[i].file_path === frame.path && (!compareTimes || (rows[i].seek_secs ?? null) === frame.seekSecs)
+  ));
+}
+
+// A save that carries no times (a renderer cache save) must not erase the stored ones: seekSecs is
+// undefined for it, so only paths are compared and written as unknown when they changed.
+function writeThumbnailRowsIfChanged(selectThumbs, deleteThumbs, insertThumb, videoId, thumbnails, seekSecs) {
+  const frames = orderedThumbnailFrames(thumbnails, seekSecs);
   const existing = selectThumbs.all(videoId);
-  if (sameOrderedThumbnailPaths(existing, ordered)) {
-    return { thumbnailRowsWritten: 0, thumbnailRowsSkipped: ordered.length };
+  if (sameThumbnailFrames(existing, frames, Array.isArray(seekSecs))) {
+    return { thumbnailRowsWritten: 0, thumbnailRowsSkipped: frames.length };
   }
 
   deleteThumbs.run(videoId);
-  for (let i = 0; i < ordered.length; i++) {
-    insertThumb.run(videoId, i, ordered[i]);
+  for (let i = 0; i < frames.length; i++) {
+    insertThumb.run(videoId, i, frames[i].path, frames[i].seekSecs);
   }
-  return { thumbnailRowsWritten: ordered.length, thumbnailRowsSkipped: 0 };
+  return { thumbnailRowsWritten: frames.length, thumbnailRowsSkipped: 0 };
 }
 
 function parseBookmarks(rawBookmarks, videoId) {
@@ -302,6 +312,7 @@ const SCHEMA = `
     video_id  TEXT NOT NULL REFERENCES videos(id) ON DELETE CASCADE,
     idx       INTEGER NOT NULL,
     file_path TEXT NOT NULL,
+    seek_secs REAL,
     PRIMARY KEY (video_id, idx)
   );
 
@@ -391,6 +402,8 @@ const VIDEO_SCHEMA_COLUMNS = {
   fingerprint_failure_key: 'TEXT',
   bookmarks: 'TEXT',
   os_thumbnail_path: 'TEXT',
+  // NULL = legacy thumbnails (no stored times); see THUMB_GENERATIONS in processor.js.
+  thumb_generation: 'TEXT',
   updated_at: 'INTEGER',
 };
 
@@ -428,6 +441,7 @@ function openPhysicalDb(folderPath, cacheOptions) {
   db.exec(SCHEMA);
   ensureVideoSchemaColumns(db);
   ensureFingerprintSchemaColumns(db);
+  ensureThumbnailSchemaColumns(db);
 
   log.info(`[cache] Opened DB for: ${folderPath}`);
   return db;
@@ -452,6 +466,11 @@ function ensureFingerprintSchemaColumns(db) {
     if (existingColumns.has(columnName)) continue;
     db.exec(`ALTER TABLE video_fingerprints ADD COLUMN ${columnName} ${columnType}`);
   }
+}
+
+function ensureThumbnailSchemaColumns(db) {
+  const existingColumns = new Set(db.prepare('PRAGMA table_info(thumbnails)').all().map((row) => row.name));
+  if (!existingColumns.has('seek_secs')) db.exec('ALTER TABLE thumbnails ADD COLUMN seek_secs REAL');
 }
 
 function closeDbPath(dbPath, options = {}) {
@@ -504,13 +523,15 @@ function hydrateCachedVideos(rows, thumbRows) {
   const thumbsByVideoId = new Map();
   for (const row of thumbRows) {
     const list = thumbsByVideoId.get(row.video_id) ?? [];
-    list.push(row.file_path);
+    list.push(row);
     thumbsByVideoId.set(row.video_id, list);
   }
 
   const map = new Map();
   for (const row of rows) {
-    const thumbs = orderedThumbnails(thumbsByVideoId.get(row.id));
+    const thumbRowsOfVideo = thumbsByVideoId.get(row.id) ?? [];
+    const thumbs = orderedThumbnails(thumbRowsOfVideo.map((t) => t.file_path));
+    const secsByPath = new Map(thumbRowsOfVideo.map((t) => [t.file_path, t.seek_secs ?? null]));
     map.set(row.id, {
       id: row.id,
       filename: row.filename,
@@ -526,6 +547,8 @@ function hydrateCachedVideos(rows, thumbRows) {
       metadataFailedAt: row.metadata_failed_at ?? null,
       metadataFailureReason: row.metadata_failure_reason ?? null,
       thumbnails: thumbs,
+      thumbGeneration: row.thumb_generation ?? 'legacy',
+      thumbSeekSecs: thumbs.map((t) => secsByPath.get(t)),
       bookmarks: parseBookmarks(row.bookmarks, row.id),
       duplicateHash: row.duplicate_hash ?? null,
       rating: row.rating ?? 0,
@@ -562,11 +585,11 @@ function loadCacheVideos(db, videoIds = null) {
   const thumbRows = requestedIds
     ? batchSelectIn(
       db,
-      'SELECT video_id, file_path FROM thumbnails WHERE video_id IN (__IN__) ORDER BY video_id, idx',
+      'SELECT video_id, file_path, seek_secs FROM thumbnails WHERE video_id IN (__IN__) ORDER BY video_id, idx',
       requestedIds,
     )
     : db.prepare(
-      'SELECT video_id, file_path FROM thumbnails ORDER BY video_id, idx'
+      'SELECT video_id, file_path, seek_secs FROM thumbnails ORDER BY video_id, idx'
     ).all();
 
   return hydrateCachedVideos(rows, thumbRows);
@@ -699,10 +722,10 @@ function createVideoBatchWriter(db, videos, options = {}) {
       duplicate_hash = excluded.duplicate_hash,
       updated_at  = excluded.updated_at
   `);
-  const selectThumbs = db.prepare('SELECT file_path FROM thumbnails WHERE video_id = ? ORDER BY idx');
+  const selectThumbs = db.prepare('SELECT file_path, seek_secs FROM thumbnails WHERE video_id = ? ORDER BY idx');
   const deleteThumbs = db.prepare('DELETE FROM thumbnails WHERE video_id = ?');
   const insertThumb = db.prepare(
-    'INSERT INTO thumbnails (video_id, idx, file_path) VALUES (?, ?, ?)'
+    'INSERT INTO thumbnails (video_id, idx, file_path, seek_secs) VALUES (?, ?, ?, ?)'
   );
   const deleteFingerprints = db.prepare('DELETE FROM video_fingerprints WHERE video_id = ?');
   const deleteBursts = db.prepare('DELETE FROM video_bursts WHERE video_id = ?');
@@ -899,12 +922,13 @@ function updateVideoThumbnailMetadataBatch(db, updates) {
       metadata_failed_at = CASE WHEN ? THEN NULL ELSE metadata_failed_at END,
       metadata_failure_reason = CASE WHEN ? THEN NULL ELSE metadata_failure_reason END,
       compatible = COALESCE(?, compatible),
+      thumb_generation = COALESCE(?, thumb_generation),
       updated_at = ?
     WHERE id = ?
   `);
-  const selectThumbs = db.prepare('SELECT file_path FROM thumbnails WHERE video_id = ? ORDER BY idx');
+  const selectThumbs = db.prepare('SELECT file_path, seek_secs FROM thumbnails WHERE video_id = ? ORDER BY idx');
   const deleteThumbs = db.prepare('DELETE FROM thumbnails WHERE video_id = ?');
-  const insertThumb = db.prepare('INSERT INTO thumbnails (video_id, idx, file_path) VALUES (?, ?, ?)');
+  const insertThumb = db.prepare('INSERT INTO thumbnails (video_id, idx, file_path, seek_secs) VALUES (?, ?, ?, ?)');
 
   const writeAll = db.transaction((batch) => {
     for (const item of batch) {
@@ -924,11 +948,12 @@ function updateVideoThumbnailMetadataBatch(db, updates) {
         item.metadataFailedAt === null ? 1 : 0,
         item.metadataFailedAt === null ? 1 : 0,
         item.compatible == null ? null : (item.compatible ? 1 : 0),
+        item.thumbGeneration ?? null,
         now,
         item.videoId,
       );
       if (Array.isArray(item.thumbnails)) {
-        writeThumbnailRowsIfChanged(selectThumbs, deleteThumbs, insertThumb, item.videoId, item.thumbnails);
+        writeThumbnailRowsIfChanged(selectThumbs, deleteThumbs, insertThumb, item.videoId, item.thumbnails, item.thumbSeekSecs);
       }
     }
   });

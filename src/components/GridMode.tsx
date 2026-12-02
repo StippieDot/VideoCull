@@ -632,11 +632,11 @@ export default function GridMode({ onReviewFolder, onRegenerateThumbnails }: Gri
     state.setReviewMode(true);
   }, [filteredIndexById, isSelectionMode, persistCurrentScroll, toggleSelection]);
 
-  const handleCardPlay = useCallback((video: Video, event: ReactMouseEvent) => {
+  const handleCardPlay = useCallback((video: Video, event: ReactMouseEvent, startAt?: number) => {
     persistCurrentScroll();
     const canPlayInReview = isWebSupported(video.path) && (!compatibilityCheckEnabled || video.compatible !== false);
     if (canPlayInReview && !event.ctrlKey && !event.metaKey) {
-      useStore.getState().enterReviewAndPlay(video.id);
+      useStore.getState().enterReviewAndPlay(video.id, undefined, { startAt });
     } else if (window.electronAPI) {
       openVideoExternally(video.path);
     }

@@ -17,6 +17,7 @@ const { migrateCacheMoves } = require('./cache-migration');
 const { createCacheService } = require('./cache-service');
 const { createGracefulShutdown } = require('./graceful-shutdown');
 const { createProcessingRuns } = require('./processing-runs');
+const { removeVideoThumbDirs, removeUnreferencedGenDirs } = require('./thumb-dirs');
 const {
   clearDuplicateSessionCache,
   createDuplicateRun,
@@ -1209,9 +1210,7 @@ async function saveVideosByParentFolder(videos, cacheOptions, {
         videos: result.staleVideos.slice(0, 25),
         truncated: result.staleVideos.length > 25,
       });
-      await mapWithConcurrency(staleIds, CACHE_IO_CONCURRENCY, (videoId) => (
-        fs.rm(path.join(cachePaths.thumbRootDir, videoId), { recursive: true, force: true }).catch(() => {})
-      ));
+      await removeVideoThumbDirs(cachePaths.thumbRootDir, staleIds);
     }
     if (diagnostics) {
       recordFolderDiagnostic(diagnostics.saveFolders, {
@@ -1245,9 +1244,7 @@ async function saveVideosByParentFolder(videos, cacheOptions, {
           videos: staleVideos.slice(0, 25),
           truncated: staleVideos.length > 25,
         });
-        await mapWithConcurrency(staleIds, CACHE_IO_CONCURRENCY, (videoId) => (
-          fs.rm(path.join(cachePaths.thumbRootDir, videoId), { recursive: true, force: true }).catch(() => {})
-        ));
+        await removeVideoThumbDirs(cachePaths.thumbRootDir, staleIds);
       }
     }
   }
@@ -1270,9 +1267,7 @@ async function saveReviewStateByParentFolder(updates, cacheOptions) {
 }
 
 async function removeStaleThumbnailDirectories(cachePaths, staleVideos) {
-  await mapWithConcurrency(staleVideos, CACHE_IO_CONCURRENCY, (video) => (
-    fs.rm(path.join(cachePaths.thumbRootDir, video.id), { recursive: true, force: true }).catch(() => {})
-  ));
+  await removeVideoThumbDirs(cachePaths.thumbRootDir, staleVideos.map((video) => video.id));
 }
 
 async function reconcileScannedVideosByFolder(videos, cacheOptions, {
@@ -2254,6 +2249,19 @@ ipcMain.handle('generate-thumbnails', (_event, videos, dirPath, options = {}) =>
     thumbRootByFolder.set(videoFolder, videoCachePaths.thumbRootDir);
     cacheRootByFolder.set(videoFolder, videoCachePaths.cacheRootDir);
   }
+  // A crash between generating and committing leaves rebuild folders no row points at. A cache that does
+  // not load is skipped, as every folder would look unreferenced.
+  for (const [folderPath, thumbRoot] of thumbRootByFolder) {
+    try {
+      const names = await fs.readdir(thumbRoot).catch(() => []);
+      if (!names.some((name) => name.includes('.gen-'))) continue;
+      const rows = await cacheService.loadVideos(folderPath, cacheOptions);
+      const live = new Set(rows.flatMap((row) => row.thumbnails.map((thumb) => path.basename(path.dirname(thumb)))));
+      await removeUnreferencedGenDirs(thumbRoot, live);
+    } catch (err) {
+      log.warn(`[generate-thumbnails] Skipped cleanup of unfinished thumbnail rebuilds in ${folderPath}:`, err);
+    }
+  }
 
   let config = {};
   try {
@@ -2309,6 +2317,10 @@ ipcMain.handle('generate-thumbnails', (_event, videos, dirPath, options = {}) =>
       await quarantineCorruptCacheDb(folderPath, cacheOptions, err.code || err.message);
       await cacheService.saveThumbnails(folderPath, cacheOptions, updates);
     }
+    // Only after the commit is awaited: the rows now point at the rebuilt folder, so the old one can go.
+    await Promise.all(updates.filter((update) => update.replacedDir).map((update) => (
+      fs.rm(update.replacedDir, { recursive: true, force: true }).catch(() => {})
+    )));
   };
 
   const flushThumbnailFolderWrites = (folderPath) => {
@@ -2378,7 +2390,7 @@ ipcMain.handle('generate-thumbnails', (_event, videos, dirPath, options = {}) =>
   try {
     await processVideos(needThumbs, (video) => thumbRootByFolder.get(getVideoFolderPath(video)), config, (progress) => {
       lastProgress = progress;
-    }, (videoId, thumbnails, durationSecs, creationTime, videoCodec, audioCodec, videoBitrate, audioBitrate, totalBitrate, containerFormat, width, height, fps, metadataProbeSucceeded) => {
+    }, (videoId, thumbnails, durationSecs, creationTime, videoCodec, audioCodec, videoBitrate, audioBitrate, totalBitrate, containerFormat, width, height, fps, metadataProbeSucceeded, frameInfo) => {
       const video = videoById.get(videoId);
       if (video) {
         const folderPath = getVideoFolderPath(video);
@@ -2387,6 +2399,9 @@ ipcMain.handle('generate-thumbnails', (_event, videos, dirPath, options = {}) =>
         folderUpdates.set(videoId, {
           videoId,
           thumbnails: thumbnails.map((thumb) => thumbRelative(thumb, cacheRoot)),
+          thumbSeekSecs: frameInfo?.thumbSeekSecs,
+          thumbGeneration: frameInfo?.thumbGeneration,
+          replacedDir: frameInfo?.replacedDir,
           durationSecs,
           metadataDate: creationTime,
           videoCodec,
@@ -2407,6 +2422,8 @@ ipcMain.handle('generate-thumbnails', (_event, videos, dirPath, options = {}) =>
       readyBatch.push({
         videoId,
         thumbnails,
+        thumbSeekSecs: frameInfo?.thumbSeekSecs,
+        thumbGeneration: frameInfo?.thumbGeneration,
         durationSecs,
         metadataDate: creationTime,
         videoCodec,

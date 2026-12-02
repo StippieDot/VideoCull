@@ -1,9 +1,11 @@
 const path = require('path');
 const fs = require('fs/promises');
 const os = require('os');
+const crypto = require('crypto');
 const { processingPause } = require('./processing-pause');
 const mediaProcess = require('./media-process');
 const { pathKey } = require('./path-key');
+const { liveThumbDir, genThumbDir } = require('./thumb-dirs');
 const { createRunToken, cancelRun, toFfmpegInputPath } = mediaProcess;
 
 let thumbToken = null;
@@ -182,6 +184,8 @@ async function getReusableThumbnailPaths(existingNames, videoThumbDir, expectedC
 }
 
 const THUMB_SOURCE_MARKER = '.source';
+// Thumbnails made before frame times were stored are 'legacy' and open Review at the start.
+const THUMB_GENERATION = 'v2-seek-times';
 
 // Thumbnails are only reusable if they were made from the video's current contents. The marker records
 // size:mtime at generation time; folders from before the marker fall back to comparing thumbnail age.
@@ -269,7 +273,8 @@ function createExtractionBudget() {
 }
 
 /**
- * Extract a single frame from a video at a given timestamp, retrying at nearby offsets.
+ * Extract a single frame from a video at a given timestamp, retrying at nearby offsets. Resolves the
+ * path and the time the frame was really taken at (a retry offset, not the requested time).
  * After any attempt times out, no further attempts are made for this video: a decoder that hung
  * once on a file usually hangs again at the next offset.
  */
@@ -295,7 +300,7 @@ async function extractFrame(videoPath, timestamp, outputPath, config, token, bud
         token,
         { timeoutMs: Math.min(FRAME_EXTRACTION_TIMEOUT_MS, budget.remainingMs) },
       );
-      return outputPath;
+      return { path: outputPath, seekSecs: attempts[attemptIndex] };
     } catch (err) {
       if (err?.code === 'ETIMEDOUT') budget.timedOut = true;
       if (budget.timedOut || attemptIndex >= attempts.length - 1 || token.cancelled) throw err;
@@ -310,10 +315,35 @@ async function extractFrame(videoPath, timestamp, outputPath, config, token, bud
  * Returns { thumbnails: string[], durationSecs: number }.
  */
 async function generateThumbnailsForVideo(video, thumbDir, config, token, options = {}) {
+  const liveDir = liveThumbDir(thumbDir, video);
+  if (!options.forceRegenerate) return buildThumbnailsInDir(video, liveDir, config, token, options);
+
+  // A rebuild goes to a folder of its own. The old folder is handed back as `replacedDir` for the caller
+  // to delete once the new rows are committed; a failed or cancelled run removes only its own folder.
+  const genDir = genThumbDir(thumbDir, video.id, crypto.randomUUID().slice(0, 8));
+  const discardGenDir = () => fs.rm(genDir, { recursive: true, force: true }).catch(() => {});
+  let result;
+  try {
+    result = await buildThumbnailsInDir(video, genDir, config, token, options);
+  } catch (err) {
+    await discardGenDir();
+    throw err;
+  }
+  if (result.thumbnails.length > 0) return { ...result, replacedDir: liveDir };
+
+  // Nothing could be extracted: keep the frames the video already has rather than replace them with none.
+  await discardGenDir();
+  const kept = (await fs.readdir(liveDir).catch(() => []))
+    .filter((name) => name.toLowerCase().endsWith('.jpg'))
+    .sort()
+    .map((name) => path.join(liveDir, name));
+  return { ...result, thumbnails: kept, thumbSeekSecs: undefined, thumbGeneration: undefined };
+}
+
+async function buildThumbnailsInDir(video, videoThumbDir, config, token, options = {}) {
   const THUMB_COUNT = Math.max(1, Number(config.thumbsPerVideo) || 6);
   const skipDelay = config.skipIntroDelaySecs !== undefined ? config.skipIntroDelaySecs : 3;
 
-  const videoThumbDir = path.join(thumbDir, video.id);
   await fs.mkdir(videoThumbDir, { recursive: true });
   let duration = video.durationSecs;
   let creationTime = video.metadataDate ?? null;
@@ -381,9 +411,9 @@ async function generateThumbnailsForVideo(video, thumbDir, config, token, option
     if (token.cancelled) throw new Error('Cancelled');
     const outputPath = path.join(videoThumbDir, `thumb_${String(i + 1).padStart(2, '0')}.jpg`);
     try {
-      await runProcessingActivity(token, () => extractFrame(video.path, timestamp, outputPath, config, token, budget));
+      const frame = await runProcessingActivity(token, () => extractFrame(video.path, timestamp, outputPath, config, token, budget));
       if (await isNonemptyFile(outputPath)) {
-        thumbnails.push({ index: i, path: outputPath });
+        thumbnails.push({ index: i, path: outputPath, seekSecs: frame.seekSecs });
       }
     } catch {
       // Frame extraction failed — continue with remaining frames
@@ -395,14 +425,16 @@ async function generateThumbnailsForVideo(video, thumbDir, config, token, option
   // Keep output order stable even if a future extraction strategy changes ordering.
   thumbnails.sort((a, b) => a.index - b.index);
   const finalPaths = thumbnails.map(t => t.path);
+  const thumbSeekSecs = thumbnails.map(t => t.seekSecs);
 
   // If we got zero thumbnails, try one last desperate attempt at timestamp 0
   if (finalPaths.length === 0) {
     const fallbackPath = path.join(videoThumbDir, 'thumb_01.jpg');
     try {
-      await runProcessingActivity(token, () => extractFrame(video.path, 0, fallbackPath, config, token, budget));
+      const frame = await runProcessingActivity(token, () => extractFrame(video.path, 0, fallbackPath, config, token, budget));
       if (await isNonemptyFile(fallbackPath)) {
         finalPaths.push(fallbackPath);
+        thumbSeekSecs.push(frame.seekSecs);
       }
     } catch { /* truly can't generate thumbnails for this video */ }
   }
@@ -410,7 +442,7 @@ async function generateThumbnailsForVideo(video, thumbDir, config, token, option
   if (token.cancelled) throw new Error('Cancelled');
 
   await fs.writeFile(path.join(videoThumbDir, THUMB_SOURCE_MARKER), `${video.sizeBytes}:${video.date}`).catch(() => {});
-  return { thumbnails: finalPaths, durationSecs: duration, creationTime, videoCodec, audioCodec, videoBitrate, audioBitrate, totalBitrate, containerFormat, width, height, fps, metadataProbeSucceeded };
+  return { thumbnails: finalPaths, thumbSeekSecs, thumbGeneration: THUMB_GENERATION, durationSecs: duration, creationTime, videoCodec, audioCodec, videoBitrate, audioBitrate, totalBitrate, containerFormat, width, height, fps, metadataProbeSucceeded };
 }
 
 async function readMetadataForVideo(video, token) {
@@ -515,7 +547,8 @@ async function processVideos(videos, thumbDir, config, onProgress, onVideoReady,
                   result.width,
                   result.height,
                   result.fps,
-                  result.metadataProbeSucceeded
+                  result.metadataProbeSucceeded,
+                  { thumbSeekSecs: result.thumbSeekSecs, thumbGeneration: result.thumbGeneration, replacedDir: result.replacedDir }
                 );
               }
             } catch (err) {

@@ -13,7 +13,7 @@ interface VideoCardProps {
   isSelected?: boolean;
   showSelectionControls?: boolean;
   onClick?: (video: Video, event: React.MouseEvent) => void;
-  onPlay?: (video: Video, event: React.MouseEvent) => void;
+  onPlay?: (video: Video, event: React.MouseEvent, startAt?: number) => void;
   onToggleSelect?: (video: Video, event: React.MouseEvent) => void;
   onContextMenu?: (video: Video, event: React.MouseEvent) => void;
   /** Tooltip of the resolution badge, for a duplicate group that knows the picture inside black bars. */
@@ -96,6 +96,26 @@ export default function VideoCard({ video, style, isSelected = false, showSelect
     }
   };
 
+  // A frame opens Review at the moment it was taken (legacy frames have no time and open at the start).
+  // In selection mode it toggles selection instead, like the rest of the card.
+  const handleFrameClick = (index: number, e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (showSelectionControls && onToggleSelect) {
+      onToggleSelect(video, e);
+      return;
+    }
+    const startAt = video.thumbSeekSecs?.[index] ?? undefined;
+    if (onPlay) {
+      onPlay(video, e, startAt);
+      return;
+    }
+    if (canPlayInReview && !e.ctrlKey && !e.metaKey) {
+      enterReviewAndPlay(video.id, undefined, { startAt });
+    } else if (window.electronAPI) {
+      openVideoExternally(video.path);
+    }
+  };
+
   return (
     <div
       ref={cardRef}
@@ -123,7 +143,7 @@ export default function VideoCard({ video, style, isSelected = false, showSelect
         )}
 
         {isVisible ? (
-          <ThumbnailStrip thumbnails={video.thumbnails} compact />
+          <ThumbnailStrip thumbnails={video.thumbnails} compact onFrameClick={handleFrameClick} />
         ) : (
           <div className="thumb-strip thumb-strip-placeholder thumb-strip-compact" />
         )}
