@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
-const { createDuplicateResultsStore, sanitizeResults, sessionFileName } = require('../../electron/duplicate-results-store');
+const { PARTIAL_CLIPS_VERSION, createDuplicateResultsStore, sanitizeResults, sessionFileName } = require('../../electron/duplicate-results-store');
 
 const A = '0123456789abcdef';
 const B = 'fedcba9876543210';
@@ -61,6 +61,26 @@ test('partial clips are kept with the results when well formed', () => {
   assert.equal(sanitized.partialClips[0].path, undefined);
   assert.deepEqual(sanitized.partialClips[0].segments, [segment]);
   assert.equal(sanitizeResults(results()).partialClips, undefined);
+});
+
+test('partial clips from an older matcher are dropped on load, the duplicate groups stay', async () => {
+  const segment = { startA: 10, startB: 0, lengthSecs: 20, soundSimilarity: 96.2, pictureState: 'confirmed', pictureSimilarity: 99 };
+  const clip = { aId: A, bId: C, relation: 'partial', state: 'confirmed', shorterId: C, segments: [segment], coverage: 1, soundSimilarity: 96.2, pictureSimilarity: 99 };
+  const { rootDir, store } = await tempStore();
+  try {
+    await store.save(session, results({ partialClips: [clip] }));
+    assert.equal((await store.load(session)).partialClips.length, 1);
+    const file = path.join(rootDir, 'duplicate-results', sessionFileName(session));
+    const stored = JSON.parse(await fs.readFile(file, 'utf8'));
+    assert.equal(stored.partialClipsVersion, PARTIAL_CLIPS_VERSION);
+    delete stored.partialClipsVersion;
+    await fs.writeFile(file, JSON.stringify(stored));
+    const loaded = await store.load(session);
+    assert.equal(loaded.partialClips, undefined);
+    assert.equal(loaded.groups.length, 1);
+  } finally {
+    await fs.rm(rootDir, { recursive: true, force: true });
+  }
 });
 
 test('the session name ignores path case on Windows and depends on subfolders and scope', () => {

@@ -8,6 +8,10 @@ const path = require('node:path');
 const { pathKey } = require('./path-key');
 
 const RESULTS_FORMAT_VERSION = 1;
+// Raise when a change to the partial clip matcher makes stored partial clips wrong; load then drops
+// them and keeps the duplicate groups. Files without the field are version 1.
+// v2: Repeated sound inside one film no longer lists echo matches.
+const PARTIAL_CLIPS_VERSION = 2;
 const RESULTS_FOLDER = 'duplicate-results';
 const KEPT_SESSIONS = 10;
 // Generous for a large library, small enough that a broken renderer cannot fill the disk.
@@ -200,6 +204,7 @@ function sanitizeResults(value) {
     videos,
     groups,
     ...(partialClips.length > 0 ? { partialClips } : {}),
+    ...(isFiniteNumber(results.partialClipsVersion) ? { partialClipsVersion: results.partialClipsVersion } : {}),
   };
 }
 
@@ -226,6 +231,7 @@ function createDuplicateResultsStore({ rootDir, writeJsonFile }) {
     async save(session, results) {
       const sanitized = sanitizeResults(results);
       if (!sanitized) return false;
+      sanitized.partialClipsVersion = PARTIAL_CLIPS_VERSION;
       await fs.mkdir(folder, { recursive: true });
       await writeJsonFile(sessionFileName(session), sanitized, folder);
       await keepNewest();
@@ -251,6 +257,7 @@ function createDuplicateResultsStore({ rootDir, writeJsonFile }) {
         parsed = null;
       }
       if (!parsed) await fs.rm(filePath, { force: true });
+      else if (parsed.partialClipsVersion !== PARTIAL_CLIPS_VERSION) delete parsed.partialClips;
       return parsed;
     },
     /** @param {Parameters<typeof sessionFileName>[0]} session */
@@ -269,4 +276,4 @@ function createDuplicateResultsStore({ rootDir, writeJsonFile }) {
   };
 }
 
-module.exports = { RESULTS_FORMAT_VERSION, createDuplicateResultsStore, sanitizeResults, sessionFileName };
+module.exports = { RESULTS_FORMAT_VERSION, PARTIAL_CLIPS_VERSION, createDuplicateResultsStore, sanitizeResults, sessionFileName };
