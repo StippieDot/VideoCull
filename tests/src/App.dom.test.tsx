@@ -294,6 +294,7 @@ describe('App renderer behavior', () => {
 
   afterEach(() => {
     cleanup();
+    vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
 
@@ -1300,6 +1301,7 @@ describe('saved sessions', () => {
 
   afterEach(() => {
     cleanup();
+    vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
 
@@ -1391,5 +1393,117 @@ describe('saved sessions', () => {
     await electron.emitMenuAction(`open-recent:${A}`);
 
     expect(useStore.getState().directories).toEqual([]);
+  });
+});
+
+describe("What's New window", () => {
+  let electron: ElectronApiMock;
+
+  beforeEach(() => {
+    cleanup();
+    vi.useRealTimers();
+    resetPerfDevMock();
+    electron = createElectronApiMock();
+    const store = getStoreApi();
+    store.setState(store.getInitialState(), true);
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  test('stays hidden on a fresh install and persists lastSeenVersion', async () => {
+    vi.stubGlobal('__APP_VERSION__', '2.7.0');
+    electron.api.getConfig.mockResolvedValue(null);
+
+    render(<App />);
+
+    await waitFor(() => expect(electron.api.saveConfig).toHaveBeenCalledWith(expect.objectContaining({
+      lastSeenVersion: '2.7.0',
+    })));
+    expect(screen.queryByRole('dialog', { name: "What's new in VideoCull" })).toBeNull();
+  });
+
+  test('opens once after updating from an older version and persists lastSeenVersion', async () => {
+    vi.stubGlobal('__APP_VERSION__', '2.7.0');
+    electron.api.getConfig.mockResolvedValue({
+      recentSessions: [{ folders: ['D:\\Trips'], includeSubfolders: true, openedAt: 1 }],
+      lastSeenVersion: '2.6.0',
+    });
+
+    render(<App />);
+
+    await waitFor(() => expect(screen.getByRole('dialog', { name: "What's new in VideoCull" })).toBeTruthy());
+    expect(electron.api.saveConfig).toHaveBeenCalledWith(expect.objectContaining({
+      lastSeenVersion: '2.7.0',
+    }));
+  });
+
+  test('waits for a running scan to finish before showing', async () => {
+    vi.stubGlobal('__APP_VERSION__', '2.7.0');
+    electron.api.getConfig.mockResolvedValue({ lastSeenVersion: '2.7.0' });
+    render(<App />);
+    await waitFor(() => expect(electron.api.getConfig).toHaveBeenCalled());
+
+    act(() => { useStore.setState({ isScanning: true }); });
+    await electron.emitMenuAction('show-whats-new');
+    expect(screen.queryByRole('dialog', { name: "What's new in VideoCull" })).toBeNull();
+
+    act(() => { useStore.setState({ isScanning: false }); });
+    expect(screen.getByRole('dialog', { name: "What's new in VideoCull" })).toBeTruthy();
+  });
+
+  test('steps aside for Settings and returns when Settings closes', async () => {
+    vi.stubGlobal('__APP_VERSION__', '2.7.0');
+    electron.api.getConfig.mockResolvedValue({ lastSeenVersion: '2.7.0' });
+    render(<App />);
+    await waitFor(() => expect(electron.api.getConfig).toHaveBeenCalled());
+    await electron.emitMenuAction('show-whats-new');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Duplicate settings' }));
+    expect(screen.queryByRole('dialog', { name: "What's new in VideoCull" })).toBeNull();
+
+    act(() => { useStore.getState().setIsSettingsModalOpen(false); });
+    expect(screen.getByRole('dialog', { name: "What's new in VideoCull" })).toBeTruthy();
+  });
+
+  test('does not open at startup when lastSeenVersion matches the running version', async () => {
+    vi.stubGlobal('__APP_VERSION__', '2.7.0');
+    electron.api.getConfig.mockResolvedValue({
+      recentSessions: [{ folders: ['D:\\Trips'], includeSubfolders: true, openedAt: 1 }],
+      lastSeenVersion: '2.7.0',
+    });
+
+    render(<App />);
+
+    await waitFor(() => expect(electron.api.getConfig).toHaveBeenCalled());
+    await act(async () => {});
+    expect(screen.queryByRole('dialog', { name: "What's new in VideoCull" })).toBeNull();
+    // loadSettings saves migrated config once; App must not queue a second save when lastSeenVersion already matches.
+    expect(electron.api.saveConfig).toHaveBeenCalledTimes(1);
+  });
+
+  test('Help > What\'s New opens the latest release when available and shows a notice before the release bump', async () => {
+    vi.stubGlobal('__APP_VERSION__', '2.7.0');
+    electron.api.getConfig.mockResolvedValue({ lastSeenVersion: '2.7.0' });
+    render(<App />);
+    await waitFor(() => expect(electron.api.getConfig).toHaveBeenCalled());
+
+    await electron.emitMenuAction('show-whats-new');
+    expect(screen.getByRole('dialog', { name: "What's new in VideoCull" })).toBeTruthy();
+
+    cleanup();
+    vi.stubGlobal('__APP_VERSION__', '2.6.0');
+    electron = createElectronApiMock();
+    electron.api.getConfig.mockResolvedValue({ lastSeenVersion: '2.6.0' });
+    getStoreApi().setState(getStoreApi().getInitialState(), true);
+    render(<App />);
+    await waitFor(() => expect(electron.api.getConfig).toHaveBeenCalled());
+
+    await electron.emitMenuAction('show-whats-new');
+    expect(screen.queryByRole('dialog', { name: "What's new in VideoCull" })).toBeNull();
+    expect(useStore.getState().toasts).toContainEqual(expect.objectContaining({ title: 'No highlights yet' }));
   });
 });

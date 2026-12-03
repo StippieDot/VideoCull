@@ -220,6 +220,12 @@ describe('migrateSettings', () => {
     expect('keyPreviewSeekBack' in migrated).toBe(false);
     expect('keyPreviewSeekForward' in migrated).toBe(false);
   });
+
+  test('drops non-string or empty lastSeenVersion values', () => {
+    expect('lastSeenVersion' in migrateSettings({ lastSeenVersion: 123 })).toBe(false);
+    expect('lastSeenVersion' in migrateSettings({ lastSeenVersion: '' })).toBe(false);
+    expect(migrateSettings({ lastSeenVersion: '2.6.0' }).lastSeenVersion).toBe('2.6.0');
+  });
 });
 
 describe('duplicate keeper defaults match the backend copy', () => {

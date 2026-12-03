@@ -1666,7 +1666,7 @@ Update the status column as work completes. Merge date recorded when phase lands
 | PS — Saved sessions & linked folders | ✅ Merged to main | `2.5.0` | 2026-10-31 |
 | PM — macOS & Linux (beta) | ✅ Merged to main | `2.5.0` | 2026-11-03 |
 | P1 — Quick wins | ✅ Merged to main | `2.6.0` | 2026-11-25 |
-| P2 — Delete safety & thumbnail seeking | 🔄 In progress | `2.7.0` | — |
+| P2 — Delete safety & thumbnail seeking | ✅ Merged to main | `2.7.0` | 2026-12-03 |
 | PL — Persistent library | ⬜ Not started | `2.8.0` | — |
 | P3 — Reliable settings & tags | ⬜ Not started | `2.9.0` | — |
 | P4 — Processing performance | ⬜ Not started | `2.10.0` | — |

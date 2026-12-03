@@ -1,6 +1,6 @@
 {
   "name": "videocull",
-  "version": "2.6.0",
+  "version": "2.7.0",
   "description": "High-performance video culling tool for managing large video collections",
   "author": "StippieDot",
   "license": "AGPL-3.0-only",
@@ -178,12 +178,12 @@
       "category": "AudioVideo",
       "maintainer": "StippieDot",
       "vendor": "StippieDot",
-    "extraResources": [
-      {
-        "from": "src/assets/videocull-icon.png",
-        "to": "videocull.png"
-      }
-    ],
+      "extraResources": [
+        {
+          "from": "src/assets/videocull-icon.png",
+          "to": "videocull.png"
+        }
+      ],
       "executableName": "videocull",
       "syncDesktopName": true,
       "artifactName": "VideoCull-${version}-${arch}.${ext}",

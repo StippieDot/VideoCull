@@ -19,7 +19,7 @@ test('review bookmark chapters update in the real player and follow the current 
     const page = await openSeededRecentFolder(app);
     await page.getByText('alpha.mp4').click();
     await page.locator('.review-actions').getByRole('button', { name: 'Play' }).click();
-    const video = page.locator('.review-video-skin video');
+    const video = page.locator('.review-video-skin video.video-player');
     await expect.poll(() => video.evaluate((el: HTMLVideoElement) => el.duration)).toBe(1);
     const bookmark = page.getByTitle('Bookmark current position (B)');
     const chapters = page.locator('.media-time-slider-chapter');

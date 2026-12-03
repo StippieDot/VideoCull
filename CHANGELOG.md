@@ -4,7 +4,19 @@ All notable changes to VideoCull will be documented here.
 
 ## [Unreleased]
 
+## [2.7.0] - 2026-12-03
+
+Clearer partial clips, quicker selecting and playback, and deletes that explain themselves.
+
+- **Partial clips are easier to judge.** Copies and excerpts of one video share a card on one timeline, with filters, sorting and an experimental suggested keeper.
+- **Play from a thumbnail.** Open a video at the moment a frame shows, and see the footage while hovering the seek bar.
+- **Drag to select.** Sweep across cards instead of clicking them one by one.
+- **Failed deletes say why**, and files that were in use can be retried.
+- **Choose when short videos get one thumbnail.**
+- **See what changed** in a new What's New window after an update.
+
 ### Added
+- **What's New window**: after an update it opens once with the main changes and lets you set drag selection, the short-video thumbnail cut-off and partial clip keeper suggestions in place. It does not open on a new install, and waits while the privacy screen is up or a scan is running. Reopen it from Help > What's New.
 - **Suggested keeper for partial clips** (experimental): each card of Find Partial Clips suggests a video to keep, by your **Suggested keeper priority** among the longest video and its copies, and its label says **Suggested keeper** in green. **Select for deletion** on a card selects the videos whose footage all stays in that keeper: its other copies and the videos fully inside it, each only when the keeper has all of its footage, including its own start and end. Videos that only share a stretch or sound are never selected, nor are videos marked Keep (or Skipped, when protected). A clip with a better picture than the keeper is still selected, with **Better picture than the keeper** under its bar. **Mark as selected keeper** in a copy's right-click menu keeps that copy instead. **Suggest a keeper (experimental)** in Settings > Duplicates > Partial clips turns all of this off.
 - Partial clips can be filtered by kind in the sidebar (**Same video**, **Fully inside**, **Shares**, **Same sound**; none chosen shows all) and sorted by shared length, similarity, videos in entry, space to free or total size. The sidebar counts the space the shown suggestions would free.
 - **Intros and outros** in Settings > Duplicates > Partial clips (10 seconds by default): footage at the start or end of a video that the other lacks, up to this long, is not reported as missing and does not stop a video counting as fully inside. It changes labels only, not what is found or suggested for deletion.

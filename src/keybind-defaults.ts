@@ -295,5 +295,9 @@ export function migrateSettings(raw: Record<string, unknown>): Partial<AppSettin
     result.followLinks = false;
   }
 
+  if (typeof result.lastSeenVersion !== 'string' || result.lastSeenVersion.length === 0) {
+    delete result.lastSeenVersion;
+  }
+
   return result as Partial<AppSettings>;
 }

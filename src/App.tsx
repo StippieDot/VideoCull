@@ -7,6 +7,8 @@ import Sidebar from './components/Sidebar';
 import GridMode from './components/GridMode';
 import ReviewMode from './components/ReviewMode';
 import EmptyState from './components/EmptyState';
+import WhatsNewDialog from './components/WhatsNewDialog';
+import { latestRelease, releasesToShow, type WhatsNewRelease } from './whats-new';
 import SettingsModal, { type SettingsTab } from './components/SettingsModal';
 import DuplicateGroupsView from './components/DuplicateGroupsView';
 import PartialClipsView, { mergeClipsByDuplicateGroup } from './components/PartialClipsView';
@@ -152,6 +154,7 @@ export default function App() {
   });
   const showShortcutsHelpRef = useRef(false);
   const showDocumentationRef = useRef(false);
+  const whatsNewOpenRef = useRef(false);
   const dragDepthRef = useRef(0);
   // The folder filter from before Review This Folder, restored when Review closes.
   const folderReviewRestoreRef = useRef<{ previous: FolderFilter | null; applied: FolderFilter } | null>(null);
@@ -165,6 +168,7 @@ export default function App() {
 
   const [showShortcutsHelp, setShowShortcutsHelp] = useState(false);
   const [showShortVideos, setShowShortVideos] = useState(false);
+  const [whatsNew, setWhatsNew] = useState<WhatsNewRelease[] | null>(null);
   /** The text the quick-open palette starts with, or null while it is closed. */
   const [paletteQuery, setPaletteQuery] = useState<string | null>(null);
   const closePalette = useCallback(() => setPaletteQuery(null), []);
@@ -240,6 +244,15 @@ export default function App() {
   useEffect(() => {
     showDocumentationRef.current = showDocumentation;
   }, [showDocumentation]);
+
+  // Waits behind the privacy screen, a running scan and Settings (so a link into Settings leads back here);
+  // while hidden it must not hold the keyboard either.
+  const isSettingsOpen = useStore((s) => s.isSettingsModalOpen);
+  const whatsNewVisible = Boolean(whatsNew?.length) && !isPrivate && !isScanning && !isSettingsOpen;
+
+  useEffect(() => {
+    whatsNewOpenRef.current = whatsNewVisible;
+  }, [whatsNewVisible]);
 
   useEffect(() => {
     if (previousReviewModeRef.current && !reviewMode) {
@@ -828,6 +841,15 @@ export default function App() {
     void (async () => {
       await useStore.getState().loadSettings();
       const { settings, directories, reopenSession } = useStore.getState();
+      const appVersion = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '';
+      // shortcut: a fresh install is told apart by having no session history; upgrade if installs ever get an explicit marker.
+      const freshInstall = !settings.lastSeenVersion && !settings.lastSession && (settings.recentSessions?.length ?? 0) === 0;
+      if (appVersion && settings.lastSeenVersion !== appVersion) {
+        const releases = freshInstall ? [] : releasesToShow(settings.lastSeenVersion ?? '0.0.0', appVersion);
+        if (releases.length > 0) setWhatsNew(releases);
+        useStore.getState().updateSettings({ lastSeenVersion: appVersion });
+        queueSettingsSave('lastSeenVersion');
+      }
       // A folder opened before the settings arrived (e.g. "Open with") wins over the saved session.
       if (settings.reopenLastSession && settings.lastSession && directories.length === 0) {
         await reopenSession(settings.lastSession);
@@ -955,6 +977,21 @@ export default function App() {
         case 'open-about': { openSettings('about'); break; }
         case 'check-updates': { openSettings('updates'); break; }
         case 'open-settings': { openSettings('general'); break; }
+        case 'show-whats-new': {
+          const appVersion = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '';
+          const releases = appVersion ? latestRelease(appVersion) : [];
+          if (releases.length > 0) {
+            setWhatsNew(releases);
+          } else {
+            pushToast({
+              title: 'No highlights yet',
+              detail: appVersion ? `There are no What's New highlights for v${appVersion}.` : 'There are no What\'s New highlights for this version.',
+              kind: 'info',
+              dedupeKey: 'whats-new-empty',
+            });
+          }
+          break;
+        }
         case 'open-documentation': { setShowDocumentation(true); break; }
         case 'open-directory': {
           const dir = await window.electronAPI.selectDirectory();
@@ -1078,7 +1115,7 @@ export default function App() {
       ) return;
       if (document.body.hasAttribute('data-capturing-keybind')) return;
       const s = useStore.getState().settings;
-      const modalOpen = useStore.getState().isSettingsModalOpen || showShortcutsHelpRef.current || showDocumentationRef.current;
+      const modalOpen = useStore.getState().isSettingsModalOpen || showShortcutsHelpRef.current || showDocumentationRef.current || whatsNewOpenRef.current;
       if (!modalOpen && matchesKeybind(e, s.keyToggleTheme ?? DEFAULT_KEYBINDS.keyToggleTheme)) {
         e.preventDefault();
         e.stopImmediatePropagation();
@@ -1359,6 +1396,7 @@ export default function App() {
           }}
         />
       )}
+      {whatsNewVisible && whatsNew && <WhatsNewDialog releases={whatsNew} onClose={() => setWhatsNew(null)} onOpenSettings={openSettings} />}
       {showShortVideos && !isPrivate && <ShortVideosDialog onClose={() => setShowShortVideos(false)} />}
       {showDocumentation && (
         <DocumentationModal
@@ -1447,7 +1485,7 @@ export default function App() {
           )}
           {reviewMode && (
             <Profiler id="ReviewMode" onRender={handleMainProfiler}>
-              <ReviewMode keyboardBlocked={showShortcutsHelp || showShortVideos || showDocumentation || isPrivate || dropModalPath !== null || permanentDeletePaths.length > 0} />
+              <ReviewMode keyboardBlocked={showShortcutsHelp || showShortVideos || showDocumentation || whatsNewVisible || isPrivate || dropModalPath !== null || permanentDeletePaths.length > 0} />
             </Profiler>
           )}
           {isScanning && videoCount === 0 && (

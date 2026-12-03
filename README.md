@@ -82,7 +82,7 @@ Every video gets a strip of thumbnails pulled from different points in the file.
 - Filter by exact status, minimum rating, favorites, compatibility, duplicates, file size, and duration
 - Sort by name, size, duration, date, rating, resolution, or FPS
 - Codec, resolution, FPS, favorite, rating, and compatibility badges
-- `Shift`-click batch selection with range selection, Keep, Delete, Skip, Reset, Clear, and Regenerate Thumbnails and Metadata actions
+- Drag across cards or `Shift`-click to select ranges for batch actions, with Keep, Delete, Skip, Reset, Clear, and Regenerate Thumbnails and Metadata actions
 - Mark all the short videos in the current view for deletion at once, from the Actions menu or the small button beside the Duration filter, with a preview and one Undo
 - Right-click quick actions for videos and folders, including reveal/copy-path, status changes, and thumbnail regeneration
 - Per-folder Review button to scope review mode to one folder
@@ -128,6 +128,8 @@ Frames are compared at matching points in each file, so duplicate groups do not 
 ### Thumbnail Generation
 
 - **Configurable frame count**: 1, 2, 4, 6, or 9 thumbnails per video (default: 6)
+- **Short videos**: videos under a length you choose (10 seconds by default) get a single thumbnail
+- **Play from a frame**: `Ctrl`/`Cmd`+click a frame in the grid, or click one in Review, to start playback at that moment
 - **Intro skip**: first frame offset by a configurable delay to avoid black fades (default: 3s)
 - **Parallel processing**: RAM and CPU-aware auto-detect, or set manually up to 32 processes
 - **Cached**: already-processed videos are skipped on rescan when their thumbnail set is complete
