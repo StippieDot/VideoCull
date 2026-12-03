@@ -64,3 +64,20 @@
 .thumb-img-os {
   object-fit: cover !important;
 }
+
+/* A frame that opens Review at its moment; sits above the card's hover overlay. */
+.thumb-frame-btn {
+  position: relative;
+  z-index: 2;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.thumb-frame-btn:focus-visible {
+  outline: 2px solid var(--accent, currentColor);
+  outline-offset: -2px;
+}

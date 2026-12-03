@@ -45,6 +45,8 @@ function orderedThumbnails(thumbnails: string[] | undefined): string[] {
   return ordered.every((thumbnail, index) => thumbnail === thumbnails[index]) ? thumbnails : ordered;
 }
 
+let reviewSeekRequestCounter = 0;
+
 const folderByVideo = new WeakMap<Video, string>();
 
 function getFolder(v: Video): string {
@@ -1184,6 +1186,7 @@ const useStore = create<VideoStore>((set, get) => ({
   reviewIndex: 0,
   reviewScopeIds: null,
   reviewAutoPlay: false,
+  reviewSeekRequest: null,
   activeReviewVideoPath: null,
   gridTopFolder: null,
   gridFolderJump: null,
@@ -1239,7 +1242,9 @@ const useStore = create<VideoStore>((set, get) => ({
     seekStepSecs: 5,
     maxConcurrent: 'auto',
     cpuThreadsLimited: true,
+    selectionGesture: 'both',
     skipIntroDelaySecs: 3,
+    singleThumbnailBelowSecs: 10,
     hardwareAccel: false,
     keepAwakeWhileProcessing: true,
     micaTitleBar: true,
@@ -1521,6 +1526,10 @@ const useStore = create<VideoStore>((set, get) => ({
       const nextVideo: Video = {
         ...previousVideo,
         thumbnails: item.thumbnails ? orderedThumbnails(item.thumbnails) : previousVideo.thumbnails,
+        // Times only travel with the paths they were recorded for; a reused set of legacy frames has none.
+        thumbSeekSecs: item.thumbSeekSecs
+          ?? (item.thumbnails && !arraysEqual(previousVideo.thumbnails, item.thumbnails) ? undefined : previousVideo.thumbSeekSecs),
+        thumbGeneration: item.thumbGeneration ?? previousVideo.thumbGeneration,
         durationSecs: item.durationSecs ?? previousVideo.durationSecs,
         metadataDate: item.metadataDate ?? previousVideo.metadataDate,
         videoCodec: item.videoCodec ?? previousVideo.videoCodec,
@@ -1539,7 +1548,8 @@ const useStore = create<VideoStore>((set, get) => ({
         compatible,
       };
 
-      const changedThumbnails = !arraysEqual(previousVideo.thumbnails, nextVideo.thumbnails);
+      const changedThumbnails = !arraysEqual(previousVideo.thumbnails, nextVideo.thumbnails)
+        || !arraysEqual(previousVideo.thumbSeekSecs ?? [], nextVideo.thumbSeekSecs ?? []);
       const changedDuration = previousVideo.durationSecs !== nextVideo.durationSecs;
       const changedMetadataDate = previousVideo.metadataDate !== nextVideo.metadataDate;
       const changedResolution = previousVideo.width !== nextVideo.width || previousVideo.height !== nextVideo.height;
@@ -1766,6 +1776,7 @@ const useStore = create<VideoStore>((set, get) => ({
   },
   setReviewScopeIds: (reviewScopeIds: string[] | null) => set({ reviewScopeIds: reviewScopeIds ? uniqueVideoIds(reviewScopeIds) : null }),
   setReviewAutoPlay: (reviewAutoPlay: boolean) => set({ reviewAutoPlay }),
+  clearReviewSeekRequest: () => set({ reviewSeekRequest: null }),
   setActiveReviewVideoPath: (activeReviewVideoPath: string | null) => set({ activeReviewVideoPath }),
   // Leaving for the grid also leaves the partial clips list, so Duplicate Groups opens the groups again.
   setDuplicateGroupsMode: (duplicateGroupsMode: boolean) => set(duplicateGroupsMode ? { duplicateGroupsMode } : { duplicateGroupsMode, partialClipsMode: false }),
@@ -2028,7 +2039,7 @@ const useStore = create<VideoStore>((set, get) => ({
   })),
   setGridSelectionAnchorId: (gridSelectionAnchorId: string | null) => set({ gridSelectionAnchorId }),
   clearGridSelection: () => set({ gridSelectionIds: new Set(), gridSelectionAnchorId: null }),
-  enterReviewAndPlay: (videoId: string, scopeIds?: string[]) => {
+  enterReviewAndPlay: (videoId: string, scopeIds?: string[], options?: { startAt?: number }) => {
     const state = get();
     const reviewScopeIds = getReviewScopeIdsForVideo(videoId, scopeIds, state.videos, state.filteredVideos);
     const idx = reviewScopeIds.indexOf(videoId);
@@ -2039,6 +2050,9 @@ const useStore = create<VideoStore>((set, get) => ({
       reviewScopeIds,
       reviewIndex: idx,
       reviewAutoPlay: true,
+      reviewSeekRequest: options?.startAt != null && options.startAt > 0
+        ? { requestId: ++reviewSeekRequestCounter, videoId, secs: options.startAt }
+        : null,
       activeReviewVideoPath: activeVideo?.path ?? null,
     });
   },

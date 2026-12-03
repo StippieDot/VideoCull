@@ -58,8 +58,9 @@ test('videos under 10 seconds only expect one thumbnail', () => {
   assert.equal(__test.expectedThumbnailCount(10, 6, 3), 6);
 });
 
-test('videos under 10 seconds still generate the normal thumbnail count when capture range is valid', () => {
-  assert.equal(__test.calculateTimestamps(9, 6, 3).length, 6);
+test('videos under the cut-off generate the single thumbnail they are expected to have', () => {
+  assert.deepEqual(__test.calculateTimestamps(9, 6, 3), [4.5]);
+  assert.equal(__test.calculateTimestamps(10, 6, 3).length, 6);
 });
 
 test('videos shorter than the intro skip still generate one midpoint timestamp', () => {
@@ -304,7 +305,7 @@ test('the extraction budget counts only time spent extracting, not pauses betwee
       if (timeouts.length === 1) throw new Error('decode error');
     };
     const token = { cancelled: false };
-    assert.equal(await __test.extractFrame('a.mp4', 10, 'out.jpg', {}, token, budget), 'out.jpg');
+    assert.deepEqual(await __test.extractFrame('a.mp4', 10, 'out.jpg', {}, token, budget), { path: 'out.jpg', seekSecs: 10.25 });
     // Full per-frame limit first, then what is left of the 5 minutes after one 200 s attempt.
     assert.deepEqual(timeouts, [120_000, 100_000]);
     assert.equal(budget.remainingMs, 300_000 - 400_000);
@@ -333,5 +334,139 @@ test('an epoch-zero creation date is treated as no camera date', async () => {
   } finally {
     mediaProcess.probe = originalProbe;
     await fs.rm(tempDir, { recursive: true, force: true });
+  }
+});
+
+async function runThumbnailBuild({ video, thumbRoot, options, runFfmpeg }) {
+  const originalRunFfmpeg = mediaProcess.runFfmpeg;
+  const originalProbe = mediaProcess.probe;
+  const ready = [];
+  try {
+    mediaProcess.runFfmpeg = runFfmpeg;
+    mediaProcess.probe = async () => ({ format: { duration: 60, tags: {} }, streams: [] });
+    await processVideos([video], thumbRoot, { thumbsPerVideo: 2, skipIntroDelaySecs: 0 }, null, (id, thumbnails, _d, ..._rest) => {
+      ready.push({ id, thumbnails, frameInfo: _rest[_rest.length - 1] });
+    }, options);
+  } finally {
+    mediaProcess.runFfmpeg = originalRunFfmpeg;
+    mediaProcess.probe = originalProbe;
+  }
+  return ready;
+}
+
+const writeFrame = (args) => fs.writeFile(args[args.length - 1], 'jpg');
+
+test('a rebuild goes to its own folder, records frame times and hands back the old folder', async () => {
+  const thumbRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'videocull-rebuild-'));
+  try {
+    const oldDir = path.join(thumbRoot, 'a');
+    await fs.mkdir(oldDir);
+    await fs.writeFile(path.join(oldDir, 'thumb_01.jpg'), 'old');
+    const video = { id: 'a', path: path.join(thumbRoot, 'a.mp4'), filename: 'a.mp4', sizeBytes: 1, date: 1, thumbnails: [path.join(oldDir, 'thumb_01.jpg')], durationSecs: 60 };
+
+    const [result] = await runThumbnailBuild({ video, thumbRoot, options: { forceRegenerate: true }, runFfmpeg: async (args) => writeFrame(args) });
+
+    const { thumbSeekSecs, thumbGeneration, replacedDir } = result.frameInfo;
+    assert.equal(replacedDir, oldDir);
+    assert.equal(thumbGeneration, 'v2-seek-times');
+    assert.deepEqual(thumbSeekSecs, [14.55, 43.65]);
+    assert.ok(result.thumbnails.every((file) => path.basename(path.dirname(file)).startsWith('a.gen-')));
+    assert.equal(await fs.readFile(path.join(oldDir, 'thumb_01.jpg'), 'utf8'), 'old', 'the old folder is only removed by the caller');
+  } finally {
+    await fs.rm(thumbRoot, { recursive: true, force: true });
+  }
+});
+
+test('a rebuild that extracts nothing keeps the existing frames and leaves no folder behind', async () => {
+  const thumbRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'videocull-rebuild-fail-'));
+  try {
+    const oldDir = path.join(thumbRoot, 'a');
+    await fs.mkdir(oldDir);
+    await fs.writeFile(path.join(oldDir, 'thumb_01.jpg'), 'old');
+    const video = { id: 'a', path: path.join(thumbRoot, 'a.mp4'), filename: 'a.mp4', sizeBytes: 1, date: 1, thumbnails: [], durationSecs: 60 };
+
+    const [result] = await runThumbnailBuild({ video, thumbRoot, options: { forceRegenerate: true }, runFfmpeg: async () => { throw new Error('decode error'); } });
+
+    assert.deepEqual(result.thumbnails, [path.join(oldDir, 'thumb_01.jpg')]);
+    assert.equal(result.frameInfo.replacedDir, undefined);
+    assert.deepEqual((await fs.readdir(thumbRoot)).sort(), ['a']);
+  } finally {
+    await fs.rm(thumbRoot, { recursive: true, force: true });
+  }
+});
+
+test('a video whose thumbnails live in a rebuilt folder is reused from there', async () => {
+  const thumbRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'videocull-rebuild-live-'));
+  try {
+    const liveDir = path.join(thumbRoot, 'a.gen-1234abcd');
+    await fs.mkdir(liveDir);
+    const frames = [1, 2].map((n) => path.join(liveDir, `thumb_0${n}.jpg`));
+    await Promise.all(frames.map((file) => fs.writeFile(file, 'jpg')));
+    await fs.writeFile(path.join(liveDir, '.source'), '1:1');
+    const video = { id: 'a', path: path.join(thumbRoot, 'a.mp4'), filename: 'a.mp4', sizeBytes: 1, date: 1, thumbnails: frames, durationSecs: 60 };
+
+    let extractions = 0;
+    const [result] = await runThumbnailBuild({ video, thumbRoot, options: {}, runFfmpeg: async (args) => { extractions += 1; await writeFrame(args); } });
+
+    assert.equal(extractions, 0);
+    assert.deepEqual(result.thumbnails, frames);
+    assert.equal(result.frameInfo.thumbSeekSecs, undefined, 'reused legacy frames carry no times');
+  } finally {
+    await fs.rm(thumbRoot, { recursive: true, force: true });
+  }
+});
+
+test('the single-thumbnail cut-off is one setting: timestamps and expected count always agree', () => {
+  const { calculateTimestamps, expectedThumbnailCount } = __test;
+  const { resolveSingleThumbnailCutoff, thumbnailSetIncomplete } = require('../../electron/processor');
+  for (const cutoff of [0, 10, 30]) {
+    for (const duration of [5, 9.99, 10, 25, 60]) {
+      assert.equal(
+        calculateTimestamps(duration, 6, 0, cutoff).length,
+        expectedThumbnailCount(duration, 6, 0, cutoff),
+        `duration ${duration}, cut-off ${cutoff}`,
+      );
+    }
+  }
+  // Default unchanged, exactly at the cut-off is not short, 0 gives the full set.
+  assert.equal(expectedThumbnailCount(9.99, 6, 0), 1);
+  assert.equal(expectedThumbnailCount(10, 6, 0), 6);
+  assert.equal(expectedThumbnailCount(5, 6, 0, 0), 6);
+  assert.equal(expectedThumbnailCount(25, 6, 0, 30), 1);
+
+  assert.equal(resolveSingleThumbnailCutoff(undefined), 10);
+  assert.equal(resolveSingleThumbnailCutoff(null), 10);
+  assert.equal(resolveSingleThumbnailCutoff(-1), 10);
+  assert.equal(resolveSingleThumbnailCutoff(0), 0);
+  assert.equal(resolveSingleThumbnailCutoff('30'), 30);
+
+  // Changing the cut-off never rebuilds stored thumbnails by itself.
+  assert.equal(thumbnailSetIncomplete(1, 6), false);
+  assert.equal(thumbnailSetIncomplete(6, 1), false);
+  assert.equal(thumbnailSetIncomplete(0, 1), true);
+  assert.equal(thumbnailSetIncomplete(3, 6), true);
+});
+
+test('a rebuild that only makes some of the expected frames keeps the existing full set', async () => {
+  const thumbRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'videocull-rebuild-partial-'));
+  try {
+    const oldDir = path.join(thumbRoot, 'a');
+    await fs.mkdir(oldDir);
+    const old = [1, 2].map((n) => path.join(oldDir, `thumb_0${n}.jpg`));
+    await Promise.all(old.map((file) => fs.writeFile(file, 'old')));
+    const video = { id: 'a', path: path.join(thumbRoot, 'a.mp4'), filename: 'a.mp4', sizeBytes: 1, date: 1, thumbnails: old, durationSecs: 60 };
+
+    // Two frames are expected; only the first extraction works.
+    let calls = 0;
+    const [result] = await runThumbnailBuild({
+      video, thumbRoot, options: { forceRegenerate: true },
+      runFfmpeg: async (args) => { calls += 1; if (calls > 1) throw new Error('decode error'); await writeFrame(args); },
+    });
+
+    assert.deepEqual(result.thumbnails, old);
+    assert.equal(result.frameInfo.replacedDir, undefined);
+    assert.deepEqual((await fs.readdir(thumbRoot)).sort(), ['a']);
+  } finally {
+    await fs.rm(thumbRoot, { recursive: true, force: true });
   }
 });

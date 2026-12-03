@@ -1,3 +1,4 @@
+import { useGridPaint } from './useGridPaint';
 import {
   useRef,
   useState,
@@ -300,6 +301,7 @@ function Row({ index, style, ariaAttributes }: RowComponentProps<GridRowRenderSi
       {rowVideos.map((video, colIdx) => (
         <div
           key={video.id}
+          data-video-id={video.id}
           className="grid-card-cell"
           style={{
             width: columnWidth,
@@ -331,6 +333,7 @@ export default function GridMode({ onReviewFolder, onRegenerateThumbnails }: Gri
   const setSearchQuery = useStore((s) => s.setSearchQuery);
   const statusFilter = useStore((s) => s.statusFilter);
   const keySearch = useStore((s) => s.settings.keySearch);
+  const selectionGesture = useStore((s) => s.settings.selectionGesture ?? 'shift');
   const reviewMode = useStore((s) => s.reviewMode);
   const duplicateGroupsMode = useStore((s) => s.duplicateGroupsMode);
   const setVideoStatusesBatch = useStore((s) => s.setVideoStatusesBatch);
@@ -370,6 +373,7 @@ export default function GridMode({ onReviewFolder, onRegenerateThumbnails }: Gri
     folderPath?: string;
   } | null>(null);
   const isSelectionMode = selectedIds.size > 0;
+  const getListScroller = useCallback(() => listRef.current?.element, []);
   const gridActive = !reviewMode && !duplicateGroupsMode;
   const activeVideos = useActiveValue(videos, gridActive);
   const activeFilteredVideos = useActiveValue(filteredVideos, gridActive);
@@ -448,6 +452,8 @@ export default function GridMode({ onReviewFolder, onRegenerateThumbnails }: Gri
     return nextCache;
   }, [activeFilteredVideos, columnCount, directories, directoriesKey, groupByFolder]);
 
+  const getPaintOrder = useCallback(() => filteredVideoIds, [filteredVideoIds]);
+  useGridPaint(containerRef, getListScroller, getPaintOrder, selectionGesture !== 'shift');
   const filteredIdSet = useMemo(() => new Set(filteredVideoIds), [filteredVideoIds]);
   const filteredIndexById = useMemo(() => {
     const map = new Map<string, number>();
@@ -595,7 +601,7 @@ export default function GridMode({ onReviewFolder, onRegenerateThumbnails }: Gri
   }, [filteredIndexById, filteredVideoIds, getLastSelectedInList, getRangeAnchorId, selectionAnchorId, setGridSelectionAnchorId, setGridSelectionIds]);
 
   const toggleSelection = useCallback((video: Video, event: ReactMouseEvent) => {
-    if (event.shiftKey) {
+    if (event.shiftKey && selectionGesture !== 'drag') {
       applyRangeSelection(video.id);
       return;
     }
@@ -615,7 +621,7 @@ export default function GridMode({ onReviewFolder, onRegenerateThumbnails }: Gri
       return next;
     });
     setGridSelectionAnchorId(nextAnchorId);
-  }, [applyRangeSelection, getLastSelectedInList, selectionAnchorId, setGridSelectionAnchorId, setGridSelectionIds]);
+  }, [applyRangeSelection, getLastSelectedInList, selectionAnchorId, selectionGesture, setGridSelectionAnchorId, setGridSelectionIds]);
 
   const handleCardClick = useCallback((video: Video, event: ReactMouseEvent) => {
     if (isSelectionMode || event.shiftKey) {
@@ -632,11 +638,12 @@ export default function GridMode({ onReviewFolder, onRegenerateThumbnails }: Gri
     state.setReviewMode(true);
   }, [filteredIndexById, isSelectionMode, persistCurrentScroll, toggleSelection]);
 
-  const handleCardPlay = useCallback((video: Video, event: ReactMouseEvent) => {
+  const handleCardPlay = useCallback((video: Video, event: ReactMouseEvent, startAt?: number) => {
     persistCurrentScroll();
     const canPlayInReview = isWebSupported(video.path) && (!compatibilityCheckEnabled || video.compatible !== false);
-    if (canPlayInReview && !event.ctrlKey && !event.metaKey) {
-      useStore.getState().enterReviewAndPlay(video.id);
+    // A start time means a frame was Ctrl/Cmd+clicked: play it here rather than in the external player.
+    if (canPlayInReview && (startAt !== undefined || (!event.ctrlKey && !event.metaKey))) {
+      useStore.getState().enterReviewAndPlay(video.id, undefined, { startAt });
     } else if (window.electronAPI) {
       openVideoExternally(video.path);
     }

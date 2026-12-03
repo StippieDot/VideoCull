@@ -11,12 +11,15 @@ const { createFileOpsDelete } = require('./file-ops-delete');
 const {
   processVideos, processMetadata, cancelProcessing, cancelThumbnails, cancelMetadata, getConcurrentLimit,
   skipThumbnailFiles, skipMetadataFiles, isThumbnailFileActive, isMetadataFileActive,
+  expectedThumbnailCount, resolveSingleThumbnailCutoff, thumbnailSetIncomplete,
 } = require('./processor');
 const cache = require('./cache');
 const { migrateCacheMoves } = require('./cache-migration');
 const { createCacheService } = require('./cache-service');
 const { createGracefulShutdown } = require('./graceful-shutdown');
 const { createProcessingRuns } = require('./processing-runs');
+const { createKeyedOperationQueue } = require('./keyed-operation-queue');
+const { removeVideoThumbDirs, removeUnreferencedGenDirs } = require('./thumb-dirs');
 const {
   clearDuplicateSessionCache,
   createDuplicateRun,
@@ -129,7 +132,6 @@ let lastEventLoopUtilization = typeof nodePerformance.eventLoopUtilization === '
 const RESPONSIVE_SCAN_YIELD_MS = 16;
 const CACHE_IO_CONCURRENCY = 6;
 const METADATA_FLUSH_CONCURRENCY = 6;
-const SINGLE_THUMBNAIL_VIDEO_DURATION_SECS = 10;
 const ALLOWED_EXTERNAL_URLS = new Set([
   'https://github.com/StippieDot/VideoCull',
   'https://github.com/StippieDot/VideoCull/releases',
@@ -1209,9 +1211,7 @@ async function saveVideosByParentFolder(videos, cacheOptions, {
         videos: result.staleVideos.slice(0, 25),
         truncated: result.staleVideos.length > 25,
       });
-      await mapWithConcurrency(staleIds, CACHE_IO_CONCURRENCY, (videoId) => (
-        fs.rm(path.join(cachePaths.thumbRootDir, videoId), { recursive: true, force: true }).catch(() => {})
-      ));
+      await removeVideoThumbDirs(cachePaths.thumbRootDir, staleIds);
     }
     if (diagnostics) {
       recordFolderDiagnostic(diagnostics.saveFolders, {
@@ -1245,9 +1245,7 @@ async function saveVideosByParentFolder(videos, cacheOptions, {
           videos: staleVideos.slice(0, 25),
           truncated: staleVideos.length > 25,
         });
-        await mapWithConcurrency(staleIds, CACHE_IO_CONCURRENCY, (videoId) => (
-          fs.rm(path.join(cachePaths.thumbRootDir, videoId), { recursive: true, force: true }).catch(() => {})
-        ));
+        await removeVideoThumbDirs(cachePaths.thumbRootDir, staleIds);
       }
     }
   }
@@ -1270,9 +1268,7 @@ async function saveReviewStateByParentFolder(updates, cacheOptions) {
 }
 
 async function removeStaleThumbnailDirectories(cachePaths, staleVideos) {
-  await mapWithConcurrency(staleVideos, CACHE_IO_CONCURRENCY, (video) => (
-    fs.rm(path.join(cachePaths.thumbRootDir, video.id), { recursive: true, force: true }).catch(() => {})
-  ));
+  await removeVideoThumbDirs(cachePaths.thumbRootDir, staleVideos.map((video) => video.id));
 }
 
 async function reconcileScannedVideosByFolder(videos, cacheOptions, {
@@ -2211,7 +2207,16 @@ ipcMain.handle('process-metadata', (_event, videos, dirPath, options = {}) => pr
 })));
 
 // 4. Generate thumbnails for videos that don't have them
-ipcMain.handle('generate-thumbnails', (_event, videos, dirPath, options = {}) => processingRuns.trackWork(() => powerManager.trackWork(async () => {
+// One generation at a time. A new request cancels the running one but starts only after it has saved what it
+// finished: its cleanup of unfinished rebuild folders would otherwise delete frames still being committed.
+const thumbnailRuns = createKeyedOperationQueue();
+
+ipcMain.handle('generate-thumbnails', (_event, videos, dirPath, options = {}) => processingRuns.trackWork(() => powerManager.trackWork(() => {
+  processingRuns.cancelKinds('thumbnails');
+  return thumbnailRuns.run('thumbnails', () => generateThumbnailsRun(videos, dirPath, options));
+})));
+
+async function generateThumbnailsRun(videos, dirPath, options) {
   if (processingRuns.isShuttingDown()) return false;
   if (!Array.isArray(videos)) {
     log.warn('[generate-thumbnails] videos must be an array, rejecting');
@@ -2254,6 +2259,19 @@ ipcMain.handle('generate-thumbnails', (_event, videos, dirPath, options = {}) =>
     thumbRootByFolder.set(videoFolder, videoCachePaths.thumbRootDir);
     cacheRootByFolder.set(videoFolder, videoCachePaths.cacheRootDir);
   }
+  // A crash between generating and committing leaves rebuild folders no row points at. A cache that does
+  // not load is skipped, as every folder would look unreferenced.
+  for (const [folderPath, thumbRoot] of thumbRootByFolder) {
+    try {
+      const names = await fs.readdir(thumbRoot).catch(() => []);
+      if (!names.some((name) => name.includes('.gen-'))) continue;
+      const rows = await cacheService.loadVideos(folderPath, cacheOptions);
+      const live = new Set(rows.flatMap((row) => row.thumbnails.map((thumb) => path.basename(path.dirname(thumb)))));
+      await removeUnreferencedGenDirs(thumbRoot, live);
+    } catch (err) {
+      log.warn(`[generate-thumbnails] Skipped cleanup of unfinished thumbnail rebuilds in ${folderPath}:`, err);
+    }
+  }
 
   let config = {};
   try {
@@ -2263,25 +2281,16 @@ ipcMain.handle('generate-thumbnails', (_event, videos, dirPath, options = {}) =>
     // Defaults are fine
   }
   const targetThumbCount = Math.max(1, Number(config.thumbsPerVideo) || 6);
-  const skipIntroDelaySecs = config.skipIntroDelaySecs !== undefined ? Number(config.skipIntroDelaySecs) : 3;
-  const expectedThumbCount = (video) => {
-    if (video.durationSecs != null && video.durationSecs > 0) {
-      const end = video.durationSecs * 0.97;
-      if (
-        video.durationSecs < SINGLE_THUMBNAIL_VIDEO_DURATION_SECS ||
-        video.durationSecs < skipIntroDelaySecs ||
-        end <= skipIntroDelaySecs
-      ) return 1;
-    }
-    return targetThumbCount;
-  };
+  const skipIntroSecs = config.skipIntroDelaySecs !== undefined ? Number(config.skipIntroDelaySecs) : 3;
+  const singleThumbnailBelowSecs = resolveSingleThumbnailCutoff(config.singleThumbnailBelowSecs);
+  const expectedThumbCount = (video) => expectedThumbnailCount(video.durationSecs, targetThumbCount, skipIntroSecs, singleThumbnailBelowSecs);
 
   const forceRegenerate = Boolean(options?.force);
   const needThumbs = forceRegenerate
     ? safeVideos
     : safeVideos.filter((v) => (
       !v.thumbnails ||
-      v.thumbnails.length < expectedThumbCount(v)
+      thumbnailSetIncomplete(v.thumbnails.length, expectedThumbCount(v))
     ));
 
   let readyBatch = [];
@@ -2309,6 +2318,10 @@ ipcMain.handle('generate-thumbnails', (_event, videos, dirPath, options = {}) =>
       await quarantineCorruptCacheDb(folderPath, cacheOptions, err.code || err.message);
       await cacheService.saveThumbnails(folderPath, cacheOptions, updates);
     }
+    // Only after the commit is awaited: the rows now point at the rebuilt folder, so the old one can go.
+    await Promise.all(updates.filter((update) => update.replacedDir).map((update) => (
+      fs.rm(update.replacedDir, { recursive: true, force: true }).catch(() => {})
+    )));
   };
 
   const flushThumbnailFolderWrites = (folderPath) => {
@@ -2378,7 +2391,7 @@ ipcMain.handle('generate-thumbnails', (_event, videos, dirPath, options = {}) =>
   try {
     await processVideos(needThumbs, (video) => thumbRootByFolder.get(getVideoFolderPath(video)), config, (progress) => {
       lastProgress = progress;
-    }, (videoId, thumbnails, durationSecs, creationTime, videoCodec, audioCodec, videoBitrate, audioBitrate, totalBitrate, containerFormat, width, height, fps, metadataProbeSucceeded) => {
+    }, (videoId, thumbnails, durationSecs, creationTime, videoCodec, audioCodec, videoBitrate, audioBitrate, totalBitrate, containerFormat, width, height, fps, metadataProbeSucceeded, frameInfo) => {
       const video = videoById.get(videoId);
       if (video) {
         const folderPath = getVideoFolderPath(video);
@@ -2387,6 +2400,9 @@ ipcMain.handle('generate-thumbnails', (_event, videos, dirPath, options = {}) =>
         folderUpdates.set(videoId, {
           videoId,
           thumbnails: thumbnails.map((thumb) => thumbRelative(thumb, cacheRoot)),
+          thumbSeekSecs: frameInfo?.thumbSeekSecs,
+          thumbGeneration: frameInfo?.thumbGeneration,
+          replacedDir: frameInfo?.replacedDir,
           durationSecs,
           metadataDate: creationTime,
           videoCodec,
@@ -2407,6 +2423,8 @@ ipcMain.handle('generate-thumbnails', (_event, videos, dirPath, options = {}) =>
       readyBatch.push({
         videoId,
         thumbnails,
+        thumbSeekSecs: frameInfo?.thumbSeekSecs,
+        thumbGeneration: frameInfo?.thumbGeneration,
         durationSecs,
         metadataDate: creationTime,
         videoCodec,
@@ -2438,7 +2456,7 @@ ipcMain.handle('generate-thumbnails', (_event, videos, dirPath, options = {}) =>
     });
   }
   return !thumbnailPersistenceFailed;
-})));
+}
 
 /** The renderer's videos that may be compared: scanned, inside the session, each file once. */
 async function comparableVideos(videos) {

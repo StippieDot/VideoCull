@@ -2,7 +2,7 @@ import { useState, useRef, useEffect } from 'react';
 import type { Video } from '../types';
 import useStore from '../store';
 import ThumbnailStrip from './ThumbnailStrip';
-import { formatSize, formatDuration, formatCodecLabel, formatFps, formatResolutionLabel, isWebSupported, modKeyName } from '../utils';
+import { formatSize, formatDuration, formatCodecLabel, formatFps, formatResolutionLabel, isWebSupported, modKeyName, thumbnailSeekSecs } from '../utils';
 import { Check, SkipForward, Square, CheckSquare, Trash2, Play, Heart, Star } from 'lucide-react';
 import './VideoCard.css';
 import { openVideoExternally } from '../appCommands';
@@ -13,7 +13,7 @@ interface VideoCardProps {
   isSelected?: boolean;
   showSelectionControls?: boolean;
   onClick?: (video: Video, event: React.MouseEvent) => void;
-  onPlay?: (video: Video, event: React.MouseEvent) => void;
+  onPlay?: (video: Video, event: React.MouseEvent, startAt?: number) => void;
   onToggleSelect?: (video: Video, event: React.MouseEvent) => void;
   onContextMenu?: (video: Video, event: React.MouseEvent) => void;
   /** Tooltip of the resolution badge, for a duplicate group that knows the picture inside black bars. */
@@ -51,6 +51,8 @@ export default function VideoCard({ video, style, isSelected = false, showSelect
   const setVideoRating = useStore((s) => s.setVideoRating);
   const toggleFavorite = useStore((s) => s.toggleFavorite);
   const features = useStore((s) => s.settings.features);
+  const skipIntroDelaySecs = useStore((s) => s.settings.skipIntroDelaySecs);
+  const thumbsPerVideo = useStore((s) => s.settings.thumbsPerVideo);
 
   const statusClass =
     video.status === 'keep' ? 'card-keep' :
@@ -96,6 +98,23 @@ export default function VideoCard({ video, style, isSelected = false, showSelect
     }
   };
 
+  // A plain click on a frame is a click on the card (Review, not playing). Ctrl/Cmd+click plays from the
+  // moment the frame was taken; legacy frames use an estimate, and 0 means the start.
+  const handleFrameClick = (index: number, e: React.MouseEvent) => {
+    if (showSelectionControls || (!e.ctrlKey && !e.metaKey)) return;
+    e.stopPropagation();
+    const startAt = thumbnailSeekSecs(video, index, skipIntroDelaySecs, thumbsPerVideo) ?? 0;
+    if (onPlay) onPlay(video, e, startAt);
+    else if (canPlayInReview) enterReviewAndPlay(video.id, undefined, { startAt });
+    else if (window.electronAPI) openVideoExternally(video.path);
+  };
+
+  const frameTitle = (index: number) => {
+    if (showSelectionControls || !canPlayInReview) return undefined;
+    const startAt = thumbnailSeekSecs(video, index, skipIntroDelaySecs, thumbsPerVideo);
+    return `${modKeyName()}+Click to play${startAt ? ` from ${formatDuration(startAt)}` : ''}`;
+  };
+
   return (
     <div
       ref={cardRef}
@@ -123,7 +142,7 @@ export default function VideoCard({ video, style, isSelected = false, showSelect
         )}
 
         {isVisible ? (
-          <ThumbnailStrip thumbnails={video.thumbnails} compact />
+          <ThumbnailStrip thumbnails={video.thumbnails} compact onFrameClick={handleFrameClick} frameTitle={frameTitle} />
         ) : (
           <div className="thumb-strip thumb-strip-placeholder thumb-strip-compact" />
         )}

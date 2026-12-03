@@ -1,5 +1,6 @@
 // @ts-check
 const path = require('node:path');
+const { removeVideoThumbDirs } = require('./thumb-dirs');
 
 /**
  * @typedef {{ id: string, filePath: string, folderPath: string }} CacheTarget
@@ -114,6 +115,8 @@ function createFileOpsDelete(deps) {
       const uniqueIds = Array.from(new Set(ids));
       const cachePaths = getCachePaths(folderPath, cacheOptions);
       thumbnailDirs.push(...uniqueIds.map((id) => path.join(cachePaths.thumbRootDir, id)));
+      // Rebuilt thumbnails live in `<id>.gen-*` folders the line above does not name.
+      await removeVideoThumbDirs(cachePaths.thumbRootDir, uniqueIds);
       try {
         const dbExists = await fs.access(cachePaths.dbPath).then(() => true).catch(() => false);
         if (dbExists) await cacheService.deleteVideos(folderPath, cacheOptions, uniqueIds);

@@ -838,6 +838,24 @@ a stored time open Review at the start — no guessing from slot numbers. Tracke
   check, `App.tsx` no longer builds cleared-video arrays, and the existing `processor.test.js` and
   `processor.helpers.test.js` pass unchanged before new tests are added.
 
+**Revised after use:** old thumbnails (no stored time) now open at an *estimated* moment, repeating the old
+even-spacing rule over the stored frames (`thumbnailSeekSecs` in `src/utils.ts`); nothing is estimated for a
+single frame, an unknown length or a gap in the frame numbers. The Review seek-bar hover shows the actual
+footage (a second muted `<video>` seeked to the hovered time) instead of stored frames, so no scrub cues are
+built and legacy videos get it too. Frames in Review's own strip are clickable as well. In the grid a plain frame click stays a card click (Review, not
+playing); Ctrl/Cmd+click plays from the frame, so Review without playback stays one click away.
+
+**Status: implemented, with these differences.** Frame times travel as a parallel `thumbSeekSecs` array next
+to `thumbnails: string[]` (not a `ThumbnailFrame` object), so the ~70 existing `thumbnails` call sites are
+untouched; `thumbGeneration` is `legacy` / `v2-seek-times`. Rebuild folders, awaited publication, `liveThumbDir`
+and cleanup live in `electron/thumb-dirs.js`; orphaned `<id>.gen-*` folders are removed when thumbnails are
+generated for a folder, not at app startup. A rebuild that extracts nothing keeps the existing frames. **Not
+done:** full renderer cache saves still write thumbnail rows (they only compare paths, so stored times
+survive); `regenerateThumbnails()` is still in `App.tsx` (it no longer builds cleared-video arrays); an
+incompatible video's frame click opens the external player as the play button does, not Review paused. **Not
+verified in the running app:** that the stored time lands within a frame of the picture on the 9.0.2 build, and
+that Video.js shows the `thumb:` scrub previews.
+
 **Tests:** retry offset recorded; a missing slot keeps pairs aligned; the t=0 fallback; same filenames
 with new times are rewritten; **old count 6 vs current count 12 → legacy is unknown and opens at 0**;
 publication interrupted between files and DB commit; two overlapping rebuilds; seek on an already-loaded
@@ -857,6 +875,10 @@ on an unselected card adds; starting on a selected card removes. Escape restores
   gesture **wasn't already committed** by pointer-up.
 - Autoscroll works while the pointer is held still at an edge; recycled virtualized rows are handled.
 
+**Status: implemented** (`src/gridPaint.ts`, `src/components/useGridPaint.ts`). The commit/restore rules are
+unit-tested; the drag itself, autoscroll and the **manual check on a real virtualized grid** are not yet done.
+In Drag-only mode a Shift-click toggles one card instead of selecting a range.
+
 **Tests:** add/remove helper; **pointerup → lostpointercapture keeps the commit**; Escape restores;
 control exclusions; a **manual check on a real virtualized grid**.
 
@@ -874,6 +896,12 @@ setting, with a way to turn the single-thumbnail behaviour off. Requested in iss
 - Existing thumbnails keep their count. Changing the cut-off marks them as outdated and regenerates **only on
   request**, never silently (the 2.2 provenance rule). It builds on 2.2's `thumb_generation` and safe
   rebuild publication, which is why it comes after 2.2.
+
+**Status: implemented.** `calculateTimestamps` now honours the cut-off; before, a short video had a full set
+generated and only one frame shown. Existing thumbnails are not marked outdated: a single stored frame is never
+rebuilt automatically (`thumbnailSetIncomplete`), and the grid shows up to the frames-per-video setting rather
+than trimming to the expected count, so a cut-off change never rebuilds or hides frames on its own. A one-frame
+set left by a failed extraction is therefore also left until the user regenerates.
 
 **Tests:** default unchanged; 0 gives the full set; the three call sites agree for each value; changing the
 setting never regenerates on its own; a video exactly at the cut-off.
@@ -1638,7 +1666,7 @@ Update the status column as work completes. Merge date recorded when phase lands
 | PS — Saved sessions & linked folders | ✅ Merged to main | `2.5.0` | 2026-10-31 |
 | PM — macOS & Linux (beta) | ✅ Merged to main | `2.5.0` | 2026-11-03 |
 | P1 — Quick wins | ✅ Merged to main | `2.6.0` | 2026-11-25 |
-| P2 — Delete safety & thumbnail seeking | ⬜ Not started | `2.7.0` | — |
+| P2 — Delete safety & thumbnail seeking | 🔄 In progress | `2.7.0` | — |
 | PL — Persistent library | ⬜ Not started | `2.8.0` | — |
 | P3 — Reliable settings & tags | ⬜ Not started | `2.9.0` | — |
 | P4 — Processing performance | ⬜ Not started | `2.10.0` | — |

@@ -22,6 +22,10 @@ export interface Video {
   duplicateHash: string | null;
   status: VideoStatus;
   thumbnails: string[];
+  /** Time in seconds each thumbnail was taken at, aligned with `thumbnails`; null or missing = unknown. */
+  thumbSeekSecs?: (number | null)[];
+  /** 'legacy' thumbnails predate stored times. */
+  thumbGeneration?: ThumbGeneration;
   osThumbnail?: string | null;
   bookmarks?: number[]; // seconds into the video
   rating: 0 | 1 | 2 | 3 | 4 | 5;
@@ -130,6 +134,14 @@ export type TaskbarProgress =
   | { mode: 'none' | 'indeterminate' }
   | { mode: 'normal' | 'paused'; fraction: number };
 
+export interface ReviewSeekRequest {
+  requestId: number;
+  videoId: string;
+  secs: number;
+}
+
+export type ThumbGeneration = 'legacy' | 'v2-seek-times';
+
 export interface PowerState {
   processing: boolean;
   finishAction: FinishAction;
@@ -140,6 +152,8 @@ export interface PowerState {
 export interface ThumbReadyEvent {
   videoId: string;
   thumbnails?: string[];
+  thumbSeekSecs?: (number | null)[];
+  thumbGeneration?: ThumbGeneration;
   durationSecs?: number;
   metadataDate?: number | null;
   videoCodec?: string | null;
@@ -528,7 +542,11 @@ export interface AppSettings {
   seekStepSecs: number;
   maxConcurrent: number | 'auto';
   cpuThreadsLimited: boolean;
+  /** How to select several cards: Shift-click a range, drag over them, or both. */
+  selectionGesture: 'shift' | 'drag' | 'both';
   skipIntroDelaySecs: number;
+  /** Videos shorter than this many seconds get one thumbnail; 0 gives every video the full set. */
+  singleThumbnailBelowSecs: number;
   hardwareAccel: boolean;
   keepAwakeWhileProcessing: boolean;
   /** Windows 11 only; temporary while the look is evaluated. */
@@ -619,6 +637,9 @@ export interface VideoStore {
   reviewIndex: number;
   reviewScopeIds: string[] | null;
   reviewAutoPlay: boolean;
+  /** A pending jump to a moment of a video; each request has a new requestId so repeated clicks seek again. */
+  reviewSeekRequest: ReviewSeekRequest | null;
+  clearReviewSeekRequest: () => void;
   activeReviewVideoPath: string | null;
   /** Asks the grid to scroll to a folder; the id makes a repeated request for the same folder count. */
   /** Folder of the grid's topmost visible folder header, for the title bar; null without headers. */
@@ -767,7 +788,7 @@ export interface VideoStore {
   setGridSelectionIds: (ids: Set<string> | ((prev: Set<string>) => Set<string>)) => void;
   setGridSelectionAnchorId: (videoId: string | null) => void;
   clearGridSelection: () => void;
-  enterReviewAndPlay: (videoId: string, scopeIds?: string[]) => void;
+  enterReviewAndPlay: (videoId: string, scopeIds?: string[], options?: { startAt?: number }) => void;
   setCardScale: (scale: number) => void;
   advanceReview: () => void;
   removeDeletedVideos: (deletedPaths: string[]) => void;

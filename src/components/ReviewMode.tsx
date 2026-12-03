@@ -11,7 +11,7 @@ import {
 import '@videojs/react/video/neutral-skin.css';
 import { NeutralVideoSkin, Video, VideoPlayer as VideoJsPlayer } from '@videojs/react/video';
 import { Hotkey, type HotkeyProps } from '@videojs/react';
-import { isWebSupported } from '../utils';
+import { isWebSupported, thumbnailSeekSecs } from '../utils';
 import { matchesKeybind, formatKeybind } from '../keybinds';
 import { beginDevInteraction, completeDevInteractionOnNextPaint, recordDevCounter } from '../perf-dev';
 import ContextMenu, { copyTextToClipboard } from './ContextMenu';
@@ -289,6 +289,29 @@ export default function ReviewMode({ keyboardBlocked = false }: { keyboardBlocke
     setAudioDecodeError(false);
   }, [video?.id]);
 
+  // Jump to the moment a clicked grid frame was taken at: at once when the player already knows the
+  // length, otherwise as soon as it does. A request for another video (the user navigated away) is dropped.
+  const seekRequest = useStore((s) => s.reviewSeekRequest);
+  useEffect(() => {
+    if (!seekRequest) return;
+    if (seekRequest.videoId !== video?.id) {
+      useStore.getState().clearReviewSeekRequest();
+      return;
+    }
+    const el = videoRef.current;
+    if (!isPlaying || !el) return;
+    const seek = () => {
+      el.currentTime = seekRequest.secs;
+      useStore.getState().clearReviewSeekRequest();
+    };
+    if (el.readyState >= HTMLMediaElement.HAVE_METADATA) {
+      seek();
+      return;
+    }
+    el.addEventListener('loadedmetadata', seek, { once: true });
+    return () => el.removeEventListener('loadedmetadata', seek);
+  }, [seekRequest, video?.id, isPlaying]);
+
   // When playback starts: apply persisted speed, then sync speed changes back from the player
   useEffect(() => {
     if (!isPlaying) return;
@@ -356,6 +379,69 @@ export default function ReviewMode({ keyboardBlocked = false }: { keyboardBlocke
       el.removeEventListener('durationchange', syncBookmarks);
     };
   }, [isPlaying, videoUrl, video?.bookmarks]);
+
+  // Hovering the seek bar shows the actual footage at that moment, as most players do: a second, muted
+  // <video> of the same file is seeked to the hovered time. It lives outside the memoized player, and
+  // seeks never queue up: a new position is only requested once the previous one has landed.
+  useEffect(() => {
+    if (!isPlaying) return;
+    const el = videoRef.current;
+    const skin = el?.closest<HTMLElement>('.review-video-skin');
+    if (!el || !skin) return;
+
+    const popup = document.createElement('div');
+    popup.className = 'review-scrub-preview';
+    popup.hidden = true;
+    const preview = document.createElement('video');
+    preview.muted = true;
+    preview.preload = 'auto';
+    preview.src = videoUrl;
+    const label = document.createElement('span');
+    popup.append(preview, label);
+    skin.append(popup);
+
+    let wanted: number | null = null;
+    let seeking = false;
+    const seekNext = () => {
+      if (seeking || wanted === null) return;
+      seeking = true;
+      preview.currentTime = wanted;
+      wanted = null;
+    };
+    const onSeeked = () => { seeking = false; seekNext(); };
+    preview.addEventListener('seeked', onSeeked);
+
+    const onMove = (event: PointerEvent) => {
+      const slider = event.target instanceof Element ? event.target.closest<HTMLElement>('.media-time-slider') : null;
+      if (!slider || !Number.isFinite(el.duration) || el.duration <= 0) {
+        popup.hidden = true;
+        return;
+      }
+      const sliderRect = slider.getBoundingClientRect();
+      const skinRect = skin.getBoundingClientRect();
+      const fraction = Math.min(1, Math.max(0, (event.clientX - sliderRect.left) / sliderRect.width));
+      const time = fraction * el.duration;
+      popup.hidden = false;
+      const half = popup.offsetWidth / 2;
+      const center = Math.min(skinRect.width - half, Math.max(half, event.clientX - skinRect.left));
+      popup.style.left = `${center}px`;
+      popup.style.bottom = `${skinRect.bottom - sliderRect.top + 10}px`;
+      label.textContent = formatDuration(time);
+      wanted = time;
+      seekNext();
+    };
+    const hide = () => { popup.hidden = true; };
+    skin.addEventListener('pointermove', onMove);
+    skin.addEventListener('pointerleave', hide);
+    return () => {
+      skin.removeEventListener('pointermove', onMove);
+      skin.removeEventListener('pointerleave', hide);
+      preview.removeEventListener('seeked', onSeeked);
+      preview.removeAttribute('src');
+      preview.load();
+      popup.remove();
+    };
+  }, [isPlaying, videoUrl]);
 
   // Show an overlay when Chromium can't decode the audio stream (AC3/EAC3/DTS etc.)
   // Muting doesn't prevent decoding — only an external player can handle these codecs.
@@ -434,6 +520,20 @@ export default function ReviewMode({ keyboardBlocked = false }: { keyboardBlocke
     setIsPlaying(false);
     setReviewIndex(index);
   }, [historyJump, reviewVideos, reviewIndex, setReviewIndex]);
+
+  // A click on a frame of the strip plays from the moment it was taken.
+  const skipIntroDelaySecs = useStore((s) => s.settings.skipIntroDelaySecs);
+  const thumbsPerVideo = useStore((s) => s.settings.thumbsPerVideo);
+  const handleFrameClick = useCallback((index: number) => {
+    if (!video) return;
+    if (!canPlayInReview) {
+      if (window.electronAPI) openVideoExternally(video.path);
+      return;
+    }
+    const secs = thumbnailSeekSecs(video, index, skipIntroDelaySecs, thumbsPerVideo);
+    if (secs) useStore.setState({ reviewSeekRequest: { requestId: Date.now(), videoId: video.id, secs } });
+    setIsPlaying(true);
+  }, [canPlayInReview, skipIntroDelaySecs, thumbsPerVideo, video]);
 
   const handlePlay = useCallback(() => {
     if (!video) return;
@@ -723,7 +823,7 @@ export default function ReviewMode({ keyboardBlocked = false }: { keyboardBlocke
               </>
             ) : (
               <>
-                <ThumbnailStrip thumbnails={video.thumbnails} osThumbnail={video.osThumbnail} compact={true} />
+                <ThumbnailStrip thumbnails={video.thumbnails} osThumbnail={video.osThumbnail} compact={true} onFrameClick={handleFrameClick} />
                 {bookmarks.length > 0 && (
                   <div className="review-bookmark-count">
                     <Bookmark size={11} />
