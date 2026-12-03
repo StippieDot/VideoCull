@@ -386,6 +386,7 @@ function helpMenu(state, actions) {
       { label: 'Online Help', click: actions.openHelpWebsite },
       { label: 'Keyboard Shortcuts', click: () => send('show-shortcuts') },
       { type: 'separator' },
+      { label: "What's New", click: () => send('show-whats-new') },
       { label: 'Release Notes', click: actions.openReleaseNotes },
       { label: 'Report a Problem...', click: actions.reportProblem },
       { label: 'Open Log Folder', click: actions.openLogFolder },

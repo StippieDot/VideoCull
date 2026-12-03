@@ -4,6 +4,7 @@ export default defineConfig({
   test: {
     globals: true,
     environment: 'node',
+    setupFiles: ['tests/vitest.setup.ts'],
     include: ['tests/**/*.test.{js,ts,tsx}'],
     exclude: [
       'tests/electron/cache.test.js',

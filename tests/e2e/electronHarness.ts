@@ -9,6 +9,7 @@ import { promisify } from 'util';
 const execFileAsync = promisify(execFile);
 const electronPath = require('electron') as string;
 const { ffmpegPath } = require('../../electron/media-tools') as { ffmpegPath: string };
+const { version: appVersion } = require('../../package.json') as { version: string };
 
 export async function createUserDataDir() {
   return fs.mkdtemp(path.join(os.tmpdir(), 'videocull-e2e-userdata-'));
@@ -37,6 +38,7 @@ export async function seedRecentDirectory(userDataDir: string, directory: string
   const timestamp = Date.now();
   const settings = {
     autoUpdates: false,
+    lastSeenVersion: appVersion,
     recentDirectories: [directory],
     recentDirectoryTimestamps: {
       [directory]: timestamp,

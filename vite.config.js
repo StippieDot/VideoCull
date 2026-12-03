@@ -5,11 +5,12 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const pkg = require('./package.json');
 
-export default defineConfig({
+export default defineConfig(({ command }) => ({
   plugins: [react()],
   base: './',
   define: {
-    __APP_VERSION__: JSON.stringify(pkg.version),
+    // The override previews version-gated UI such as What's New; builds always report the package version.
+    __APP_VERSION__: JSON.stringify((command === 'serve' && process.env.VIDEOCULL_PREVIEW_VERSION) || pkg.version),
   },
   build: {
     outDir: 'artifacts/renderer',
@@ -21,4 +22,4 @@ export default defineConfig({
       ignored: ['**/testspace/**', '**/website/**', '**/artifacts/**'],
     },
   },
-});
+}));

@@ -245,7 +245,7 @@ export type MenuAction =
   | 'add-folder' | 'check-updates' | 'clear-cache' | 'clear-filters' | 'close-session' | 'copy-path'
   | 'delete-all' | 'export-report' | 'find-duplicates' | 'go-to-folder' | 'mark-short-videos' | 'open-about'
   | 'open-command-palette' | 'open-directory' | 'open-documentation' | 'open-settings' | 'play-external'
-  | 'regenerate-thumbnails' | 'rescan-directory' | 'reveal-video' | 'show-shortcuts'
+  | 'regenerate-thumbnails' | 'rescan-directory' | 'reveal-video' | 'show-shortcuts' | 'show-whats-new'
   | 'toggle-group-by-folder' | 'toggle-mute' | 'toggle-privacy' | 'toggle-theme' | 'undo' | 'redo' | 'zoom-in' | 'zoom-out'
   | `sort:${SortField}` | `sort-order:${SortOrder}` | `open-recent:${string}` | `reveal-folder:${string}` | `remove-folder:${string}`;
 
@@ -547,6 +547,8 @@ export interface AppSettings {
   skipIntroDelaySecs: number;
   /** Videos shorter than this many seconds get one thumbnail; 0 gives every video the full set. */
   singleThumbnailBelowSecs: number;
+  /** Version whose What's New was last shown, so the window appears once per update. */
+  lastSeenVersion?: string;
   hardwareAccel: boolean;
   keepAwakeWhileProcessing: boolean;
   /** Windows 11 only; temporary while the look is evaluated. */
