@@ -25,23 +25,7 @@ Proposed direction:
 
 An adaptive limit can provide best-effort headroom, but it cannot guarantee smooth playback in external players because VideoCull cannot observe their bitrate or buffering state. The manual processing pause provides a reliable fallback when foreground playback needs the source storage.
 
-### 2. Renderer media-pipeline crash still needs reproduction
-
-- A development run recorded a renderer crash with Windows status `0x80000003` (`STATUS_BREAKPOINT`) while video playback and background metadata work overlapped.
-- The main process was not out of memory, and the GPU process remained alive. The system-wide playback contention is proven, but it does not by itself prove the renderer crash's exact cause.
-- VideoCull now starts local-only Electron crash reporting before renderer creation and logs the exact dump directory.
-
-Proposed direction:
-
-- Reproduce after background I/O controls are available and inspect the dump before changing the media player or Chromium configuration.
-
 ## Medium
-
-### 3. Duplicate results are not persisted between launches
-
-- Fingerprints and ignored pairs are cached, but completed duplicate groups exist only in renderer state.
-- Closing VideoCull therefore loses the finished review result and requires another duplicate run.
-- Persist duplicate-group results with enough source/settings identity to invalidate them safely when videos, fingerprints, or matching settings change.
 
 ### 4. Renderer video state still scales through whole-array updates
 
@@ -50,11 +34,11 @@ Proposed direction:
 - Normalize video records by ID and keep ordered ID lists for views so individual status and metadata updates can be applied incrementally.
 - This touches most store selectors and update paths, so it needs dedicated regression and performance coverage rather than a release patch.
 
-### 5. Visual duplicate processing needs a lower-memory data flow
+### 5. Visual duplicate processing still holds one full copy of every frame
 
-- Large visual duplicate runs retain comparison and fingerprint data across worker stages, increasing peak memory with the number of videos and samples.
-- Process fingerprints in bounded batches and use compact transferable representations so workers do not retain multiple full forms of the same sample data.
-- Preserve exact result equivalence and benchmark throughput before adopting the new flow; reducing batch size can lower memory while increasing total run time.
+- Frames now live in one shared buffer that the worker reads without copying, and the mirrored comparison no longer builds copies. At 50,000 videos x 3 samples the peak went from +546 MB to +262 MB, so what remains is a single copy of the payload (about 1 KB per sample).
+- Only worth doing if that single copy proves too large on real libraries: load frames per duration window from the database instead. It cuts memory further at the price of repeated database reads.
+- Keep exact result equivalence, and benchmark throughput before adopting it.
 
 ### 6. IPC and cache reads often move complete video records
 
@@ -104,30 +88,23 @@ Proposed direction:
 - Optional one-time step: copy an existing installed profile into the portable folder. A plain copy of the profile selected at startup is enough; no location file outside the profile.
 - Not scheduled. Revisit when a portable build is decided.
 
-### 7. Duplicate matching is weak for trimmed or offset copies
+### 7. Picture matching still cannot align a trimmed excerpt on its own
 
-- The duplicate engine compares samples at corresponding relative positions and applies duration tolerance.
-- It is effective for exact files, re-encodes, resized copies, and broadly aligned full-length videos, but it is not designed to align a trimmed excerpt with its longer source.
-- Document this limitation explicitly. Treat sliding-window comparison or audio fingerprints as a future algorithm project rather than a small matching adjustment.
+- Trimmed excerpts that keep their sound are now found by the sound-based partial clip search, and confirmed by picture.
+- What remains: excerpts without usable sound (silent or replaced audio). A picture-only search passed its test on the collection but is not offered, because it costs about 93 ms per second of video on one thread (about 44 hours with 4 threads for a 1,885 hour library).
+- Decide whether that cost is acceptable, ideally as an opt-in manual action, or leave it out. Sliding-window comparison in the main picture matcher stays a larger algorithm project.
 
-### 8. Suggested keeper rules do not account for source trust or file health
+### 8. Suggested keeper rules do not prefer trusted source folders
 
-- Keeper selection can prioritize resolution, bitrate, duration, frame rate, file size, and codec.
-- It cannot prefer trusted source folders or account for structural file health, silent variants, or likely reframing when candidates are otherwise close.
-- If real libraries need it, add optional reorderable soft rules such as source-path priority and metadata-based container health. Keep them disabled by default and do not let them change duplicate grouping.
+- Keeper selection has `health` (confirmed unreadable samples), `audio`, resolution, bitrate, duration, frame rate, size and codec rules, with explanations.
+- It still cannot prefer a trusted source folder when candidates are otherwise close. Weaker health signals (file smaller than its index describes, mismatched container and stream durations) were left out on purpose until their reliability is shown.
+- If real libraries need it, add an optional reorderable source-path rule, disabled by default, that never changes duplicate grouping.
 
-### 9. Duplicate defaults and keeper ranking have manually synchronized copies
+### 9. Keeper ranking has two implementations with no outcome test
 
-- Duplicate defaults exist in both the renderer settings layer and the CommonJS backend.
-- Keeper comparison logic is also mirrored in renderer and backend code.
-- A parity test covers the defaults, rule names and codec order (`tests/src/keybind-defaults.test.ts`), but nothing checks that the two ranking functions give the same result, and there is no single shared implementation.
-- Prefer a shared side-effect-free module if it fits both build environments. Otherwise extend the parity test to keeper ordering.
-
-### 10. FFprobe has no cancellable per-file timeout
-
-- A malformed, inaccessible, or unusually slow video can occupy a metadata worker indefinitely until the broader operation is cancelled.
-- Add a cancellable timeout that terminates the probe and records a retryable metadata failure.
-- Keep the default conservative or adaptive because a short timeout could defer valid probes on slow disks and network shares.
+- The keeper cascade exists in the CommonJS backend (`electron/duplicate-utils.js`) and in the renderer (`src/store.ts`). Defaults, rule names and codec order are covered by `tests/src/keybind-defaults.test.ts`, and the group summary has a parity test.
+- Nothing checks that both cascades pick the same keeper and give the same reason on the same groups.
+- Prefer one shared side-effect-free module if it loads in both build environments. Otherwise add an outcome test on shared fixtures.
 
 ### 11. Reproducible disk caches have no size budget
 
@@ -135,16 +112,16 @@ Proposed direction:
 - Add a configurable quota with least-recently-used eviction for data that can be regenerated.
 - Eviction bounds disk use but makes revisiting cold videos slower while their thumbnails or fingerprints are rebuilt.
 
-### 12. Undo history is not bounded by retained data size
+### 12. Undo history has no limit
 
-- Long sessions can retain old action snapshots beyond the period in which users are likely to undo them.
-- Cap history using both an action count and an approximate retained-data budget.
+- The undo and redo stacks only grow during a session. Entries are small (only the changed review fields before and after, not whole video records), so the cost is modest.
+- A simple cap on the number of entries is enough; a data-size budget is not needed.
 - The user-visible tradeoff is that sufficiently old actions can no longer be undone.
 
 ### 13. Session path lookups retain parallel full-library indexes
 
-- Session validation currently maintains more than one path-oriented collection for the loaded library.
-- Consolidate them behind one authoritative index where lookup requirements allow it.
+- The library registry (`electron/library-registry.js`) keeps a path set, a path-to-ID map, a path-to-identity map and two real-path maps for the loaded library. They are consistent, but each holds one entry per video.
+- Consolidate them behind one record per path where lookup requirements allow it.
 - The likely memory saving is modest, so include this in a broader session-state cleanup rather than performing an isolated refactor.
 
 ### 14. Distributed cache for a video reached through a file link sits beside the link
@@ -205,6 +182,15 @@ Proposed direction:
 - Then a local Flatpak build to test filesystem access, Trash, VAAPI and session restore on an external drive, on at least two distributions.
 - Submit to Flathub only after that. The Linux notes in the README gain a Flatpak line when it ships.
 
+### 28. Duplicate results follow-ups
+
+Small gaps left after stored duplicate results and partial clips shipped:
+
+- A change made less than 1.5 seconds before the app closes is not saved, because stored results are written with a debounce and not flushed on quit.
+- Suggested keepers restored from a stored result before metadata finishes are not ranked again when the metadata arrives.
+- Verification and run statistics are not stored with the results, so a restored result shows none.
+- The setting "Duration tolerance" was never renamed to describe what it does ("Length difference allowed").
+
 ### 27. Take the better footage from a fully-inside clip
 
 - Partial clips suggest keeping the longest video and deleting a clip that lies fully inside it, also when the clip has the better picture (for example a 1080p scene inside a 480p full recording). The row says so, but deleting the clip still loses that quality for its stretch.
@@ -214,12 +200,10 @@ Proposed direction:
 ## Recommended order
 
 1. Add shared I/O-aware admission across media-analysis pipelines.
-2. Reproduce the renderer media crash and inspect the captured local dump.
-3. Reduce renderer and visual-duplicate peak memory for very large sessions.
-4. Narrow high-volume IPC and cache payloads where measurements justify the contract work.
-5. Persist duplicate results if repeated runs remain a significant workflow cost.
-5a. Decide the photo-support scope question (item 22) before anyone adopts code from the contributor's branch.
-6. Address lower-priority resource bounds, duplicate matching, keeper, and maintenance improvements as demand justifies them.
+2. Reduce renderer peak memory for very large sessions (item 4).
+3. Narrow high-volume IPC and cache payloads where measurements justify the contract work.
+3a. Decide the photo-support scope question (item 22) before anyone adopts code from the contributor's branch.
+4. Address lower-priority resource bounds, duplicate matching, keeper, and maintenance improvements as demand justifies them. Items 12 and 28 are small and independent.
 
 ## Resolved issues
 
@@ -227,6 +211,9 @@ These entries retain a compact audit trail for issues removed from the active ba
 
 | Issue | Former problem | Fixed |
 | --- | --- | --- |
+| Renderer media-pipeline crash | A development run recorded a renderer crash (`STATUS_BREAKPOINT`) while playback and metadata work overlapped. | Never reproduced again; removed 03-12-2026 |
+| Duplicate results not persisted between launches | Finished duplicate groups were lost when the app closed. | Stored results with settings-based invalidation, restored after the scan (commits `5bb21d9` to `16c4c79`) |
+| FFprobe had no per-file timeout | A malformed or slow video could occupy a metadata worker indefinitely. | `media-process.js` probes now time out after 120 seconds; found fixed 03-12-2026 |
 | Missing resumable processing pause | Metadata, thumbnail, exact-hash, fingerprint, and duplicate comparison work could only be cancelled, losing the active queue. | 20-09-2026 in `0ab12b2` |
 | Unclear permanent-delete fallback | Recycle Bin failures showed only a count before offering irreversible deletion. | 20-09-2026 in `3aad992` |
 | Field-aware visible-list invalidation | Small media updates unnecessarily rebuilt and resorted the full visible library. | 01-06-2026 in `38794fe` |
