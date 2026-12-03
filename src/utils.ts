@@ -106,19 +106,22 @@ export function formatDate(timestampMs: number | null | undefined): string {
  * it is estimated by repeating the old even-spacing rule over the frames that exist. The estimate can be a
  * few seconds off (the intro-skip setting may have changed since, retry offsets are unknown), which is fine
  * for "play from about here" but is not used where a wrong frame would mislead. Returns undefined when it
- * cannot be estimated sensibly: a single frame, an unknown length, or a gap in the frame numbers.
+ * cannot be estimated sensibly: a single frame, an unknown length, a gap in the frame numbers, or a number
+ * of frames other than the frames-per-video setting (the original count is not stored, so a set with missing
+ * last frames, or one made under another setting, would be spaced wrongly).
  */
 export function thumbnailSeekSecs(
   video: Pick<Video, 'thumbnails' | 'thumbSeekSecs' | 'durationSecs'>,
   index: number,
-  skipIntroDelaySecs = 3,
+  skipIntroDelaySecs: number,
+  thumbsPerVideo: number,
 ): number | undefined {
   const stored = video.thumbSeekSecs?.[index];
   if (typeof stored === 'number' && Number.isFinite(stored)) return stored;
 
   const count = video.thumbnails.length;
   const duration = video.durationSecs ?? 0;
-  if (count < 2 || !(duration > 0)) return undefined;
+  if (count < 2 || count !== thumbsPerVideo || !(duration > 0)) return undefined;
   const slotsAreContiguous = video.thumbnails.every((thumb, i) => (
     Number((thumb.split(/[/\\]/).pop() ?? '').match(/thumb[_-]?(\d+)/i)?.[1]) === i + 1
   ));

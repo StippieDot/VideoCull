@@ -523,16 +523,17 @@ export default function ReviewMode({ keyboardBlocked = false }: { keyboardBlocke
 
   // A click on a frame of the strip plays from the moment it was taken.
   const skipIntroDelaySecs = useStore((s) => s.settings.skipIntroDelaySecs);
+  const thumbsPerVideo = useStore((s) => s.settings.thumbsPerVideo);
   const handleFrameClick = useCallback((index: number) => {
     if (!video) return;
     if (!canPlayInReview) {
       if (window.electronAPI) openVideoExternally(video.path);
       return;
     }
-    const secs = thumbnailSeekSecs(video, index, skipIntroDelaySecs);
+    const secs = thumbnailSeekSecs(video, index, skipIntroDelaySecs, thumbsPerVideo);
     if (secs) useStore.setState({ reviewSeekRequest: { requestId: Date.now(), videoId: video.id, secs } });
     setIsPlaying(true);
-  }, [canPlayInReview, skipIntroDelaySecs, video]);
+  }, [canPlayInReview, skipIntroDelaySecs, thumbsPerVideo, video]);
 
   const handlePlay = useCallback(() => {
     if (!video) return;

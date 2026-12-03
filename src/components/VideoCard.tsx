@@ -52,6 +52,7 @@ export default function VideoCard({ video, style, isSelected = false, showSelect
   const toggleFavorite = useStore((s) => s.toggleFavorite);
   const features = useStore((s) => s.settings.features);
   const skipIntroDelaySecs = useStore((s) => s.settings.skipIntroDelaySecs);
+  const thumbsPerVideo = useStore((s) => s.settings.thumbsPerVideo);
 
   const statusClass =
     video.status === 'keep' ? 'card-keep' :
@@ -102,7 +103,7 @@ export default function VideoCard({ video, style, isSelected = false, showSelect
   const handleFrameClick = (index: number, e: React.MouseEvent) => {
     if (showSelectionControls || (!e.ctrlKey && !e.metaKey)) return;
     e.stopPropagation();
-    const startAt = thumbnailSeekSecs(video, index, skipIntroDelaySecs) ?? 0;
+    const startAt = thumbnailSeekSecs(video, index, skipIntroDelaySecs, thumbsPerVideo) ?? 0;
     if (onPlay) onPlay(video, e, startAt);
     else if (canPlayInReview) enterReviewAndPlay(video.id, undefined, { startAt });
     else if (window.electronAPI) openVideoExternally(video.path);
@@ -110,7 +111,7 @@ export default function VideoCard({ video, style, isSelected = false, showSelect
 
   const frameTitle = (index: number) => {
     if (showSelectionControls || !canPlayInReview) return undefined;
-    const startAt = thumbnailSeekSecs(video, index, skipIntroDelaySecs);
+    const startAt = thumbnailSeekSecs(video, index, skipIntroDelaySecs, thumbsPerVideo);
     return `${modKeyName()}+Click to play${startAt ? ` from ${formatDuration(startAt)}` : ''}`;
   };
 

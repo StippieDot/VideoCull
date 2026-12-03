@@ -446,3 +446,27 @@ test('the single-thumbnail cut-off is one setting: timestamps and expected count
   assert.equal(thumbnailSetIncomplete(0, 1), true);
   assert.equal(thumbnailSetIncomplete(3, 6), true);
 });
+
+test('a rebuild that only makes some of the expected frames keeps the existing full set', async () => {
+  const thumbRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'videocull-rebuild-partial-'));
+  try {
+    const oldDir = path.join(thumbRoot, 'a');
+    await fs.mkdir(oldDir);
+    const old = [1, 2].map((n) => path.join(oldDir, `thumb_0${n}.jpg`));
+    await Promise.all(old.map((file) => fs.writeFile(file, 'old')));
+    const video = { id: 'a', path: path.join(thumbRoot, 'a.mp4'), filename: 'a.mp4', sizeBytes: 1, date: 1, thumbnails: old, durationSecs: 60 };
+
+    // Two frames are expected; only the first extraction works.
+    let calls = 0;
+    const [result] = await runThumbnailBuild({
+      video, thumbRoot, options: { forceRegenerate: true },
+      runFfmpeg: async (args) => { calls += 1; if (calls > 1) throw new Error('decode error'); await writeFrame(args); },
+    });
+
+    assert.deepEqual(result.thumbnails, old);
+    assert.equal(result.frameInfo.replacedDir, undefined);
+    assert.deepEqual((await fs.readdir(thumbRoot)).sort(), ['a']);
+  } finally {
+    await fs.rm(thumbRoot, { recursive: true, force: true });
+  }
+});

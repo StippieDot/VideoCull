@@ -342,14 +342,24 @@ async function generateThumbnailsForVideo(video, thumbDir, config, token, option
     await discardGenDir();
     throw err;
   }
-  if (result.thumbnails.length > 0) return { ...result, replacedDir: liveDir };
-
-  // Nothing could be extracted: keep the frames the video already has rather than replace them with none.
-  await discardGenDir();
   const kept = (await fs.readdir(liveDir).catch(() => []))
     .filter((name) => name.toLowerCase().endsWith('.jpg'))
     .sort()
     .map((name) => path.join(liveDir, name));
+  const expectedCount = expectedThumbnailCount(
+    result.durationSecs,
+    Math.max(1, Number(config.thumbsPerVideo) || 6),
+    config.skipIntroDelaySecs !== undefined ? config.skipIntroDelaySecs : 3,
+    resolveSingleThumbnailCutoff(config.singleThumbnailBelowSecs),
+  );
+  // A rebuild replaces the old frames when it made what was expected, or at least as many as there are.
+  // A partial rebuild must not turn a full set into a few frames.
+  if (result.thumbnails.length >= Math.min(expectedCount, Math.max(1, kept.length)) && result.thumbnails.length > 0) {
+    return { ...result, replacedDir: liveDir };
+  }
+
+  // Keep the frames the video already has; the new, smaller set is discarded.
+  await discardGenDir();
   return { ...result, thumbnails: kept, thumbSeekSecs: undefined, thumbGeneration: undefined };
 }
 

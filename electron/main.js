@@ -18,6 +18,7 @@ const { migrateCacheMoves } = require('./cache-migration');
 const { createCacheService } = require('./cache-service');
 const { createGracefulShutdown } = require('./graceful-shutdown');
 const { createProcessingRuns } = require('./processing-runs');
+const { createKeyedOperationQueue } = require('./keyed-operation-queue');
 const { removeVideoThumbDirs, removeUnreferencedGenDirs } = require('./thumb-dirs');
 const {
   clearDuplicateSessionCache,
@@ -2206,7 +2207,16 @@ ipcMain.handle('process-metadata', (_event, videos, dirPath, options = {}) => pr
 })));
 
 // 4. Generate thumbnails for videos that don't have them
-ipcMain.handle('generate-thumbnails', (_event, videos, dirPath, options = {}) => processingRuns.trackWork(() => powerManager.trackWork(async () => {
+// One generation at a time. A new request cancels the running one but starts only after it has saved what it
+// finished: its cleanup of unfinished rebuild folders would otherwise delete frames still being committed.
+const thumbnailRuns = createKeyedOperationQueue();
+
+ipcMain.handle('generate-thumbnails', (_event, videos, dirPath, options = {}) => processingRuns.trackWork(() => powerManager.trackWork(() => {
+  processingRuns.cancelKinds('thumbnails');
+  return thumbnailRuns.run('thumbnails', () => generateThumbnailsRun(videos, dirPath, options));
+})));
+
+async function generateThumbnailsRun(videos, dirPath, options) {
   if (processingRuns.isShuttingDown()) return false;
   if (!Array.isArray(videos)) {
     log.warn('[generate-thumbnails] videos must be an array, rejecting');
@@ -2446,7 +2456,7 @@ ipcMain.handle('generate-thumbnails', (_event, videos, dirPath, options = {}) =>
     });
   }
   return !thumbnailPersistenceFailed;
-})));
+}
 
 /** The renderer's videos that may be compared: scanned, inside the session, each file once. */
 async function comparableVideos(videos) {
