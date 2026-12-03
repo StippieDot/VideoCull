@@ -25,7 +25,7 @@ test('player shortcuts work before and after focus while app shortcuts and dialo
     const page = await openSeededRecentFolder(app);
     await page.getByText('alpha.mp4').click();
     await page.locator('.review-actions').getByRole('button', { name: 'Play' }).click();
-    const video = page.locator('.review-video-skin video');
+    const video = page.locator('.review-video-skin video.video-player');
     await expect.poll(() => video.evaluate((el: HTMLVideoElement) => el.duration)).toBe(1);
     await video.evaluate((el: HTMLVideoElement) => el.pause());
     expect(await page.evaluate(() => Boolean(document.activeElement?.closest('.review-video-skin')))).toBe(false);
@@ -72,7 +72,7 @@ test('Space pauses the real player on its frame instead of leaving playback', as
     const page = await openSeededRecentFolder(app);
     await page.getByText('alpha.mp4').click();
     await page.locator('.review-actions').getByRole('button', { name: 'Play' }).click();
-    const video = page.locator('.review-video-skin video');
+    const video = page.locator('.review-video-skin video.video-player');
     await expect.poll(() => video.evaluate((el: HTMLVideoElement) => el.duration)).toBe(1);
 
     await video.evaluate((el: HTMLVideoElement) => { el.loop = true; });
@@ -110,7 +110,7 @@ test('custom app bindings override player bindings and release the unused defaul
     const page = await openSeededRecentFolder(app);
     await page.getByText('alpha.mp4').click();
     await page.locator('.review-actions').getByRole('button', { name: 'Play' }).click();
-    const video = page.locator('.review-video-skin video');
+    const video = page.locator('.review-video-skin video.video-player');
     await expect.poll(() => video.evaluate((el: HTMLVideoElement) => el.duration)).toBe(1);
     await video.evaluate((el: HTMLVideoElement) => { el.pause(); el.currentTime = 0; });
 
