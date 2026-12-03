@@ -33,6 +33,7 @@ Clearer partial clips, quicker selecting and playback, and deletes that explain 
 - Regenerating thumbnails keeps the old frames on screen until the new ones are saved, and an interrupted rebuild no longer leaves a video without thumbnails.
 - Videos shorter than the single-thumbnail cut-off now get one thumbnail made, instead of a full set of which only one was shown.
 - The Linux AppImage no longer needs FUSE 2 to be installed.
+- Downloads are smaller: installers and packages contain only the app, without the extra project files and second copy of FFmpeg that 2.5.0 and 2.6.0 carried.
 
 ### Fixed
 - Find Partial Clips no longer lists large numbers of weak matches for videos that only share repeated background music.

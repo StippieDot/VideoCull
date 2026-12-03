@@ -16,6 +16,11 @@ assert.equal(packageJson.main, 'electron/bootstrap.js', 'Electron must start thr
 assert.equal(packageJson.build?.appId, identity.appId, 'Windows application ID must remain stable');
 assert.equal(packageJson.build?.productName, identity.displayName, 'product name must use the canonical identity');
 assert.equal(packageJson.build?.npmRebuild, false, 'better-sqlite3 ships Node-API prebuilds, so packaging must not rebuild it from source');
+// A platform list with only exclusions makes electron-builder package the whole project folder.
+for (const platform of ['win', 'mac', 'linux']) {
+  assert.equal(packageJson.build?.[platform]?.files, undefined, `build.${platform}.files must stay unset; list packaged files in build.files`);
+}
+assert.ok(packageJson.build?.files?.includes('artifacts/renderer/**/*'), 'build.files must list what the app ships');
 assert.equal(packageJson.build?.beforeBuild, undefined, 'packaging must not add a native rebuild step');
 assert.equal(packageJson.build?.afterPack, './scripts/electron-builder-hooks.js', 'packaged native dependencies must use the runtime smoke hook');
 assert.equal(packageJson.build?.publish?.owner, identity.repository.owner, 'updates must use the canonical GitHub owner');
