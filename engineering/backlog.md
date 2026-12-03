@@ -131,12 +131,10 @@ An adaptive limit can provide best-effort headroom, but it cannot guarantee smoo
 - Moving the row beside the real file is not safe with the current cache: every scan of a folder prunes all rows in its database that the scan did not see (`pruneStaleVideosBefore`), so the target folder's next scan would delete the linked video's review decisions. About a dozen call sites also derive the cache folder from `path.dirname(video.path)` (main.js, duplicates.js, cache-folder-tracker.js).
 - Do with Phase L (persistent library), which reworks where rows live and how they are pruned: route every cache lookup through one resolver that uses the real path, and prune only rows whose real folder is the scanned folder.
 
-### 15. Show what's new once after an update
+### 15. Pictures in the What's New window
 
-- Updates change a lot at once, and the only place to read about them is the full release notes on GitHub (Help > Release Notes).
-- Agreed design: a panel shown once on the first start after an update (never on a fresh install, never behind the privacy screen, not during a scan), reopenable from Help > What's New. At most three highlights, each written as what the person can now do, with a button that opens the feature; one "Good to know" line for changed behaviour; a link to the full release notes. Skipped versions are combined. Releases without highlights show nothing.
-- Highlights are written by hand per release, never generated from the changelog, and ship with the app so they work offline. A release check refuses more than three highlights or a highlight without an action.
-- Pictures per highlight, in light and dark, captured by a script that reuses the Playwright Electron harness: each highlight names the steps to stage it, the script crops and saves the result, and refuses a capture that shows the user's name in a path. A highlight without a picture falls back to its icon.
+- The window shows highlights as text with an icon. A picture per highlight, in light and dark, would show a change faster than a sentence.
+- Capture them with a script that reuses the Playwright Electron harness: each highlight names the steps to stage it, the script crops and saves the result, and refuses a capture that shows the user's name in a path. A highlight without a picture keeps its icon.
 - Blocked on demo footage: the source footage behind the existing screenshots is gone, and the test fixtures are plain black clips. Record or license a small demo set first, keep it outside the repository, and note where it lives.
 
 ### 17. Play videos inside the grid
@@ -211,6 +209,7 @@ These entries retain a compact audit trail for issues removed from the active ba
 
 | Issue | Former problem | Fixed |
 | --- | --- | --- |
+| No summary of changes after an update | The only place to read about an update was the full release notes on GitHub. | What's New window, 03-12-2026 |
 | Renderer media-pipeline crash | A development run recorded a renderer crash (`STATUS_BREAKPOINT`) while playback and metadata work overlapped. | Never reproduced again; removed 03-12-2026 |
 | Duplicate results not persisted between launches | Finished duplicate groups were lost when the app closed. | Stored results with settings-based invalidation, restored after the scan (commits `5bb21d9` to `16c4c79`) |
 | FFprobe had no per-file timeout | A malformed or slow video could occupy a metadata worker indefinitely. | `media-process.js` probes now time out after 120 seconds; found fixed 03-12-2026 |
