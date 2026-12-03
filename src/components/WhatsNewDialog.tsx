@@ -26,6 +26,7 @@ const SELECTION_OPTIONS: ReadonlyArray<{ value: AppSettings['selectionGesture'];
 ];
 
 const CUTOFF_PRESETS = [0, 5, 10, 30];
+const SAVED_MS = 1600;
 
 interface SegmentedProps<T> {
   label: string;
@@ -106,7 +107,14 @@ interface WhatsNewDialogProps {
 export default function WhatsNewDialog({ releases, onClose, onOpenSettings }: WhatsNewDialogProps) {
   const highlights = releases.flatMap((r) => r.highlights);
   const version = releases[0]?.version;
-  const [saved, setSaved] = useState<WhatsNewSetting | null>(null);
+  // A new object per save, so saving again restarts the confirmation.
+  const [saved, setSaved] = useState<{ setting: WhatsNewSetting } | null>(null);
+
+  useEffect(() => {
+    if (!saved) return undefined;
+    const timer = window.setTimeout(() => setSaved(null), SAVED_MS);
+    return () => window.clearTimeout(timer);
+  }, [saved]);
   const dialogRef = useRef<HTMLDivElement>(null);
 
   // Focus moves into the window without drawing a ring around any one button before a key is pressed.
@@ -148,28 +156,33 @@ export default function WhatsNewDialog({ releases, onClose, onOpenSettings }: Wh
           <ul className="whats-new-grid">
             {highlights.map((highlight, index) => {
               const Icon = ICONS[highlight.icon];
-              const { action } = highlight;
+              const { action, setting } = highlight;
+              const justSaved = setting !== undefined && saved?.setting === setting;
+              const controls = (
+                <>
+                  {setting && <InlineSetting setting={setting} onSaved={() => setSaved({ setting })} />}
+                  {action && (
+                    <button type="button" className="whats-new-link" onClick={() => onOpenSettings(action.settingsTab)}>
+                      {action.label}
+                      <ArrowRight size={13} aria-hidden="true" />
+                    </button>
+                  )}
+                </>
+              );
               return (
                 <li
                   key={`${highlight.title}-${index}`}
                   className={`whats-new-card${highlight.wide ? ' whats-new-card-wide' : ''}${highlight.wide || highlight.setting || action ? '' : ' whats-new-card-slim'}`}
                 >
-                  <span className="whats-new-icon" aria-hidden="true"><Icon size={18} strokeWidth={1.8} /></span>
+                  {/* The confirmation takes the icon's place, so nothing in the card moves. */}
+                  <span className={`whats-new-icon${justSaved ? ' whats-new-icon-saved' : ''}`} aria-hidden="true">
+                    {justSaved ? <Check size={18} strokeWidth={2.4} /> : <Icon size={18} strokeWidth={1.8} />}
+                  </span>
                   <div className="whats-new-text">
-                    <div className="whats-new-head">
-                      <h3>{highlight.title}</h3>
-                      <span className="whats-new-saved" role="status">
-                        {highlight.setting && saved === highlight.setting && <><Check size={12} aria-hidden="true" /> Saved</>}
-                      </span>
-                    </div>
+                    <h3>{highlight.title}</h3>
+                    <span className="whats-new-sr-only" role="status">{justSaved ? 'Saved' : ''}</span>
                     <p>{withKeyCaps(highlight.text)}</p>
-                    {highlight.setting && <InlineSetting setting={highlight.setting} onSaved={() => setSaved(highlight.setting ?? null)} />}
-                    {action && (
-                      <button type="button" className="whats-new-link" onClick={() => onOpenSettings(action.settingsTab)}>
-                        {action.label}
-                        <ArrowRight size={13} aria-hidden="true" />
-                      </button>
-                    )}
+                    {highlight.wide ? <div className="whats-new-controls">{controls}</div> : controls}
                   </div>
                 </li>
               );

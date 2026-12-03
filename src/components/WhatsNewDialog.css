@@ -184,22 +184,19 @@
   flex-shrink: 0;
 }
 
-.whats-new-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-  align-self: stretch;
+.whats-new-icon-saved {
+  background: var(--color-keep-dim);
+  color: var(--color-keep);
 }
 
-.whats-new-saved {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  flex-shrink: 0;
-  color: var(--color-keep);
-  font-size: 12px;
-  font-weight: 500;
+/* Announced to screen readers; the green check is what is seen. */
+.whats-new-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .whats-new-text kbd {
@@ -216,23 +213,34 @@
   line-height: 15px;
 }
 
-.whats-new-switch {
+/* The wide card keeps its choice and the way to more options on one line under the text. */
+.whats-new-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
   align-self: stretch;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
 }
 
+/* Switch first, so it sits beside its label instead of across the card from it. */
 .whats-new-switch .settings-row {
-  gap: 12px;
+  flex-direction: row-reverse;
+  justify-content: flex-end;
+  gap: 10px;
   padding: 0;
   border: none;
+}
+
+.whats-new-switch .settings-row-text {
+  flex: 0 1 auto;
 }
 
 .whats-new-switch .settings-row-label {
   font-size: 13px;
   font-weight: 500;
-}
-
-.whats-new-switch + .whats-new-link {
-  margin-top: 12px;
 }
 
 .whats-new-card-slim {
