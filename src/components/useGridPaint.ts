@@ -26,6 +26,7 @@ function cardIdAt(x: number, y: number): string | null {
 export function useGridPaint(
   containerRef: RefObject<HTMLElement | null>,
   getScroller: () => HTMLElement | null | undefined,
+  getOrder: () => readonly string[],
   enabled: boolean,
 ): void {
   useEffect(() => {
@@ -98,7 +99,7 @@ export function useGridPaint(
         if (!pending || event.pointerId !== pending.pointerId || (event.buttons & 1) === 0) return;
         if (Math.hypot(event.clientX - pending.x, event.clientY - pending.y) < PAINT_THRESHOLD_PX) return;
         container.setPointerCapture(event.pointerId);
-        session = startPaint(pending.id, () => store().gridSelectionIds, setSelection);
+        session = startPaint(pending.id, () => store().gridSelectionIds, setSelection, getOrder());
         store().setGridSelectionAnchorId(pending.id);
         window.addEventListener('keydown', onKeyDown, true);
         scrollTimer = window.setInterval(autoScroll, AUTOSCROLL_TICK_MS);
@@ -150,5 +151,5 @@ export function useGridPaint(
       session?.cancel();
       finish();
     };
-  }, [containerRef, getScroller, enabled]);
+  }, [containerRef, getScroller, getOrder, enabled]);
 }

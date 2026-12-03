@@ -374,7 +374,6 @@ export default function GridMode({ onReviewFolder, onRegenerateThumbnails }: Gri
   } | null>(null);
   const isSelectionMode = selectedIds.size > 0;
   const getListScroller = useCallback(() => listRef.current?.element, []);
-  useGridPaint(containerRef, getListScroller, selectionGesture !== 'shift');
   const gridActive = !reviewMode && !duplicateGroupsMode;
   const activeVideos = useActiveValue(videos, gridActive);
   const activeFilteredVideos = useActiveValue(filteredVideos, gridActive);
@@ -453,6 +452,8 @@ export default function GridMode({ onReviewFolder, onRegenerateThumbnails }: Gri
     return nextCache;
   }, [activeFilteredVideos, columnCount, directories, directoriesKey, groupByFolder]);
 
+  const getPaintOrder = useCallback(() => filteredVideoIds, [filteredVideoIds]);
+  useGridPaint(containerRef, getListScroller, getPaintOrder, selectionGesture !== 'shift');
   const filteredIdSet = useMemo(() => new Set(filteredVideoIds), [filteredVideoIds]);
   const filteredIndexById = useMemo(() => {
     const map = new Map<string, number>();

@@ -60,3 +60,30 @@ describe('startPaint', () => {
     expect(s.get()).toEqual(['x']);
   });
 });
+
+describe('startPaint with the grid order', () => {
+  const order = ['a', 'b', 'c', 'd', 'e', 'f'];
+
+  it('covers the cards between two cards the pointer jumped across', () => {
+    let selection = new Set<string>();
+    const paint = startPaint('b', () => selection, (next) => { selection = next; }, order);
+    paint.over('e');
+    expect([...selection].sort()).toEqual(['b', 'c', 'd', 'e']);
+  });
+
+  it('works backwards, and Escape still restores everything', () => {
+    let selection = new Set(['a']);
+    const paint = startPaint('e', () => selection, (next) => { selection = next; }, order);
+    paint.over('c');
+    expect([...selection].sort()).toEqual(['a', 'c', 'd', 'e']);
+    paint.cancel();
+    expect([...selection]).toEqual(['a']);
+  });
+
+  it('unselects the range when started on a selected card', () => {
+    let selection = new Set(['a', 'b', 'c', 'd', 'e']);
+    const paint = startPaint('b', () => selection, (next) => { selection = next; }, order);
+    paint.over('d');
+    expect([...selection].sort()).toEqual(['a', 'e']);
+  });
+});
