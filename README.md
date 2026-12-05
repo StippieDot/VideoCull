@@ -35,13 +35,15 @@ The workflow stays local. Marking Delete only changes the review state. Files mo
 
 ## See VideoCull
 
-![VideoCull grid view in dark and light themes showing camera footage as multi-frame thumbnail strips](docs/readme/product-overview.webp)
-
-| Review uncertain clips | Compare likely duplicates |
+| Browse the grid | Review uncertain clips |
 | --- | --- |
-| ![VideoCull thumbnail and playback review views using Blender Open Movie footage](docs/readme/review-workflow.webp) | ![VideoCull duplicate review comparing Blender Open Movie files and suggested keepers](docs/readme/duplicate-review.webp) |
+| ![VideoCull grid view in dark and light themes showing videos as multi-frame thumbnail strips](docs/readme/product-overview.webp) | ![VideoCull thumbnail and playback review views using Blender Open Movie footage](docs/readme/review-workflow.webp) |
 
-Demo footage shown in these screenshots includes [Blender Open Movies](https://studio.blender.org/films/), used under their applicable Creative Commons Attribution licenses.
+| Compare likely duplicates | Spot partial clips |
+| --- | --- |
+| ![VideoCull duplicate review comparing Blender Open Movie files and suggested keepers](docs/readme/duplicate-review.webp) | ![VideoCull Partial Clips showing shared timelines, sound and picture match scores, and suggested keepers](docs/readme/partial-clips.webp) |
+
+Demo footage shown in these screenshots includes [Blender Open Movies](https://studio.blender.org/films/), used under their applicable Creative Commons Attribution licenses. See [Media credits](https://docs.videocull.app/reference/media-credits).
 
 ---
 
