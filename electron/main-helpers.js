@@ -393,7 +393,8 @@ async function canRevealInExplorerPath({
 function isFolderInsideSync(childFolder, parentFolder) {
   const child = pathKey(childFolder);
   const parent = pathKey(parentFolder);
-  return child !== parent && child.startsWith(parent + path.sep);
+  // A drive root ("P:\", "/") already ends in a separator; adding another would match nothing inside it.
+  return child !== parent && child.startsWith(parent.endsWith(path.sep) ? parent : parent + path.sep);
 }
 
 function isSameFolderSync(a, b) {

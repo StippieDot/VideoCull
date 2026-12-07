@@ -104,6 +104,20 @@ function createLibraryRegistry() {
       return kept;
     },
     forget,
+    /**
+     * After a walk of `dirPath`: forgets the videos under it the walk did not list, such as cached
+     * rows shown before the walk (ADR-0008) whose files are gone.
+     * @param {string} dirPath
+     * @param {boolean} includeSubfolders
+     * @param {Set<string>} listedPaths
+     */
+    forgetUnlisted(dirPath, includeSubfolders, listedPaths) {
+      for (const videoPath of [...knownPaths]) {
+        if (listedPaths.has(videoPath)) continue;
+        const folder = path.dirname(videoPath);
+        if (isSameFolderSync(folder, dirPath) || (includeSubfolders && isFolderInsideSync(folder, dirPath))) forget(videoPath);
+      }
+    },
     /** @param {string} filePath */
     isKnownPath: (filePath) => knownPaths.has(filePath),
     knownPathCount: () => knownPaths.size,

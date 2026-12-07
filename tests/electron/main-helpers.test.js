@@ -320,6 +320,9 @@ describe('cache path helpers', () => {
     assert.equal(getDriveKeyForPath('d:\\media\\clip.mp4'), 'D:');
     assert.equal(isFolderInsideSync('D:\\media\\clips', 'D:\\media'), true);
     assert.equal(isFolderInsideSync('D:\\media', 'D:\\media'), false);
+    assert.equal(isFolderInsideSync('D:\\media\\clips', 'D:\\'), true);
+    assert.equal(isFolderInsideSync('D:\\', 'D:\\'), false);
+    assert.equal(isFolderInsideSync('E:\\media', 'D:\\'), false);
     assert.equal(isSameFolderSync('D:\\media\\', 'd:/media'), true);
   });
 

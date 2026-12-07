@@ -203,6 +203,7 @@ function createElectronApiMock() {
     cancelDuplicateDetection: vi.fn().mockResolvedValue(undefined),
     resetLoadedDirectories: vi.fn().mockResolvedValue(undefined),
     unloadDirectory: vi.fn().mockResolvedValue(true),
+    loadCachedFolder: vi.fn().mockResolvedValue({ videos: [] }),
     scanDirectory: vi.fn().mockResolvedValue([]),
     processMetadata: vi.fn().mockResolvedValue(true),
     generateThumbnails: vi.fn().mockResolvedValue(true),
@@ -883,6 +884,33 @@ describe('App renderer behavior', () => {
 
     expect(await screen.findByText('Some folders were skipped')).toBeTruthy();
     expect(screen.getByText(/1 folder could not be scanned/i)).toBeTruthy();
+  });
+
+  test('opens from the cache, keeps a decision made during the check and applies what the walk found', async () => {
+    const store = getStoreApi();
+    const initialState = store.getInitialState();
+    let finishWalk: (videos: ReturnType<typeof makeVideo>[]) => void = () => {};
+    electron.api.loadCachedFolder.mockResolvedValue({ videos: [makeVideo('kept'), makeVideo('gone')] });
+    electron.api.scanDirectory.mockImplementation(() => new Promise((resolve) => { finishWalk = resolve; }));
+    store.setState({
+      ...initialState,
+      directory: 'D:\\Media',
+      directories: ['D:\\Media'],
+    }, true);
+
+    render(<App />);
+
+    await waitFor(() => expect(store.getState().videos.map((video) => video.id)).toEqual(['kept', 'gone']));
+    expect(store.getState().isVerifying).toBe(true);
+    expect(store.getState().isScanning).toBe(false);
+    act(() => store.getState().setVideoStatus('kept', 'keep'));
+
+    await act(async () => finishWalk([makeVideo('kept'), makeVideo('new')]));
+
+    await waitFor(() => expect(store.getState().videos.map((video) => video.id)).toEqual(['kept', 'new']));
+    expect(store.getState().videos[0].status).toBe('keep');
+    expect(store.getState().isVerifying).toBe(false);
+    expect(await screen.findByText(/1 new or changed, 1 no longer there/)).toBeTruthy();
   });
 
   test('de-duplicates the same video returned by overlapping parent and child scans', async () => {

@@ -84,6 +84,7 @@ const {
   isSqliteCorruptionError,
   listMissingDescendantCacheFolders,
   checkFileIdentityAtPath,
+  createFileIdentity,
   mergeScannedVideoWithCache,
   normalizeReportRoots,
   normalizeReviewStateChanges,
@@ -1048,6 +1049,8 @@ function createScanDiagnostics() {
     cacheIndexIo: { reads: 0, writes: 0 },
     loadFolders: [],
     saveFolders: [],
+    cacheLoadMsTotal: 0,
+    cacheSaveMsTotal: 0,
   };
 }
 
@@ -1080,6 +1083,8 @@ function summarizeScanDiagnostics(diagnostics) {
     cacheIndexIo: diagnostics.cacheIndexIo,
     slowCacheLoadFolderCount: diagnostics.loadFolders.length,
     slowCacheSaveFolderCount: diagnostics.saveFolders.length,
+    cacheLoadMsTotal: Math.round(diagnostics.cacheLoadMsTotal),
+    cacheSaveMsTotal: Math.round(diagnostics.cacheSaveMsTotal),
   };
 }
 
@@ -1309,6 +1314,8 @@ async function reconcileScannedVideosByFolder(videos, cacheOptions, {
       assertScanCurrent(scanToken);
       rememberDuplicateSignatures(result.signatureRows);
       if (diagnostics) {
+        diagnostics.cacheLoadMsTotal += result.loadDurationMs;
+        diagnostics.cacheSaveMsTotal += result.saveDurationMs;
         recordFolderDiagnostic(diagnostics.loadFolders, {
           folderPath,
           durationMs: Math.round(result.loadDurationMs * 100) / 100,
@@ -1764,8 +1771,50 @@ ipcMain.handle('unload-directory', async (_event, dirPath) => {
   return true;
 });
 
+// Opens a folder from what the cache already knows, before the walk (ADR-0008). Read-only: no folder
+// registration or cache writes. Returns no videos when the cache has none, or when links are followed
+// (cached rows don't record the file behind a link, which delete must act on).
+ipcMain.handle('load-cached-folder', async (_event, dirPath, includeSubfolders) => {
+  if (typeof dirPath !== 'string' || !path.isAbsolute(dirPath)) return { videos: [] };
+  if (await shouldFollowLinks()) return { videos: [] };
+  const sessionToken = processingRuns.beginScan();
+  const cacheOptions = await getCacheOptions();
+  const folders = (await getKnownCacheFolders()).filter((folderPath) => (
+    isSameFolderSync(folderPath, dirPath) || (includeSubfolders && isFolderInsideSync(folderPath, dirPath))
+  ));
+  const loaded = await mapWithConcurrency(folders, getCacheLoadConcurrency(folders.length), async (folderPath) => {
+    if (!processingRuns.isScanCurrent(sessionToken)) return null;
+    try {
+      cacheService.allowFolder(folderPath, cacheOptions);
+      const { cacheRootDir } = getCachePaths(folderPath, cacheOptions);
+      const rows = await cacheService.loadVideos(folderPath, cacheOptions);
+      const videos = rows
+        .filter((video) => isSameFolderSync(path.dirname(video.path), folderPath))
+        .map((video) => ({
+          ...video,
+          thumbnails: video.thumbnails.map((thumb) => thumbAbsolute(thumb, cacheRootDir)),
+          // Unverified until the walk: delete compares size and modified time, the fields the cache keeps.
+          fileIdentity: createFileIdentity({ size: video.sizeBytes, mtimeMs: video.date }),
+        }));
+      return { cacheRootDir, videos };
+    } catch (err) {
+      // The walk that follows reconciles this folder, so a failed read only delays its videos.
+      log.warn(`[load-cached-folder] Could not read the cache of ${folderPath}:`, err?.message || err);
+      return null;
+    }
+  });
+  if (!processingRuns.isScanCurrent(sessionToken)) return { videos: [] };
+  const results = loaded.filter(Boolean);
+  const videos = results.flatMap((result) => result.videos);
+  if (videos.length === 0) return { videos: [] };
+  currentScanDir = currentScanDir || dirPath;
+  libraryRegistry.addRoot(dirPath);
+  publishScanCacheRoots(new Set(results.map((result) => result.cacheRootDir)));
+  return { videos: libraryRegistry.recordScanned(videos, new Map()) };
+});
+
 // 2. Scan directory for video files
-ipcMain.handle('scan-directory', (_event, dirPath, includeSubfolders) => powerManager.trackWork(async () => {
+ipcMain.handle('scan-directory',(_event, dirPath, includeSubfolders) => powerManager.trackWork(async () => {
   const scanToken = processingRuns.beginScan();
   const scanCacheRoots = new Set();
   log.info(`[scan-directory] called for: ${dirPath}`);
@@ -1923,6 +1972,7 @@ ipcMain.handle('scan-directory', (_event, dirPath, includeSubfolders) => powerMa
   // entry would be paired with itself as a duplicate, and deleting "the copy" deletes the only one.
   const realPathsByPath = new Map(videos.map((video) => [video.path, video.realPath ?? video.path]));
   const sessionVideos = libraryRegistry.recordScanned(merged, realPathsByPath);
+  libraryRegistry.forgetUnlisted(dirPath, Boolean(includeSubfolders), new Set(sessionVideos.map((video) => video.path)));
 
   const scanSnapshot = perfMetrics.finishRun(perfRun, {
     status: 'ok',

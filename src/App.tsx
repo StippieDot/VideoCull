@@ -33,6 +33,7 @@ import './App.css';
 import { openVideoExternally, revealInExplorer } from './appCommands';
 import { sameSessionFolders } from './sessions';
 import { describeUncheckedNearMisses } from './duplicateResultsPersistence';
+import { mergeVerifiedScan } from './verifiedScan';
 
 const CURRENT_METADATA_VERSION = 2;
 const METADATA_FAILURE_RETRY_MS = 24 * 60 * 60 * 1000;
@@ -554,9 +555,146 @@ export default function App() {
     }
     const scanId = ++scanIdRef.current;
     setIsScanning(true);
+    useStore.getState().setIsVerifying(false);
     setIsGenerating(false);
     setScanProgress({ found: 0, currentFile: '' });
+    const folderLabel = dirPaths.length === 1 ? formatRecentPath(dirPaths[0]) : `${dirPaths.length} folders`;
+    const expectedThumbCount = (v: Video) => expectedThumbnailCountForDuration(v.durationSecs, thumbsPerVideo, skipIntroDelaySecs, singleThumbnailBelowSecs);
+    const normalizeVideoThumbs = (video: Video) => ({
+      ...video,
+      // Capped at the frames-per-video setting, not at what a cut-off change would now expect.
+      thumbnails: video.thumbnails?.slice(0, thumbsPerVideo) ?? [],
+      thumbSeekSecs: video.thumbSeekSecs?.slice(0, thumbsPerVideo),
+      compatible: detectVideoCompatibility(video.containerFormat, video.videoCodec, video.path),
+    });
+    // Folders loaded together can overlap; each video is listed once, under the first folder that has it.
+    const uniqueByPath = (groups: Array<{ dirPath: string; videos: Video[] }>, seenVideoPaths: Set<string>) => groups.map((group) => ({
+      ...group,
+      videos: group.videos.filter((video) => {
+        const normalizedPath = normalizeFolder(video.path);
+        if (seenVideoPaths.has(normalizedPath)) return false;
+        seenVideoPaths.add(normalizedPath);
+        return true;
+      }),
+    }));
+    // Metadata, then thumbnails, for videos of this session that need them.
+    async function processLoadedVideos(groups: Array<{ dirPath: string; videos: Video[] }>) {
+      const groupVideos = groups.flatMap((group) => group.videos);
+    const needsThumbnails = (v: Video) => (
+      !hasRecentMetadataFailure(v) &&
+      (!v.thumbnails || thumbnailSetIncomplete(v.thumbnails.length, expectedThumbCount(v)))
+    );
+    const metadataTasks = groupVideos.filter(needsMetadataRefresh);
+    if (metadataTasks.length > 0) {
+      let completedTasks = 0;
+      genProgressBaseRef.current = 0;
+      genProgressTotalRef.current = metadataTasks.length;
+      genProgressPhaseRef.current = 'metadata';
+      setIsGenerating(true);
+      setGenProgress({ current: 0, total: metadataTasks.length, phase: 'metadata' });
+      for (const group of groups) {
+        const needMetadata = group.videos.filter(needsMetadataRefresh);
+        if (needMetadata.length === 0) continue;
+        genProgressBaseRef.current = completedTasks;
+        await window.electronAPI.processMetadata(needMetadata.map(toMediaProbeInput), group.dirPath);
+        completedTasks += needMetadata.length;
+        if (scanId === scanIdRef.current) {
+          setGenProgress({ current: completedTasks, total: metadataTasks.length, phase: 'metadata' });
+        }
+      }
+      if (scanId === scanIdRef.current) {
+        setIsGenerating(false);
+      }
+    }
+    const scannedVideoIds = new Set(groupVideos.map((video) => video.id));
+    const videosAfterMetadata = useStore.getState().videos;
+    const unreadableCount = videosAfterMetadata.filter((video) => scannedVideoIds.has(video.id) && hasRecentMetadataFailure(video)).length;
+    if (unreadableCount > 0 && scanId === scanIdRef.current) {
+      pushToast({
+        title: 'Some videos could not be read',
+        detail: `No new previews for ${unreadableCount} ${unreadableCount === 1 ? 'video' : 'videos'}. To try again, use Regenerate Thumbnails and Metadata.`,
+        kind: 'warning',
+        dedupeKey: `scan-unreadable:${dirPaths.join('|')}`,
+        durationMs: 8000,
+      });
+    }
+    const thumbnailTasks = videosAfterMetadata.filter((video) => (
+      scannedVideoIds.has(video.id) && needsThumbnails(video)
+    ));
+    if (thumbnailTasks.length > 0) {
+      const thumbnailTaskIds = new Set(thumbnailTasks.map((v) => v.id));
+      // Videos that already had some frames are rebuilt; the rest are getting their first set.
+      const rebuiltCount = thumbnailTasks.filter((v) => (v.thumbnails?.length ?? 0) > 0).length;
+      const createdCount = thumbnailTasks.length - rebuiltCount;
+      let completedTasks = 0;
+      genProgressBaseRef.current = 0;
+      genProgressTotalRef.current = thumbnailTasks.length;
+      genProgressPhaseRef.current = 'thumbnails';
+      setIsGenerating(true);
+      setGenProgress({ current: 0, total: thumbnailTasks.length, phase: 'thumbnails' });
+      const groupsAfterMetadata = groupVideosByLoadedRoot(thumbnailTasks, dirPaths, dirPaths[0] ?? null);
+      for (const [root, videosForRoot] of groupsAfterMetadata) {
+        genProgressBaseRef.current = completedTasks;
+        await window.electronAPI.generateThumbnails(videosForRoot, root);
+        completedTasks += videosForRoot.length;
+        if (scanId === scanIdRef.current) {
+          setGenProgress({ current: completedTasks, total: thumbnailTasks.length, phase: 'thumbnails' });
+        }
+      }
+      if (scanId === scanIdRef.current) {
+        setIsGenerating(false);
+        const currentVideos = useStore.getState().videos;
+        const stillIncomplete = currentVideos.filter((v) => (
+          thumbnailTaskIds.has(v.id) &&
+          (!v.thumbnails || thumbnailSetIncomplete(v.thumbnails.length, expectedThumbCount(v)))
+        )).length;
+        pushToast(stillIncomplete > 0
+          ? {
+            title: 'Some thumbnails failed',
+            detail: `${stillIncomplete} ${stillIncomplete === 1 ? 'video still has' : 'videos still have'} fewer than ${thumbsPerVideo} frames.`,
+            kind: 'warning',
+            dedupeKey: `thumbs-incomplete:${dirPaths.join('|')}`,
+          }
+          : {
+            title: createdCount > 0 && rebuiltCount === 0 ? 'Thumbnails created' : 'Thumbnails updated',
+            detail: describeThumbnailWork(createdCount, rebuiltCount, thumbsPerVideo),
+            kind: 'success',
+            dedupeKey: `thumbs-updated:${dirPaths.join('|')}`,
+          });
+      }
+    }
+    }
     try {
+      // ADR-0008: show what the cache knows at once, then walk the folders in the background.
+      // shortcut: only a fresh open uses the cache; adding or rescanning a folder still waits for the walk.
+      let cachedCount = 0;
+      let cachedProcessing = Promise.resolve();
+      if (!preserveExisting) {
+        const cachedGroups = [];
+        // One at a time: each load starts a new scan generation in main, which supersedes a load in flight.
+        for (const dirPath of dirPaths) {
+          const cached = await window.electronAPI.loadCachedFolder(dirPath, includeSubfolders).catch(() => ({ videos: [] }));
+          cachedGroups.push({ dirPath, videos: cached.videos.map(normalizeVideoThumbs) });
+        }
+        if (scanId !== scanIdRef.current) return;
+        const uniqueCachedGroups = uniqueByPath(cachedGroups, new Set());
+        const cachedVideos = uniqueCachedGroups.flatMap((group) => group.videos);
+        cachedCount = cachedVideos.length;
+        if (cachedCount > 0) {
+          setVideos(cachedVideos);
+          setIsScanning(false);
+          useStore.getState().setIsVerifying(true);
+          pushToast({
+            title: dirPaths.length === 1 ? 'Folder loaded' : 'Folders loaded',
+            detail: `${cachedCount} ${cachedCount === 1 ? 'video' : 'videos'} from the last visit. Checking ${folderLabel} for changes.`,
+            kind: 'success',
+            dedupeKey: `scan-loaded:${dirPaths.join('|')}`,
+          });
+          cachedProcessing = processLoadedVideos(uniqueCachedGroups).catch((err) => {
+            console.warn('[app] Processing the cached videos failed:', err);
+          });
+        }
+      }
       const scannedGroups = [];
       const scanSummaries: ScanSummary[] = [];
       for (const dirPath of dirPaths) {
@@ -570,32 +708,31 @@ export default function App() {
           !dirPaths.some((rootPath) => isFolderInside(video.path, rootPath))
         ))
         : [];
-      const seenVideoPaths = new Set(preservedVideos.map((video) => normalizeFolder(video.path)));
-      const uniqueScannedGroups = scannedGroups.map((group) => ({
-        ...group,
-        videos: group.videos.filter((video) => {
-          const normalizedPath = normalizeFolder(video.path);
-          if (seenVideoPaths.has(normalizedPath)) return false;
-          seenVideoPaths.add(normalizedPath);
-          return true;
-        }),
-      }));
-      const allVideos = uniqueScannedGroups.flatMap((group) => group.videos);
-      const expectedThumbCount = (v: typeof allVideos[number]) => expectedThumbnailCountForDuration(v.durationSecs, thumbsPerVideo, skipIntroDelaySecs, singleThumbnailBelowSecs);
-      const normalizeVideoThumbs = (video: typeof allVideos[number]) => ({
-        ...video,
-        // Capped at the frames-per-video setting, not at what a cut-off change would now expect.
-        thumbnails: video.thumbnails?.slice(0, thumbsPerVideo) ?? [],
-        thumbSeekSecs: video.thumbSeekSecs?.slice(0, thumbsPerVideo),
-        compatible: detectVideoCompatibility(video.containerFormat, video.videoCodec, video.path),
-      });
+      const uniqueScannedGroups = uniqueByPath(scannedGroups, new Set(preservedVideos.map((video) => normalizeFolder(video.path))));
       const normalizedGroups = uniqueScannedGroups.map((group) => {
         const videos = group.videos.map(normalizeVideoThumbs);
         const compatibilityChanged = videos.filter((video, index) => video.compatible !== group.videos[index].compatible);
         return { ...group, videos, compatibilityChanged };
       });
       const normalizedVideos = normalizedGroups.flatMap((group) => group.videos);
-      setVideos([...preservedVideos, ...normalizedVideos]);
+      let groupsToProcess: Array<{ dirPath: string; videos: Video[] }> = normalizedGroups;
+      if (cachedCount > 0) {
+        const verified = mergeVerifiedScan(useStore.getState().videos, normalizedVideos, dirPaths);
+        setVideos(verified.videos, { keepView: true });
+        useStore.getState().setIsVerifying(false);
+        const freshIds = new Set(verified.fresh.map((video) => video.id));
+        groupsToProcess = normalizedGroups.map((group) => ({ ...group, videos: group.videos.filter((video) => freshIds.has(video.id)) }));
+        if (verified.fresh.length > 0 || verified.removedCount > 0) {
+          pushToast({
+            title: 'Folders checked',
+            detail: `${verified.fresh.length} new or changed, ${verified.removedCount} no longer there.`,
+            kind: 'info',
+            dedupeKey: `scan-verified:${dirPaths.join('|')}`,
+          });
+        }
+      } else {
+        setVideos([...preservedVideos, ...normalizedVideos]);
+      }
       await Promise.all(normalizedGroups
         .filter((group) => group.compatibilityChanged.length > 0)
         .map((group) => window.electronAPI.saveCacheAtomic(group.dirPath, group.compatibilityChanged)
@@ -606,13 +743,14 @@ export default function App() {
             console.warn('[app] Failed to persist compatibility updates:', err);
           })));
       setIsScanning(false);
-      const folderLabel = dirPaths.length === 1 ? formatRecentPath(dirPaths[0]) : `${dirPaths.length} folders`;
-      pushToast({
-        title: dirPaths.length === 1 ? 'Folder loaded' : 'Folders loaded',
-        detail: `${normalizedVideos.length} ${normalizedVideos.length === 1 ? 'video' : 'videos'} found in ${folderLabel}.`,
-        kind: 'success',
-        dedupeKey: `scan-loaded:${dirPaths.join('|')}`,
-      });
+      if (cachedCount === 0) {
+        pushToast({
+          title: dirPaths.length === 1 ? 'Folder loaded' : 'Folders loaded',
+          detail: `${normalizedVideos.length} ${normalizedVideos.length === 1 ? 'video' : 'videos'} found in ${folderLabel}.`,
+          kind: 'success',
+          dedupeKey: `scan-loaded:${dirPaths.join('|')}`,
+        });
+      }
       const skippedDirectoryCount = scanSummaries.reduce((sum, summary) => sum + (summary.skippedDirectoryCount ?? 0), 0);
       const skippedFileCount = scanSummaries.reduce((sum, summary) => sum + (summary.skippedFileCount ?? 0), 0);
       if (skippedFileCount > 0) {
@@ -648,89 +786,9 @@ export default function App() {
           });
         });
       }
-      const needsThumbnails = (v: typeof allVideos[number]) => (
-        !hasRecentMetadataFailure(v) &&
-        (!v.thumbnails || thumbnailSetIncomplete(v.thumbnails.length, expectedThumbCount(v)))
-      );
-      const metadataTasks = normalizedVideos.filter(needsMetadataRefresh);
-      if (metadataTasks.length > 0) {
-        let completedTasks = 0;
-        genProgressBaseRef.current = 0;
-        genProgressTotalRef.current = metadataTasks.length;
-        genProgressPhaseRef.current = 'metadata';
-        setIsGenerating(true);
-        setGenProgress({ current: 0, total: metadataTasks.length, phase: 'metadata' });
-        for (const group of normalizedGroups) {
-          const needMetadata = group.videos.filter(needsMetadataRefresh);
-          if (needMetadata.length === 0) continue;
-          genProgressBaseRef.current = completedTasks;
-          await window.electronAPI.processMetadata(needMetadata.map(toMediaProbeInput), group.dirPath);
-          completedTasks += needMetadata.length;
-          if (scanId === scanIdRef.current) {
-            setGenProgress({ current: completedTasks, total: metadataTasks.length, phase: 'metadata' });
-          }
-        }
-        if (scanId === scanIdRef.current) {
-          setIsGenerating(false);
-        }
-      }
-      const scannedVideoIds = new Set(normalizedVideos.map((video) => video.id));
-      const videosAfterMetadata = useStore.getState().videos;
-      const unreadableCount = videosAfterMetadata.filter((video) => scannedVideoIds.has(video.id) && hasRecentMetadataFailure(video)).length;
-      if (unreadableCount > 0 && scanId === scanIdRef.current) {
-        pushToast({
-          title: 'Some videos could not be read',
-          detail: `No new previews for ${unreadableCount} ${unreadableCount === 1 ? 'video' : 'videos'}. To try again, use Regenerate Thumbnails and Metadata.`,
-          kind: 'warning',
-          dedupeKey: `scan-unreadable:${dirPaths.join('|')}`,
-          durationMs: 8000,
-        });
-      }
-      const thumbnailTasks = videosAfterMetadata.filter((video) => (
-        scannedVideoIds.has(video.id) && needsThumbnails(video)
-      ));
-      if (thumbnailTasks.length > 0) {
-        const thumbnailTaskIds = new Set(thumbnailTasks.map((v) => v.id));
-        // Videos that already had some frames are rebuilt; the rest are getting their first set.
-        const rebuiltCount = thumbnailTasks.filter((v) => (v.thumbnails?.length ?? 0) > 0).length;
-        const createdCount = thumbnailTasks.length - rebuiltCount;
-        let completedTasks = 0;
-        genProgressBaseRef.current = 0;
-        genProgressTotalRef.current = thumbnailTasks.length;
-        genProgressPhaseRef.current = 'thumbnails';
-        setIsGenerating(true);
-        setGenProgress({ current: 0, total: thumbnailTasks.length, phase: 'thumbnails' });
-        const groupsAfterMetadata = groupVideosByLoadedRoot(thumbnailTasks, dirPaths, dirPaths[0] ?? null);
-        for (const [root, videosForRoot] of groupsAfterMetadata) {
-          genProgressBaseRef.current = completedTasks;
-          await window.electronAPI.generateThumbnails(videosForRoot, root);
-          completedTasks += videosForRoot.length;
-          if (scanId === scanIdRef.current) {
-            setGenProgress({ current: completedTasks, total: thumbnailTasks.length, phase: 'thumbnails' });
-          }
-        }
-        if (scanId === scanIdRef.current) {
-          setIsGenerating(false);
-          const currentVideos = useStore.getState().videos;
-          const stillIncomplete = currentVideos.filter((v) => (
-            thumbnailTaskIds.has(v.id) &&
-            (!v.thumbnails || thumbnailSetIncomplete(v.thumbnails.length, expectedThumbCount(v)))
-          )).length;
-          pushToast(stillIncomplete > 0
-            ? {
-              title: 'Some thumbnails failed',
-              detail: `${stillIncomplete} ${stillIncomplete === 1 ? 'video still has' : 'videos still have'} fewer than ${thumbsPerVideo} frames.`,
-              kind: 'warning',
-              dedupeKey: `thumbs-incomplete:${dirPaths.join('|')}`,
-            }
-            : {
-              title: createdCount > 0 && rebuiltCount === 0 ? 'Thumbnails created' : 'Thumbnails updated',
-              detail: describeThumbnailWork(createdCount, rebuiltCount, thumbsPerVideo),
-              kind: 'success',
-              dedupeKey: `thumbs-updated:${dirPaths.join('|')}`,
-            });
-        }
-      }
+      await cachedProcessing;
+      if (scanId !== scanIdRef.current) return;
+      await processLoadedVideos(groupsToProcess);
       if (scanId === scanIdRef.current) {
         const duplicateConfig = useStore.getState().settings.duplicates;
         if (duplicateConfig.enabled && duplicateConfig.runAfterScan && window.electronAPI) {
@@ -754,6 +812,7 @@ export default function App() {
       if (scanId !== scanIdRef.current) return;
       console.error('Scan failed:', err);
       setIsScanning(false);
+      useStore.getState().setIsVerifying(false);
       setIsGenerating(false);
       setIsFindingDuplicates(false);
       pushToast({
@@ -1325,6 +1384,7 @@ export default function App() {
     scanIdRef.current += 1;
     duplicateRunIdRef.current += 1;
     setIsScanning(false);
+    useStore.getState().setIsVerifying(false);
     setIsGenerating(false);
     setScanProgress({ found: 0, currentFile: '' });
     setGenProgress({ current: 0, total: 0 });

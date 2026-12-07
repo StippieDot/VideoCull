@@ -56,7 +56,13 @@ async function executeCacheOperation(operation, args) {
         const mergedVideos = args.videos.map((video) => mergeScannedVideoWithCache(video, cachedMap.get(video.id)));
         const loadDurationMs = performance.now() - loadStartedAt;
         const saveStartedAt = performance.now();
-        const payload = mergedVideos.map((video) => videoForDb(video, options.cacheRootDir));
+        // An unchanged video keeps its stored frames: thumbnails can be written for it while this check runs
+        // in the background (ADR-0008), and rewriting the list read above would undo them.
+        const payload = mergedVideos.map((video) => (
+          video.thumbnails === cachedMap.get(video.id)?.thumbnails
+            ? { ...videoForDb(video, options.cacheRootDir), thumbnails: undefined }
+            : videoForDb(video, options.cacheRootDir)
+        ));
         const writeStats = await cache.saveCacheChunked(db, payload, null, {
           updatedAt: options.updatedAt,
           existingVideos: cachedMap,

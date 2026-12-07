@@ -56,6 +56,20 @@ test('removeRoot drops that folder and its videos only', () => {
   assert.equal(registry.rootCount(), 1);
 });
 
+test('forgetUnlisted drops videos under the walked folder that the walk did not list', () => {
+  const registry = createLibraryRegistry();
+  const kept = video(root, 'a.mp4', 'ida');
+  const gone = video(root, 'gone.mp4', 'idg');
+  const nested = video(path.join(root, 'sub'), 'n.mp4', 'idn');
+  const elsewhere = video(other, 'b.mp4', 'idb');
+  registry.recordScanned([kept, gone, nested, elsewhere], new Map());
+  registry.forgetUnlisted(root, false, new Set([kept.path]));
+  assert.deepEqual([kept, gone, nested, elsewhere].map((v) => registry.isKnownPath(v.path)), [true, false, true, true]);
+  registry.forgetUnlisted(root, true, new Set([kept.path]));
+  assert.equal(registry.isKnownPath(nested.path), false);
+  assert.equal(registry.isKnownPath(elsewhere.path), true);
+});
+
 test('loadedRoots is a copy and reset clears everything', () => {
   const registry = createLibraryRegistry();
   registry.addRoot(root);

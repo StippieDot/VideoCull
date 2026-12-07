@@ -1,0 +1,32 @@
+import { mergeVerifiedScan } from '../../src/verifiedScan';
+import { makeVideo } from '../helpers/videoFactory';
+
+describe('mergeVerifiedScan', () => {
+  test('keeps unchanged videos as the store has them, drops removed ones and adds new ones', () => {
+    const kept = makeVideo('kept', { status: 'keep' });
+    const gone = makeVideo('gone');
+    const result = mergeVerifiedScan(
+      [kept, gone],
+      [makeVideo('kept', { status: 'pending' }), makeVideo('new')],
+      ['D:\\Media'],
+    );
+    expect(result.videos.map((video) => video.id)).toEqual(['kept', 'new']);
+    expect(result.videos[0]).toBe(kept);
+    expect(result.fresh.map((video) => video.id)).toEqual(['new']);
+    expect(result.removedCount).toBe(1);
+  });
+
+  test('takes the walk row for a video whose modified time changed, and processes it again', () => {
+    const changed = makeVideo('changed', { date: 2, status: 'pending' });
+    const result = mergeVerifiedScan([makeVideo('changed', { date: 1, status: 'keep' })], [changed], ['D:\\Media']);
+    expect(result.videos).toEqual([changed]);
+    expect(result.fresh).toEqual([changed]);
+  });
+
+  test('leaves videos of other loaded folders alone, also at a drive root', () => {
+    const other = makeVideo('other', {}, 'E:\\Clips');
+    const result = mergeVerifiedScan([other, makeVideo('gone', {}, 'D:')], [], ['D:\\']);
+    expect(result.videos).toEqual([other]);
+    expect(result.removedCount).toBe(1);
+  });
+});
