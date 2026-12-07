@@ -1793,7 +1793,8 @@ ipcMain.handle('unload-directory', async (_event, dirPath) => {
   return true;
 });
 
-const CACHE_LOAD_BATCH_SIZE = 128;
+// The cache worker runs one request at a time; small batches let a decision save in between wait only briefly.
+const CACHE_LOAD_BATCH_SIZE = 16;
 
 // Opens a folder from what the cache already knows, before the walk (ADR-0008). Read-only: no folder
 // registration or cache writes. Returns no videos when the cache has none; stored followedLinks let
@@ -1862,7 +1863,8 @@ ipcMain.handle('load-cached-folder', async (_event, dirPath, includeSubfolders) 
       if (realPath !== video.path) realPathsByPath.set(video.path, realPath);
     }
   }
-  const sessionVideos = libraryRegistry.recordScanned(videos, realPathsByPath);
+  // Videos the session already knows keep the identity their walk recorded; the cached one is weaker.
+  const sessionVideos = libraryRegistry.recordScanned(videos.filter((video) => !libraryRegistry.isKnownPath(video.path)), realPathsByPath);
   log.info('[load-cached-folder] complete', {
     dirPath,
     folderCount: folders.length,
@@ -1883,6 +1885,7 @@ ipcMain.handle('scan-directory',(_event, dirPath, includeSubfolders) => powerMan
     const stats = await fs.stat(dirPath);
     if (!stats.isDirectory()) throw new Error('Not a directory');
   } catch (err) {
+    // The renderer matches this message to keep a cache-opened folder's videos as offline (roadmap L.4).
     throw new Error('Invalid directory path');
   }
 

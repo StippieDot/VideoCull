@@ -967,6 +967,27 @@ describe('App renderer behavior', () => {
     ]);
   });
 
+  test('a walk that fails for another reason than an unreachable folder does not mark cached videos offline', async () => {
+    const store = getStoreApi();
+    const initialState = store.getInitialState();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    electron.api.loadCachedFolder.mockResolvedValue({ videos: [makeVideo('cached')], reachable: true });
+    electron.api.scanDirectory.mockRejectedValue(new Error('Cache worker stopped'));
+    store.setState({
+      ...initialState,
+      directory: 'D:\\Media',
+      directories: ['D:\\Media'],
+    }, true);
+
+    render(<App />);
+
+    await waitFor(() => expect(electron.api.scanDirectory).toHaveBeenCalled());
+    await waitFor(() => expect(store.getState().isVerifying).toBe(false));
+    expect(store.getState().videos.some((video) => video.offline)).toBe(false);
+    expect(warn).not.toHaveBeenCalledWith(expect.stringContaining('could not be reached'), expect.anything());
+    warn.mockRestore();
+  });
+
   test('adding a folder opens its cached videos immediately alongside existing ones and merges walk changes', async () => {
     const store = getStoreApi();
     const initialState = store.getInitialState();

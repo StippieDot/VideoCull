@@ -713,8 +713,11 @@ export default function App() {
         try {
           scanResult = normalizeScanResult(await window.electronAPI.scanDirectory(dirPath, includeSubfolders));
         } catch (err) {
-          // Opened from the cache, a folder that went away keeps its videos as offline; otherwise the scan failed.
-          if (cachedCount === 0 || scanId !== scanIdRef.current) throw err;
+          // Opened from the cache, a folder that can't be reached keeps its videos as offline. Any other
+          // failure is a failed scan, not an offline folder. Main sends this message for an unreachable folder.
+          const unreachable = err instanceof Error && err.message.includes('Invalid directory path');
+          if (cachedCount === 0 || scanId !== scanIdRef.current || !unreachable) throw err;
+          console.warn('[app] Folder could not be reached; showing its videos from the cache:', dirPath);
           offlineFolders.push(dirPath);
           continue;
         }
