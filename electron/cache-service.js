@@ -170,6 +170,15 @@ function createCacheService({
     loadVideos: (folderPath, cacheOptions, videoIds = null) => scopedRequest(
       'loadVideos', folderPath, cacheOptions, { videoIds },
     ),
+    loadVideosBatch: (folderPaths, cacheOptions) => {
+      if (shuttingDown) return Promise.reject(cacheUnavailableError('Cache service is shutting down'));
+      if (transitionDepth > 0) return Promise.reject(cacheUnavailableError('Cache transition is in progress'));
+      const allowed = (Array.isArray(folderPaths) ? folderPaths : []).filter(
+        (folderPath) => !blockedScopes.has(scopeKey(folderPath, cacheOptions)),
+      );
+      if (allowed.length === 0) return Promise.resolve([]);
+      return request('loadVideosBatch', { folderPaths: allowed, cacheOptions }, 'foreground');
+    },
     saveVideos: (folderPath, cacheOptions, videos, options = {}) => scopedRequest(
       'saveVideos', folderPath, cacheOptions, { videos, options, priority: options.priority }, options.priority,
     ),

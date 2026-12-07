@@ -1793,14 +1793,17 @@ ipcMain.handle('unload-directory', async (_event, dirPath) => {
   return true;
 });
 
+const CACHE_LOAD_BATCH_SIZE = 128;
+
 // Opens a folder from what the cache already knows, before the walk (ADR-0008). Read-only: no folder
 // registration or cache writes. Returns no videos when the cache has none; stored followedLinks let
 // cache-first loads serve and safely verify linked videos when followLinks is on, and skip them when off.
 ipcMain.handle('load-cached-folder', async (_event, dirPath, includeSubfolders) => {
   if (typeof dirPath !== 'string' || !path.isAbsolute(dirPath)) return { videos: [] };
+  const startedAt = performance.now();
   const sessionToken = processingRuns.beginScan();
-  // An unreachable folder still shows its cached videos, as offline (roadmap L.4).
-  const reachable = await fs.stat(dirPath).then((stats) => stats.isDirectory(), () => false);
+  // Do not stall local cache reads on a cold mount's stat; settle reachability at the end with a short cap.
+  const reachablePromise = fs.stat(dirPath).then((stats) => stats.isDirectory(), () => false);
   const followLinks = await shouldFollowLinks();
   const cacheOptions = await getCacheOptions();
   const { knownFolders, followedLinks: allStoredLinks } = await getKnownCacheIndex();
@@ -1810,13 +1813,20 @@ ipcMain.handle('load-cached-folder', async (_event, dirPath, includeSubfolders) 
     (isSameFolderSync(folderPath, dirPath) || (includeSubfolders && isFolderInsideSync(folderPath, dirPath)))
     && (followLinks || !isThroughStoredLink(folderPath))
   ));
-  const loaded = await mapWithConcurrency(folders, getCacheLoadConcurrency(folders.length), async (folderPath) => {
-    if (!processingRuns.isScanCurrent(sessionToken)) return null;
-    try {
-      cacheService.allowFolder(folderPath, cacheOptions);
+  const cacheRoots = new Set();
+  const videos = [];
+  for (let i = 0; i < folders.length; i += CACHE_LOAD_BATCH_SIZE) {
+    if (!processingRuns.isScanCurrent(sessionToken)) return { videos: [] };
+    const batch = folders.slice(i, i + CACHE_LOAD_BATCH_SIZE);
+    for (const folderPath of batch) cacheService.allowFolder(folderPath, cacheOptions);
+    const batchResults = await cacheService.loadVideosBatch(batch, cacheOptions).catch((err) => {
+      log.warn('[load-cached-folder] Batch read failed:', err?.message || err);
+      return [];
+    });
+    for (const entry of batchResults) {
+      const { folderPath, videos: rows } = entry;
       const { cacheRootDir } = getCachePaths(folderPath, cacheOptions);
-      const rows = await cacheService.loadVideos(folderPath, cacheOptions);
-      const videos = rows
+      const folderVideos = rows
         .filter((video) => (
           isSameFolderSync(path.dirname(video.path), folderPath)
           && (followLinks || !isThroughStoredLink(video.path))
@@ -1827,20 +1837,23 @@ ipcMain.handle('load-cached-folder', async (_event, dirPath, includeSubfolders) 
           // Unverified until the walk: delete compares size and modified time, the fields the cache keeps.
           fileIdentity: createFileIdentity({ size: video.sizeBytes, mtimeMs: video.date }),
         }));
-      return { cacheRootDir, videos };
-    } catch (err) {
-      // The walk that follows reconciles this folder, so a failed read only delays its videos.
-      log.warn(`[load-cached-folder] Could not read the cache of ${folderPath}:`, err?.message || err);
-      return null;
+      if (folderVideos.length > 0) {
+        cacheRoots.add(cacheRootDir);
+        videos.push(...folderVideos);
+      }
     }
-  });
+  }
   if (!processingRuns.isScanCurrent(sessionToken)) return { videos: [] };
-  const results = loaded.filter(Boolean);
-  const videos = results.flatMap((result) => result.videos);
   if (videos.length === 0) return { videos: [] };
+  let reachableTimer;
+  const reachable = await Promise.race([
+    reachablePromise,
+    new Promise((resolve) => { reachableTimer = setTimeout(() => resolve(undefined), 150); }),
+  ]);
+  clearTimeout(reachableTimer);
   currentScanDir = currentScanDir || dirPath;
   libraryRegistry.addRoot(dirPath);
-  publishScanCacheRoots(new Set(results.map((result) => result.cacheRootDir)));
+  publishScanCacheRoots(cacheRoots);
   const realPathsByPath = new Map();
   if (followLinks && storedLinks.length > 0) {
     libraryRegistry.recordFollowedLinks(storedLinks);
@@ -1849,7 +1862,15 @@ ipcMain.handle('load-cached-folder', async (_event, dirPath, includeSubfolders) 
       if (realPath !== video.path) realPathsByPath.set(video.path, realPath);
     }
   }
-  return { videos: libraryRegistry.recordScanned(videos, realPathsByPath), reachable };
+  const sessionVideos = libraryRegistry.recordScanned(videos, realPathsByPath);
+  log.info('[load-cached-folder] complete', {
+    dirPath,
+    folderCount: folders.length,
+    videoCount: sessionVideos.length,
+    reachable,
+    durationMs: Math.round((performance.now() - startedAt) * 100) / 100,
+  });
+  return { videos: sessionVideos, reachable };
 });
 
 // 2. Scan directory for video files

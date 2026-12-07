@@ -34,6 +34,18 @@ async function executeCacheOperation(operation, args) {
       return run(folderPath, cacheOptions, (db) => cache.migrateJsonIfNeeded(folderPath, db));
     case 'loadVideos':
       return run(folderPath, cacheOptions, (db) => cache.loadCacheVideos(db, args.videoIds));
+    case 'loadVideosBatch': {
+      const results = [];
+      for (const entryFolder of Array.isArray(args.folderPaths) ? args.folderPaths : []) {
+        try {
+          const videos = await cache.loadCacheVideosReadOnly(entryFolder, cacheOptions);
+          if (videos.length > 0) results.push({ folderPath: entryFolder, videos });
+        } catch (err) {
+          log.warn(`[load-cached-folder] Could not read the cache of ${entryFolder}:`, err?.message || err);
+        }
+      }
+      return results;
+    }
     case 'saveVideos':
       return run(folderPath, cacheOptions, async (db) => {
         const options = args.options ?? {};

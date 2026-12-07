@@ -233,3 +233,28 @@ test('requests refused because the cache is unavailable carry a code callers can
   await assert.rejects(service.loadVideos('D:\\Videos', cacheOptions), { code: CACHE_UNAVAILABLE_CODE });
   await assert.rejects(service.beginTransition(), { code: CACHE_UNAVAILABLE_CODE });
 });
+
+test('loadVideosBatch sends one batch request, omits blocked folders, and refuses during transitions or shutdown', async () => {
+  const service = createService();
+  service.blockFolder('D:\\Blocked', cacheOptions);
+  const pending = service.loadVideosBatch(['D:\\One', 'D:\\Blocked', 'D:\\Two'], cacheOptions);
+  const worker = FakeWorker.instances[0];
+  assert.equal(worker.messages.length, 1);
+  assert.equal(worker.messages[0].operation, 'loadVideosBatch');
+  assert.deepEqual(worker.messages[0].args.folderPaths, ['D:\\One', 'D:\\Two']);
+  worker.emit('message', { id: worker.messages[0].id, result: [{ folderPath: 'D:\\One', videos: ['v1'] }] });
+  assert.deepEqual(await pending, [{ folderPath: 'D:\\One', videos: ['v1'] }]);
+
+  assert.deepEqual(await service.loadVideosBatch(['D:\\Blocked'], cacheOptions), []);
+
+  const transition = service.beginTransition();
+  await assert.rejects(service.loadVideosBatch(['D:\\One'], cacheOptions), { code: CACHE_UNAVAILABLE_CODE });
+  worker.emit('message', { id: worker.messages[1].id, result: true });
+  await transition;
+  service.endTransition();
+
+  const shutdown = service.shutdown();
+  worker.emit('message', { id: worker.messages[2].id, result: true });
+  await shutdown;
+  await assert.rejects(service.loadVideosBatch(['D:\\One'], cacheOptions), { code: CACHE_UNAVAILABLE_CODE });
+});
