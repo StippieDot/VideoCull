@@ -33,6 +33,27 @@ test('scanDirectory skips cache directories and only recurses when requested', a
   }
 });
 
+test('scanDirectory waits for beforeRead before listing a folder and before reading its files', async () => {
+  const tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'videocull-scan-before-read-'));
+  try {
+    await fs.mkdir(path.join(tempRoot, 'nested'));
+    await fs.writeFile(path.join(tempRoot, 'nested', 'child.mp4'), '');
+    let holds = 0;
+    const videos = await scanDirectory(tempRoot, true, undefined, {
+      beforeRead: async () => { holds += 1; },
+    });
+    assert.deepEqual(videos.map((video) => video.filename), ['child.mp4']);
+    // Two folder listings and one batch of file stats.
+    assert.equal(holds, 3);
+    await assert.rejects(
+      scanDirectory(tempRoot, true, undefined, { beforeRead: async () => { throw new Error('superseded'); } }),
+      /superseded/,
+    );
+  } finally {
+    await fs.rm(tempRoot, { recursive: true, force: true });
+  }
+});
+
 test('scanDirectory skips unreadable or non-video entries without failing the scan', async () => {
   const tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'videocull-scan-errors-'));
   const statPath = path.join(tempRoot, 'bad.mp4');

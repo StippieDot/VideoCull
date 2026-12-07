@@ -7,6 +7,7 @@ const { performance: nodePerformance } = require('perf_hooks');
 const { scanDirectory } = require('./scanner');
 const { pathKey } = require('./path-key');
 const { createLibraryRegistry } = require('./library-registry');
+const { createPlaybackActivity } = require('./playback-activity');
 const { createFileOpsDelete } = require('./file-ops-delete');
 const {
   processVideos, processMetadata, cancelProcessing, cancelThumbnails, cancelMetadata, getConcurrentLimit,
@@ -146,6 +147,7 @@ const ALLOWED_EXTERNAL_HTTPS_HOSTS = new Set(['docs.videocull.app']);
 // What the session has loaded (folders, scanned videos, link targets). All IPC handlers that accept
 // file paths validate against it.
 const libraryRegistry = createLibraryRegistry();
+const playbackActivity = createPlaybackActivity();
 // Valid video ID format: 16 hex characters (MD5-derived from path+size in scanner.js)
 const VALID_VIDEO_ID = /^[0-9a-f]{16}$/;
 
@@ -508,6 +510,9 @@ app.whenReady().then(async () => {
 
       const highWaterMark = 5 * 1024 * 1024; // 5MB chunks
       const rangeDetails = getRangeDetails(range, fileSize);
+      // A background folder check holds its reads on this drive while video data flows (roadmap L.3).
+      const driveKey = getDriveKeyForPath(filePath);
+      const notePlaybackRead = () => playbackActivity.noteRead(driveKey);
 
       if (!rangeDetails.valid) {
         return new Response('Range Not Satisfiable', {
@@ -522,6 +527,7 @@ app.whenReady().then(async () => {
       if (rangeDetails.hasRange) {
         const { start, end, chunkSize } = rangeDetails;
         const fileStream = createReadStream(filePath, { start, end, highWaterMark });
+        fileStream.on('data', notePlaybackRead);
         const webStream = Readable.toWeb(fileStream);
 
         const responseHeaders = {
@@ -536,6 +542,7 @@ app.whenReady().then(async () => {
         });
       } else {
         const fileStream = createReadStream(filePath, { highWaterMark });
+        fileStream.on('data', notePlaybackRead);
         const webStream = Readable.toWeb(fileStream);
         const responseHeaders = {
           'Content-Length': fileSize.toString(),
@@ -1932,6 +1939,7 @@ ipcMain.handle('scan-directory',(_event, dirPath, includeSubfolders) => powerMan
     includeVisitedDirs: true,
     followLinks: await shouldFollowLinks(),
     assertNotCancelled: () => assertScanCurrent(scanToken),
+    beforeRead: () => playbackActivity.waitUntilQuiet(getDriveKeyForPath(dirPath), () => assertScanCurrent(scanToken)),
   });
   assertScanCurrent(scanToken);
   const videos = Array.isArray(scanResult) ? scanResult : scanResult.videos;

@@ -974,6 +974,10 @@ Slow drives (SFTP, cloud mounts, network shares) are also where playback reads f
 background check pauses its reads on that video's drive (`getDriveKeyForPath` until 4.1's per-device
 classification exists). Probing and thumbnails get the same rule in 4.1.
 
+**Status: implemented** (`electron/playback-activity.js`). A drive counts as playing while the video protocol
+read data from it in the last 5 seconds; the walk waits before each folder listing and each batch of file
+stats. Grid hover previews count as playback too. A paused video stops reading, so the walk resumes on its own.
+
 Not built: a folder modified-time snapshot that skips unchanged folders. L.0 showed folder times are
 unreliable on SFTP (add only) and Google Drive (never), the drives that need it; on local drives the walk is
 already fast. A platform change journal (NTFS USN) is not pursued either.
