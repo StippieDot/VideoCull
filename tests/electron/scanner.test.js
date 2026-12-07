@@ -215,6 +215,7 @@ test('scanDirectory summarizes inaccessible directories without failing the scan
 
     assert.deepEqual(result.videos.map((video) => video.filename), ['root.mp4']);
     assert.equal(result.summary.skippedDirectoryCount, 1);
+    assert.deepEqual(result.skippedDirs, [blocked]);
     assert.deepEqual(result.summary.skippedDirectorySamples, [{ path: blocked, reason: 'EACCES' }]);
   } finally {
     await fs.rm(tempRoot, { recursive: true, force: true });

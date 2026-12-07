@@ -409,10 +409,12 @@ async function listMissingDescendantCacheFolders({
   rootFolder,
   knownCacheFolders,
   statPath,
+  offlineFolders = [],
 }) {
+  const isOffline = (folderPath) => offlineFolders.some((offline) => isSameFolderSync(folderPath, offline) || isFolderInsideSync(folderPath, offline));
   const missingFolders = [];
   for (const folderPath of Array.isArray(knownCacheFolders) ? knownCacheFolders : []) {
-    if (!folderPath || !isFolderInsideSync(folderPath, rootFolder)) continue;
+    if (!folderPath || !isFolderInsideSync(folderPath, rootFolder) || isOffline(folderPath)) continue;
     try {
       const stats = await statPath(folderPath);
       if (!stats.isDirectory()) missingFolders.push(folderPath);

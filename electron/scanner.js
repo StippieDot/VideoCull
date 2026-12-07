@@ -133,7 +133,7 @@ async function statVideoEntries(entries, statPath = fs.stat) {
  * @param {{ followLinks?: boolean, beforeRead?: () => Promise<void> }} [options] - `followLinks` (default off)
  *   walks symbolic links and junctions, including ones whose target is outside `dirPath`. `beforeRead` is
  *   awaited before each folder listing and each batch of file stats (it holds the walk while a video plays).
- * @returns {Promise<Array>|Promise<{ videos: Array, visitedDirs: Array<string>, incompleteDirs: Array<string>, followedLinks: Array<{ link: string, target: string }> }>} - Scan results.
+ * @returns {Promise<Array>|Promise<{ videos: Array, visitedDirs: Array<string>, incompleteDirs: Array<string>, skippedDirs: Array<string>, followedLinks: Array<{ link: string, target: string }> }>} - Scan results.
  */
 async function scanDirectory(dirPath, includeSubfolders, onProgress, options = {}) {
   const videos = [];
@@ -155,6 +155,9 @@ async function scanDirectory(dirPath, includeSubfolders, onProgress, options = {
   };
   // Folders where a file could not be read: their cache rows must not be pruned as missing.
   const incompleteDirs = new Set();
+  // Folders that could not be listed at all (offline share, unmounted drive, no access): their cached
+  // videos are kept and shown as offline rather than treated as deleted.
+  const skippedDirs = [];
   const assertNotCancelled = typeof options.assertNotCancelled === 'function'
     ? options.assertNotCancelled
     : () => {};
@@ -178,6 +181,7 @@ async function scanDirectory(dirPath, includeSubfolders, onProgress, options = {
       entries = await readDir(currentDir, { withFileTypes: true });
     } catch (err) {
       summary.skippedDirectoryCount += 1;
+      skippedDirs.push(currentDir);
       if (summary.skippedDirectorySamples.length < 5) {
         summary.skippedDirectorySamples.push({
           path: currentDir,
@@ -268,7 +272,7 @@ async function scanDirectory(dirPath, includeSubfolders, onProgress, options = {
   assertNotCancelled();
   progressReporter.flush();
   return visitedDirs
-    ? { videos, visitedDirs, incompleteDirs: Array.from(incompleteDirs), summary, followedLinks: Array.from(followedLinks, ([link, target]) => ({ link, target })) }
+    ? { videos, visitedDirs, incompleteDirs: Array.from(incompleteDirs), skippedDirs, summary, followedLinks: Array.from(followedLinks, ([link, target]) => ({ link, target })) }
     : videos;
 }
 

@@ -84,7 +84,7 @@ function toMediaProbeInput(video: Video): MediaProbeVideoInput {
   };
 }
 
-function normalizeScanResult(result: ScanDirectoryResult): { videos: Video[]; summary?: ScanSummary } {
+function normalizeScanResult(result: ScanDirectoryResult): { videos: Video[]; summary?: ScanSummary; offlineFolders?: string[] } {
   return Array.isArray(result) ? { videos: result } : result;
 }
 
@@ -668,13 +668,17 @@ export default function App() {
       // ADR-0008: show what the cache knows at once, then walk the folders in the background.
       // shortcut: only a fresh open uses the cache; adding or rescanning a folder still waits for the walk.
       let cachedCount = 0;
+      // Loaded folders, or folders inside them, that could not be reached (roadmap L.4).
+      const offlineFolders: string[] = [];
       let cachedProcessing = Promise.resolve();
       if (!preserveExisting) {
         const cachedGroups = [];
         // One at a time: each load starts a new scan generation in main, which supersedes a load in flight.
         for (const dirPath of dirPaths) {
-          const cached = await window.electronAPI.loadCachedFolder(dirPath, includeSubfolders).catch(() => ({ videos: [] }));
-          cachedGroups.push({ dirPath, videos: cached.videos.map(normalizeVideoThumbs) });
+          const cached: { videos: Video[]; reachable?: boolean } = await window.electronAPI.loadCachedFolder(dirPath, includeSubfolders).catch(() => ({ videos: [] }));
+          const offline = cached.reachable === false && cached.videos.length > 0;
+          if (offline) offlineFolders.push(dirPath);
+          cachedGroups.push({ dirPath, videos: cached.videos.map((video) => ({ ...normalizeVideoThumbs(video), ...(offline ? { offline: true } : {}) })) });
         }
         if (scanId !== scanIdRef.current) return;
         const uniqueCachedGroups = uniqueByPath(cachedGroups, new Set());
@@ -683,14 +687,19 @@ export default function App() {
         if (cachedCount > 0) {
           setVideos(cachedVideos);
           setIsScanning(false);
-          useStore.getState().setIsVerifying(true);
-          pushToast({
-            title: dirPaths.length === 1 ? 'Folder loaded' : 'Folders loaded',
-            detail: `${cachedCount} ${cachedCount === 1 ? 'video' : 'videos'} from the last visit. Checking ${folderLabel} for changes.`,
-            kind: 'success',
-            dedupeKey: `scan-loaded:${dirPaths.join('|')}`,
-          });
-          cachedProcessing = processLoadedVideos(uniqueCachedGroups).catch((err) => {
+          const hasReachableFolder = dirPaths.some((dirPath) => !offlineFolders.includes(dirPath));
+          if (hasReachableFolder) {
+            useStore.getState().setIsVerifying(true);
+            pushToast({
+              title: dirPaths.length === 1 ? 'Folder loaded' : 'Folders loaded',
+              detail: `${cachedCount} ${cachedCount === 1 ? 'video' : 'videos'} from the last visit. Checking ${folderLabel} for changes.`,
+              kind: 'success',
+              dedupeKey: `scan-loaded:${dirPaths.join('|')}`,
+            });
+          }
+          // An unreachable folder's videos would only fail, and be remembered as unreadable.
+          const reachableGroups = uniqueCachedGroups.filter((group) => !offlineFolders.includes(group.dirPath));
+          cachedProcessing = processLoadedVideos(reachableGroups).catch((err) => {
             console.warn('[app] Processing the cached videos failed:', err);
           });
         }
@@ -698,9 +707,19 @@ export default function App() {
       const scannedGroups = [];
       const scanSummaries: ScanSummary[] = [];
       for (const dirPath of dirPaths) {
-        const scanResult = normalizeScanResult(await window.electronAPI.scanDirectory(dirPath, includeSubfolders));
+        if (offlineFolders.includes(dirPath)) continue;
+        let scanResult;
+        try {
+          scanResult = normalizeScanResult(await window.electronAPI.scanDirectory(dirPath, includeSubfolders));
+        } catch (err) {
+          // Opened from the cache, a folder that went away keeps its videos as offline; otherwise the scan failed.
+          if (cachedCount === 0 || scanId !== scanIdRef.current) throw err;
+          offlineFolders.push(dirPath);
+          continue;
+        }
         scannedGroups.push({ dirPath, videos: scanResult.videos });
         if (scanResult.summary) scanSummaries.push(scanResult.summary);
+        offlineFolders.push(...(scanResult.offlineFolders ?? []));
       }
       if (scanId !== scanIdRef.current) return;
       const preservedVideos = preserveExisting
@@ -716,8 +735,9 @@ export default function App() {
       });
       const normalizedVideos = normalizedGroups.flatMap((group) => group.videos);
       let groupsToProcess: Array<{ dirPath: string; videos: Video[] }> = normalizedGroups;
+      let offlineCount = 0;
       if (cachedCount > 0) {
-        const verified = mergeVerifiedScan(useStore.getState().videos, normalizedVideos, dirPaths);
+        const verified = mergeVerifiedScan(useStore.getState().videos, normalizedVideos, dirPaths, offlineFolders);
         setVideos(verified.videos, { keepView: true });
         useStore.getState().setIsVerifying(false);
         const freshIds = new Set(verified.fresh.map((video) => video.id));
@@ -728,6 +748,16 @@ export default function App() {
             detail: `${verified.fresh.length} new or changed, ${verified.removedCount} no longer there.`,
             kind: 'info',
             dedupeKey: `scan-verified:${dirPaths.join('|')}`,
+          });
+        }
+        offlineCount = verified.offlineCount;
+        if (offlineCount > 0) {
+          pushToast({
+            title: offlineFolders.length === 1 ? 'A folder is offline' : 'Some folders are offline',
+            detail: `${verified.offlineCount} ${verified.offlineCount === 1 ? 'video is' : 'videos are'} shown from the last visit, dimmed. Example: ${formatRecentPath(offlineFolders[0])}`,
+            kind: 'warning',
+            dedupeKey: `scan-offline:${dirPaths.join('|')}`,
+            durationMs: 8000,
           });
         }
       } else {
@@ -763,7 +793,7 @@ export default function App() {
           durationMs: 8000,
         });
       }
-      if (skippedDirectoryCount > 0) {
+      if (skippedDirectoryCount > 0 && offlineCount === 0) {
         const sample = scanSummaries.flatMap((summary) => summary.skippedDirectorySamples ?? [])[0];
         pushToast({
           title: 'Some folders were skipped',
@@ -775,7 +805,7 @@ export default function App() {
       }
       // Stored duplicate groups come back once the session's videos are known. Not when part of it could
       // not be read: its videos would look deleted and their groups would be pruned for good.
-      if (skippedDirectoryCount === 0 && skippedFileCount === 0 && scanId === scanIdRef.current) {
+      if (skippedDirectoryCount === 0 && skippedFileCount === 0 && offlineFolders.length === 0 && scanId === scanIdRef.current) {
         void useStore.getState().restoreDuplicateResults().then((status) => {
           if (status !== 'outdated') return;
           pushToast({
@@ -791,7 +821,7 @@ export default function App() {
       await processLoadedVideos(groupsToProcess);
       if (scanId === scanIdRef.current) {
         const duplicateConfig = useStore.getState().settings.duplicates;
-        if (duplicateConfig.enabled && duplicateConfig.runAfterScan && window.electronAPI) {
+        if (duplicateConfig.enabled && duplicateConfig.runAfterScan && window.electronAPI && offlineFolders.length === 0) {
           const currentVideos = useStore.getState().videos;
           if (currentVideos.length >= 2) {
             const duplicateRunId = ++duplicateRunIdRef.current;

@@ -913,6 +913,60 @@ describe('App renderer behavior', () => {
     expect(await screen.findByText(/1 new or changed, 1 no longer there/)).toBeTruthy();
   });
 
+  test('shows cached videos as offline without walking or probing when the root folder is unreachable', async () => {
+    const store = getStoreApi();
+    const initialState = store.getInitialState();
+    electron.api.loadCachedFolder.mockResolvedValue({
+      videos: [makeVideo('away')],
+      reachable: false,
+    });
+    store.setState({
+      ...initialState,
+      directory: 'D:\\Media',
+      directories: ['D:\\Media'],
+    }, true);
+
+    render(<App />);
+
+    expect(await screen.findByText('A folder is offline')).toBeTruthy();
+    expect(screen.queryByText(/Checking .* for changes/)).toBeNull();
+    expect(electron.api.scanDirectory).not.toHaveBeenCalled();
+    expect(electron.api.processMetadata).not.toHaveBeenCalled();
+    expect(store.getState().isVerifying).toBe(false);
+    expect(store.getState().videos).toHaveLength(1);
+    expect(store.getState().videos[0].offline).toBe(true);
+  });
+
+  test('keeps cached videos from an offline subfolder marked offline after the walk', async () => {
+    const store = getStoreApi();
+    const initialState = store.getInitialState();
+    store.getState().clearToasts();
+    const ok = makeVideo('ok', {}, 'D:\\MediaSub');
+    const away = makeVideo('away', {}, 'D:\\MediaSub\\Share');
+    electron.api.loadCachedFolder.mockResolvedValue({
+      videos: [ok, away],
+      reachable: true,
+    });
+    electron.api.scanDirectory.mockResolvedValue({
+      videos: [ok],
+      offlineFolders: ['D:\\MediaSub\\Share'],
+    });
+    store.setState({
+      ...initialState,
+      directory: 'D:\\MediaSub',
+      directories: ['D:\\MediaSub'],
+    }, true);
+
+    render(<App />);
+
+    expect(await screen.findByText('A folder is offline')).toBeTruthy();
+    expect(store.getState().isVerifying).toBe(false);
+    expect(store.getState().videos.map((video) => [video.id, Boolean(video.offline)])).toEqual([
+      ['ok', false],
+      ['away', true],
+    ]);
+  });
+
   test('de-duplicates the same video returned by overlapping parent and child scans', async () => {
     const store = getStoreApi();
     const initialState = store.getInitialState();

@@ -990,7 +990,10 @@ opening a cache DB cheaper (schema statements and column checks run on every ope
 - A loaded folder that can't be reached keeps its rows and shows as offline; nothing is pruned for it.
   Pruning rules, including `autoPruneMissingSubfolderCache`, gain this case.
 
-**Decision still open:** how offline videos look.
+**Status: implemented.** Unreachable loaded folders and skipped subfolders keep their cached rows in the
+session and skip cache/registry pruning (`autoPruneMissingSubfolderCache` and `forgetUnlisted`). Their
+videos are dimmed in the grid, Review, and duplicate list views, and cleared back to normal once a walk
+reaches the folder again.
 
 ---
 

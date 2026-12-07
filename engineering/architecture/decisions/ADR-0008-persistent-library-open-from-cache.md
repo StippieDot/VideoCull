@@ -1,6 +1,6 @@
 # ADR-0008: Sessions open from the cache and verify the folders in the background
 
-- **Status:** Accepted, 2026-12-07. Not yet implemented.
+- **Status:** Accepted, 2026-12-07. Implemented.
 - **Related:** [ADR-0004](ADR-0004-single-cache-worker-and-additive-schema.md), [ADR-0005](ADR-0005-processing-outside-react-with-per-run-cancellation.md), [ADR-0007](ADR-0007-main-process-run-ownership.md); roadmap Phase L, [issue #2](https://github.com/StippieDot/VideoCull/issues/2)
 
 ## Context

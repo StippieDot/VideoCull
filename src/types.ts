@@ -12,6 +12,8 @@ export interface VideoReviewUpdate {
 }
 
 export interface Video {
+  /** Its folder could not be reached on the last check; shown from the cache, dimmed (roadmap L.4). */
+  offline?: boolean;
   id: string;
   filename: string;
   path: string;
@@ -71,6 +73,8 @@ export interface ScanSummary {
 export type ScanDirectoryResult = Video[] | {
   videos: Video[];
   summary?: ScanSummary;
+  /** Folders the walk could not list; their cached videos stay, as offline. */
+  offlineFolders?: string[];
 };
 
 export interface ThumbProgress {
@@ -973,7 +977,7 @@ export interface ElectronAPI {
   /** Resolves false when the path was refused or could not be shown. */
   openInExplorer: (filePath: string) => Promise<boolean>;
   /** The cached rows of a folder, shown before the walk; empty when the cache has none to offer. */
-  loadCachedFolder: (dirPath: string, includeSubfolders: boolean) => Promise<{ videos: Video[] }>;
+  loadCachedFolder: (dirPath: string, includeSubfolders: boolean) => Promise<{ videos: Video[]; reachable?: boolean }>;
   scanDirectory: (dirPath: string, includeSubfolders: boolean) => Promise<ScanDirectoryResult>;
   resetLoadedDirectories: () => Promise<boolean>;
   /** Unloads one of several loaded folders without a rescan; false when main refused. */

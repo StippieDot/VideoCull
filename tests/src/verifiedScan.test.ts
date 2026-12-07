@@ -23,6 +23,17 @@ describe('mergeVerifiedScan', () => {
     expect(result.fresh).toEqual([changed]);
   });
 
+  test('keeps the videos of a folder the walk could not reach, marked offline, and clears the mark once reachable', () => {
+    const offline = makeVideo('away', { status: 'keep' }, 'D:\\Media\\Share');
+    const first = mergeVerifiedScan([offline, makeVideo('gone')], [], ['D:\\Media'], ['D:\\Media\\Share']);
+    expect(first.videos).toEqual([{ ...offline, offline: true }]);
+    expect(first.offlineCount).toBe(1);
+    expect(first.removedCount).toBe(1);
+    const back = mergeVerifiedScan(first.videos, [makeVideo('away', {}, 'D:\\Media\\Share')], ['D:\\Media']);
+    expect(back.videos[0].offline).toBeUndefined();
+    expect(back.videos[0].status).toBe('keep');
+  });
+
   test('leaves videos of other loaded folders alone, also at a drive root', () => {
     const other = makeVideo('other', {}, 'E:\\Clips');
     const result = mergeVerifiedScan([other, makeVideo('gone', {}, 'D:')], [], ['D:\\']);

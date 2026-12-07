@@ -70,6 +70,20 @@ test('forgetUnlisted drops videos under the walked folder that the walk did not 
   assert.equal(registry.isKnownPath(elsewhere.path), true);
 });
 
+test('forgetUnlisted keeps videos under offlineFolders', () => {
+  const registry = createLibraryRegistry();
+  const kept = video(root, 'a.mp4', 'ida');
+  const gone = video(root, 'gone.mp4', 'idg');
+  const offlineTop = video(path.join(root, 'Share'), 'top.mp4', 'ido1');
+  const offlineNested = video(path.join(root, 'Share', 'Deep'), 'deep.mp4', 'ido2');
+  registry.recordScanned([kept, gone, offlineTop, offlineNested], new Map());
+  registry.forgetUnlisted(root, true, new Set([kept.path]), [path.join(root, 'Share')]);
+  assert.deepEqual(
+    [kept, gone, offlineTop, offlineNested].map((v) => registry.isKnownPath(v.path)),
+    [true, false, true, true],
+  );
+});
+
 test('loadedRoots is a copy and reset clears everything', () => {
   const registry = createLibraryRegistry();
   registry.addRoot(root);

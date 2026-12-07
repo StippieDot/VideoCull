@@ -1390,16 +1390,16 @@ async function reconcileScannedVideosByFolder(videos, cacheOptions, {
   };
 }
 
-async function pruneMissingDescendantCaches(rootFolder, cacheOptions, includeSubfolders) {
+async function pruneMissingDescendantCaches(rootFolder, cacheOptions, includeSubfolders, offlineFolders = []) {
   if (!includeSubfolders || cacheOptions.autoPruneMissingSubfolderCache === false) {
     return [];
   }
 
-  const knownCacheFolders = await getKnownCacheFolders();
   const missingFolders = await listMissingDescendantCacheFolders({
     rootFolder,
-    knownCacheFolders,
+    knownCacheFolders: await getKnownCacheFolders(),
     statPath: fs.stat,
+    offlineFolders,
   });
 
   if (missingFolders.length === 0) {
@@ -1785,6 +1785,8 @@ ipcMain.handle('load-cached-folder', async (_event, dirPath, includeSubfolders) 
   if (typeof dirPath !== 'string' || !path.isAbsolute(dirPath)) return { videos: [] };
   if (await shouldFollowLinks()) return { videos: [] };
   const sessionToken = processingRuns.beginScan();
+  // An unreachable folder still shows its cached videos, as offline (roadmap L.4).
+  const reachable = await fs.stat(dirPath).then((stats) => stats.isDirectory(), () => false);
   const cacheOptions = await getCacheOptions();
   const folders = (await getKnownCacheFolders()).filter((folderPath) => (
     isSameFolderSync(folderPath, dirPath) || (includeSubfolders && isFolderInsideSync(folderPath, dirPath))
@@ -1817,7 +1819,7 @@ ipcMain.handle('load-cached-folder', async (_event, dirPath, includeSubfolders) 
   currentScanDir = currentScanDir || dirPath;
   libraryRegistry.addRoot(dirPath);
   publishScanCacheRoots(new Set(results.map((result) => result.cacheRootDir)));
-  return { videos: libraryRegistry.recordScanned(videos, new Map()) };
+  return { videos: libraryRegistry.recordScanned(videos, new Map()), reachable };
 });
 
 // 2. Scan directory for video files
@@ -1964,7 +1966,7 @@ ipcMain.handle('scan-directory',(_event, dirPath, includeSubfolders) => powerMan
   });
 
   stageStartedAt = performance.now();
-  const autoPrunedMissingCacheFolders = await pruneMissingDescendantCaches(dirPath, cacheOptions, includeSubfolders);
+  const autoPrunedMissingCacheFolders = await pruneMissingDescendantCaches(dirPath, cacheOptions, includeSubfolders, scanResult?.skippedDirs);
   assertScanCurrent(scanToken);
   recordStageTiming('pruneMissingDescendantCaches', stageStartedAt, { items: autoPrunedMissingCacheFolders.length });
   await flushCacheIndexBatch(activeCacheIndexBatch);
@@ -1980,7 +1982,7 @@ ipcMain.handle('scan-directory',(_event, dirPath, includeSubfolders) => powerMan
   // entry would be paired with itself as a duplicate, and deleting "the copy" deletes the only one.
   const realPathsByPath = new Map(videos.map((video) => [video.path, video.realPath ?? video.path]));
   const sessionVideos = libraryRegistry.recordScanned(merged, realPathsByPath);
-  libraryRegistry.forgetUnlisted(dirPath, Boolean(includeSubfolders), new Set(sessionVideos.map((video) => video.path)));
+  libraryRegistry.forgetUnlisted(dirPath, Boolean(includeSubfolders), new Set(sessionVideos.map((video) => video.path)), scanResult?.skippedDirs);
 
   const scanSnapshot = perfMetrics.finishRun(perfRun, {
     status: 'ok',
@@ -2006,7 +2008,7 @@ ipcMain.handle('scan-directory',(_event, dirPath, includeSubfolders) => powerMan
     counters: scanSnapshot?.counters ?? {},
   });
   currentScanDiagnostics = null;
-  return { videos: sessionVideos, summary: scanSummary };
+  return { videos: sessionVideos, summary: scanSummary, offlineFolders: scanResult?.skippedDirs ?? [] };
   } catch (err) {
     currentScanDiagnostics = null;
     activeCacheIndexBatch = null;

@@ -110,11 +110,13 @@ function createLibraryRegistry() {
      * @param {string} dirPath
      * @param {boolean} includeSubfolders
      * @param {Set<string>} listedPaths
+     * @param {string[]} [offlineFolders] folders the walk could not list: their videos stay known
      */
-    forgetUnlisted(dirPath, includeSubfolders, listedPaths) {
+    forgetUnlisted(dirPath, includeSubfolders, listedPaths, offlineFolders = []) {
       for (const videoPath of [...knownPaths]) {
         if (listedPaths.has(videoPath)) continue;
         const folder = path.dirname(videoPath);
+        if (offlineFolders.some((offline) => isSameFolderSync(folder, offline) || isFolderInsideSync(folder, offline))) continue;
         if (isSameFolderSync(folder, dirPath) || (includeSubfolders && isFolderInsideSync(folder, dirPath))) forget(videoPath);
       }
     },

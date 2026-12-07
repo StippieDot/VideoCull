@@ -313,7 +313,7 @@ const DuplicateRowItem = memo(function DuplicateRowItem({
 
   return (
     <div
-      className={`duplicate-row ${suggestedKeeperId === video.id ? 'keeper' : ''} ${video.status !== 'pending' ? `status-${video.status}` : ''} ${isSelected ? 'selected' : ''} ${isLastInGroup ? 'last-in-group' : ''}`}
+      className={`duplicate-row ${suggestedKeeperId === video.id ? 'keeper' : ''} ${video.status !== 'pending' ? `status-${video.status}` : ''} ${video.offline ? 'offline' : ''} ${isSelected ? 'selected' : ''} ${isLastInGroup ? 'last-in-group' : ''}`}
       onContextMenu={(event) => onOpenVideoContextMenu(event, groupId, video.id)}
     >
       <label className="duplicate-select-cell" title="Select video">

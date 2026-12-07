@@ -420,6 +420,23 @@ describe('cache safety checks', () => {
     assert.deepEqual(missing, ['D:\\Media\\Missing']);
   });
 
+  test('skips offline folders and their descendants when pruning missing caches', windowsPaths, async () => {
+    const missing = await listMissingDescendantCacheFolders({
+      rootFolder: 'D:\\Media',
+      knownCacheFolders: [
+        'D:\\Media\\Offline',
+        'D:\\Media\\Offline\\Sub',
+        'D:\\Media\\Deleted',
+      ],
+      offlineFolders: ['D:\\Media\\Offline'],
+      statPath: async () => {
+        throw Object.assign(new Error('missing'), { code: 'ENOENT' });
+      },
+    });
+
+    assert.deepEqual(missing, ['D:\\Media\\Deleted']);
+  });
+
   test('skips cleanup candidates that still resolve to directories', windowsPaths, async () => {
     const missing = await listMissingDescendantCacheFolders({
       rootFolder: 'D:\\Media',
