@@ -90,11 +90,14 @@ const {
   normalizeReportRoots,
   normalizeReviewStateChanges,
   removeEmptyDeletedVideoFolders,
+  resolveRealPathViaLinks,
+  selectFollowedLinksForFolder,
   isPathWithinDir: isPathWithinDirHelper,
   shouldRememberMediaProbeFailure,
   summarizeMediaProbeError,
   thumbAbsolute,
   thumbRelative,
+  updateFollowedLinksForScan,
   videoForDb,
 } = require('./main-helpers');
 const { isTrustedAppUrl, isTrustedIpcSender, guardIpcMain, lockWebContents } = require('./ipc-guard');
@@ -766,6 +769,7 @@ async function createCacheIndexBatch() {
     distributed,
     knownFolders: new Set((Array.isArray(index.knownFolders) ? index.knownFolders : []).filter(Boolean)),
     knownDistributedPaths: new Set((Array.isArray(distributed.knownDistributedPaths) ? distributed.knownDistributedPaths : []).filter(Boolean)),
+    followedLinks: Array.isArray(index.followedLinks) ? index.followedLinks : [],
     indexDirty: false,
     distributedDirty: false,
   };
@@ -777,6 +781,7 @@ async function flushCacheIndexBatch(batch) {
     await writeJsonFile(CACHE_INDEX_FILE, {
       ...batch.index,
       knownFolders: Array.from(batch.knownFolders),
+      followedLinks: batch.followedLinks,
     });
   }
   if (batch.distributedDirty) {
@@ -988,20 +993,30 @@ function getCacheMigrationMoves(folderPath, fromOptions, toOptions) {
   ];
 }
 
-async function getKnownCacheFolders(loadedDirs = []) {
+async function getKnownCacheIndex(loadedDirs = []) {
   if (activeCacheIndexBatch) {
-    return Array.from(new Set([
-      ...activeCacheIndexBatch.knownFolders,
-      ...activeCacheIndexBatch.knownDistributedPaths,
-      ...loadedDirs,
-    ].filter(Boolean)));
+    return {
+      knownFolders: Array.from(new Set([
+        ...activeCacheIndexBatch.knownFolders,
+        ...activeCacheIndexBatch.knownDistributedPaths,
+        ...loadedDirs,
+      ].filter(Boolean))),
+      followedLinks: activeCacheIndexBatch.followedLinks,
+    };
   }
 
   const index = await readJsonFile(CACHE_INDEX_FILE, { knownFolders: [] });
   const distributed = await readJsonFile(DISTRIBUTED_INDEX_FILE, { knownDistributedPaths: [] });
   const knownFolders = Array.isArray(index.knownFolders) ? index.knownFolders : [];
   const knownDistributedPaths = Array.isArray(distributed.knownDistributedPaths) ? distributed.knownDistributedPaths : [];
-  return Array.from(new Set([...knownFolders, ...knownDistributedPaths, ...loadedDirs].filter(Boolean)));
+  return {
+    knownFolders: Array.from(new Set([...knownFolders, ...knownDistributedPaths, ...loadedDirs].filter(Boolean))),
+    followedLinks: Array.isArray(index.followedLinks) ? index.followedLinks : [],
+  };
+}
+
+async function getKnownCacheFolders(loadedDirs = []) {
+  return (await getKnownCacheIndex(loadedDirs)).knownFolders;
 }
 
 async function getCurrentCacheLocationInfo() {
@@ -1779,17 +1794,21 @@ ipcMain.handle('unload-directory', async (_event, dirPath) => {
 });
 
 // Opens a folder from what the cache already knows, before the walk (ADR-0008). Read-only: no folder
-// registration or cache writes. Returns no videos when the cache has none, or when links are followed
-// (cached rows don't record the file behind a link, which delete must act on).
+// registration or cache writes. Returns no videos when the cache has none; stored followedLinks let
+// cache-first loads serve and safely verify linked videos when followLinks is on, and skip them when off.
 ipcMain.handle('load-cached-folder', async (_event, dirPath, includeSubfolders) => {
   if (typeof dirPath !== 'string' || !path.isAbsolute(dirPath)) return { videos: [] };
-  if (await shouldFollowLinks()) return { videos: [] };
   const sessionToken = processingRuns.beginScan();
   // An unreachable folder still shows its cached videos, as offline (roadmap L.4).
   const reachable = await fs.stat(dirPath).then((stats) => stats.isDirectory(), () => false);
+  const followLinks = await shouldFollowLinks();
   const cacheOptions = await getCacheOptions();
-  const folders = (await getKnownCacheFolders()).filter((folderPath) => (
-    isSameFolderSync(folderPath, dirPath) || (includeSubfolders && isFolderInsideSync(folderPath, dirPath))
+  const { knownFolders, followedLinks: allStoredLinks } = await getKnownCacheIndex();
+  const storedLinks = selectFollowedLinksForFolder(allStoredLinks, dirPath, Boolean(includeSubfolders));
+  const isThroughStoredLink = (candidatePath) => resolveRealPathViaLinks(candidatePath, storedLinks) !== candidatePath;
+  const folders = knownFolders.filter((folderPath) => (
+    (isSameFolderSync(folderPath, dirPath) || (includeSubfolders && isFolderInsideSync(folderPath, dirPath)))
+    && (followLinks || !isThroughStoredLink(folderPath))
   ));
   const loaded = await mapWithConcurrency(folders, getCacheLoadConcurrency(folders.length), async (folderPath) => {
     if (!processingRuns.isScanCurrent(sessionToken)) return null;
@@ -1798,7 +1817,10 @@ ipcMain.handle('load-cached-folder', async (_event, dirPath, includeSubfolders) 
       const { cacheRootDir } = getCachePaths(folderPath, cacheOptions);
       const rows = await cacheService.loadVideos(folderPath, cacheOptions);
       const videos = rows
-        .filter((video) => isSameFolderSync(path.dirname(video.path), folderPath))
+        .filter((video) => (
+          isSameFolderSync(path.dirname(video.path), folderPath)
+          && (followLinks || !isThroughStoredLink(video.path))
+        ))
         .map((video) => ({
           ...video,
           thumbnails: video.thumbnails.map((thumb) => thumbAbsolute(thumb, cacheRootDir)),
@@ -1819,7 +1841,15 @@ ipcMain.handle('load-cached-folder', async (_event, dirPath, includeSubfolders) 
   currentScanDir = currentScanDir || dirPath;
   libraryRegistry.addRoot(dirPath);
   publishScanCacheRoots(new Set(results.map((result) => result.cacheRootDir)));
-  return { videos: libraryRegistry.recordScanned(videos, new Map()), reachable };
+  const realPathsByPath = new Map();
+  if (followLinks && storedLinks.length > 0) {
+    libraryRegistry.recordFollowedLinks(storedLinks);
+    for (const video of videos) {
+      const realPath = resolveRealPathViaLinks(video.path, storedLinks);
+      if (realPath !== video.path) realPathsByPath.set(video.path, realPath);
+    }
+  }
+  return { videos: libraryRegistry.recordScanned(videos, realPathsByPath), reachable };
 });
 
 // 2. Scan directory for video files
@@ -1969,6 +1999,16 @@ ipcMain.handle('scan-directory',(_event, dirPath, includeSubfolders) => powerMan
   const autoPrunedMissingCacheFolders = await pruneMissingDescendantCaches(dirPath, cacheOptions, includeSubfolders, scanResult?.skippedDirs);
   assertScanCurrent(scanToken);
   recordStageTiming('pruneMissingDescendantCaches', stageStartedAt, { items: autoPrunedMissingCacheFolders.length });
+  const linkUpdate = updateFollowedLinksForScan(activeCacheIndexBatch.followedLinks, {
+    dirPath,
+    includeSubfolders: Boolean(includeSubfolders),
+    scannedLinks: scanResult?.followedLinks ?? [],
+    offlineFolders: scanResult?.skippedDirs ?? [],
+  });
+  if (linkUpdate.changed) {
+    activeCacheIndexBatch.followedLinks = linkUpdate.links;
+    activeCacheIndexBatch.indexDirty = true;
+  }
   await flushCacheIndexBatch(activeCacheIndexBatch);
   activeCacheIndexBatch = null;
 
@@ -1976,7 +2016,7 @@ ipcMain.handle('scan-directory',(_event, dirPath, includeSubfolders) => powerMan
   currentScanDir = currentScanDir || dirPath;
   libraryRegistry.addRoot(dirPath);
   publishScanCacheRoots(scanCacheRoots);
-  libraryRegistry.recordFollowedLinks(scanResult?.followedLinks);
+  libraryRegistry.replaceFollowedLinks(dirPath, Boolean(includeSubfolders), scanResult?.followedLinks, scanResult?.skippedDirs);
 
   // A file another loaded folder already reaches (through a link) is listed once; a second
   // entry would be paired with itself as a duplicate, and deleting "the copy" deletes the only one.
@@ -3070,7 +3110,8 @@ ipcMain.handle('migrate-cache-settings', async (_event, _oldSettings, newSetting
         } else {
           await writeJsonFile(DISTRIBUTED_INDEX_FILE, { knownDistributedPaths: [] });
         }
-        await writeJsonFile(CACHE_INDEX_FILE, { knownFolders });
+        const existingIndex = await readJsonFile(CACHE_INDEX_FILE, { knownFolders: [] });
+        await writeJsonFile(CACHE_INDEX_FILE, { ...existingIndex, knownFolders });
         await commitCacheLocationSettings(newSettings);
       },
       onCleanupError: (error, move) => {

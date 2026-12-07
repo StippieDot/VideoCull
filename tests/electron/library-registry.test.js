@@ -97,3 +97,48 @@ test('loadedRoots is a copy and reset clears everything', () => {
   assert.equal(registry.knownPathCount(), 0);
   assert.equal(registry.hasFollowedLinks(), false);
 });
+
+test('replaceFollowedLinks drops removed in-scope links and keeps out-of-scope or offline links', () => {
+  const registry = createLibraryRegistry();
+  const stale = path.join(root, 'stale');
+  const offline = path.join(root, 'offline', 'link');
+  const outside = path.join(other, 'ext');
+  const fresh = path.join(root, 'fresh');
+  registry.recordFollowedLinks([
+    { link: stale, target: '/t1' },
+    { link: offline, target: '/t2' },
+    { link: outside, target: '/t3' },
+  ]);
+  registry.replaceFollowedLinks(
+    root,
+    true,
+    [{ link: fresh, target: '/t4' }],
+    [path.join(root, 'offline')],
+  );
+  assert.deepEqual(
+    Array.from(registry.followedLinks().entries()),
+    [[offline, '/t2'], [outside, '/t3'], [fresh, '/t4']],
+  );
+});
+
+test('recordScanned releases old realPath ownership when a path target changes or becomes a regular file', () => {
+  const registry = createLibraryRegistry();
+  const linkPath = path.join(root, 'x.mp4');
+  const real1 = path.resolve('/elsewhere/one.mp4');
+  const real2 = path.resolve('/elsewhere/two.mp4');
+  const second = video(other, 'other.mp4', 'id2');
+
+  registry.recordScanned([video(root, 'x.mp4', 'id1')], new Map([[linkPath, real1]]));
+  assert.equal(registry.scannedRealPathFor(linkPath), real1);
+
+  // Target changed to real2: real1 is released.
+  registry.recordScanned([video(root, 'x.mp4', 'id1')], new Map([[linkPath, real2]]));
+  assert.equal(registry.scannedRealPathFor(linkPath), real2);
+  assert.equal(registry.recordScanned([second], new Map([[second.path, real1]])).length, 1);
+
+  // Replaced by a regular file at linkPath: real2 is released.
+  registry.recordScanned([video(root, 'x.mp4', 'id1')], new Map());
+  assert.equal(registry.scannedRealPathFor(linkPath), undefined);
+  const third = video(other, 'third.mp4', 'id3');
+  assert.equal(registry.recordScanned([third], new Map([[third.path, real2]])).length, 1);
+});

@@ -197,7 +197,13 @@ function createFileOpsDelete(deps) {
 
     const outcomes = await mapWithConcurrency(ready, 5, async (/** @type {string} */ filePath) => {
       // A file link only removes the link; the video that was reviewed is the real file.
-      const realPath = libraryRegistry.scannedRealPathFor(filePath) ?? filePath;
+      const scannedRealPath = libraryRegistry.scannedRealPathFor(filePath);
+      // Never delete an unverified file symlink itself (e.g. a legacy cache row loaded before followedLinks
+      // was recorded); the reviewed target file must be known first.
+      if (!scannedRealPath && await fs.lstat(filePath).then((/** @type {any} */ stats) => stats.isSymbolicLink(), () => false)) {
+        return { path: filePath, success: false, error: IDENTITY_FAILURE_MESSAGES.unverifiable, reason: 'unverifiable', method };
+      }
+      const realPath = scannedRealPath ?? filePath;
       const identity = await checkFileIdentityAtPath({
         filePath: realPath,
         expectedIdentity: libraryRegistry.identityFor(filePath),

@@ -75,6 +75,22 @@ function createLibraryRegistry() {
     recordFollowedLinks(links) {
       for (const { link, target } of links ?? []) followedLinks.set(link, target);
     },
+    /**
+     * Replaces the followed links recorded under `dirPath` after a walk, keeping links in
+     * folders the walk could not list (`offlineFolders`).
+     * @param {string} dirPath
+     * @param {boolean} includeSubfolders
+     * @param {Array<{ link: string, target: string }> | undefined} links
+     * @param {string[]} [offlineFolders]
+     */
+    replaceFollowedLinks(dirPath, includeSubfolders, links, offlineFolders = []) {
+      for (const link of [...followedLinks.keys()]) {
+        const inScope = isSameFolderSync(path.dirname(link), dirPath) || (includeSubfolders && isFolderInsideSync(link, dirPath));
+        const isOffline = offlineFolders.some((offline) => isSameFolderSync(link, offline) || isFolderInsideSync(link, offline));
+        if (inScope && !isOffline) followedLinks.delete(link);
+      }
+      for (const { link, target } of links ?? []) followedLinks.set(link, target);
+    },
     hasFollowedLinks: () => followedLinks.size > 0,
     followedLinks: () => followedLinks,
     /**
@@ -98,8 +114,13 @@ function createLibraryRegistry() {
         knownPaths.add(video.path);
         idsByPath.set(video.path, video.id);
         identitiesByPath.set(video.path, video.fileIdentity);
-        const realPath = scannedRealPaths.get(video.path);
-        if (realPath && realPath !== video.path) realPathsByPath.set(video.path, realPath);
+        const previousReal = realPathsByPath.get(video.path);
+        const nextReal = scannedRealPaths.get(video.path);
+        if (previousReal && pathKey(previousReal) !== pathKey(nextReal ?? video.path)) {
+          realPathOwners.delete(pathKey(previousReal));
+        }
+        if (nextReal && nextReal !== video.path) realPathsByPath.set(video.path, nextReal);
+        else realPathsByPath.delete(video.path);
       }
       return kept;
     },

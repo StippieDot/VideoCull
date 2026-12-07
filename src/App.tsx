@@ -666,43 +666,44 @@ export default function App() {
     }
     try {
       // ADR-0008: show what the cache knows at once, then walk the folders in the background.
-      // shortcut: only a fresh open uses the cache; adding or rescanning a folder still waits for the walk.
       let cachedCount = 0;
       // Loaded folders, or folders inside them, that could not be reached (roadmap L.4).
       const offlineFolders: string[] = [];
       let cachedProcessing = Promise.resolve();
-      if (!preserveExisting) {
-        const cachedGroups = [];
-        // One at a time: each load starts a new scan generation in main, which supersedes a load in flight.
-        for (const dirPath of dirPaths) {
-          const cached: { videos: Video[]; reachable?: boolean } = await window.electronAPI.loadCachedFolder(dirPath, includeSubfolders).catch(() => ({ videos: [] }));
-          const offline = cached.reachable === false && cached.videos.length > 0;
-          if (offline) offlineFolders.push(dirPath);
-          cachedGroups.push({ dirPath, videos: cached.videos.map((video) => ({ ...normalizeVideoThumbs(video), ...(offline ? { offline: true } : {}) })) });
-        }
-        if (scanId !== scanIdRef.current) return;
-        const uniqueCachedGroups = uniqueByPath(cachedGroups, new Set());
-        const cachedVideos = uniqueCachedGroups.flatMap((group) => group.videos);
-        cachedCount = cachedVideos.length;
-        if (cachedCount > 0) {
-          setVideos(cachedVideos);
-          setIsScanning(false);
-          const hasReachableFolder = dirPaths.some((dirPath) => !offlineFolders.includes(dirPath));
-          if (hasReachableFolder) {
-            useStore.getState().setIsVerifying(true);
-            pushToast({
-              title: dirPaths.length === 1 ? 'Folder loaded' : 'Folders loaded',
-              detail: `${cachedCount} ${cachedCount === 1 ? 'video' : 'videos'} from the last visit. Checking ${folderLabel} for changes.`,
-              kind: 'success',
-              dedupeKey: `scan-loaded:${dirPaths.join('|')}`,
-            });
-          }
-          // An unreachable folder's videos would only fail, and be remembered as unreadable.
-          const reachableGroups = uniqueCachedGroups.filter((group) => !offlineFolders.includes(group.dirPath));
-          cachedProcessing = processLoadedVideos(reachableGroups).catch((err) => {
-            console.warn('[app] Processing the cached videos failed:', err);
+      const cachedGroups = [];
+      // One at a time: each load starts a new scan generation in main, which supersedes a load in flight.
+      for (const dirPath of dirPaths) {
+        const cached: { videos: Video[]; reachable?: boolean } = await window.electronAPI.loadCachedFolder(dirPath, includeSubfolders).catch(() => ({ videos: [] }));
+        const offline = cached.reachable === false && cached.videos.length > 0;
+        if (offline) offlineFolders.push(dirPath);
+        cachedGroups.push({ dirPath, videos: cached.videos.map((video) => ({ ...normalizeVideoThumbs(video), ...(offline ? { offline: true } : {}) })) });
+      }
+      if (scanId !== scanIdRef.current) return;
+      const existingVideos = preserveExisting ? useStore.getState().videos : [];
+      const uniqueCachedGroups = uniqueByPath(
+        cachedGroups,
+        new Set(existingVideos.map((video) => normalizeFolder(video.path))),
+      );
+      const cachedVideos = uniqueCachedGroups.flatMap((group) => group.videos);
+      cachedCount = cachedVideos.length;
+      if (cachedCount > 0) {
+        setVideos(preserveExisting ? [...existingVideos, ...cachedVideos] : cachedVideos, preserveExisting ? { keepView: true } : undefined);
+        setIsScanning(false);
+        const hasReachableFolder = dirPaths.some((dirPath) => !offlineFolders.includes(dirPath));
+        if (hasReachableFolder) {
+          useStore.getState().setIsVerifying(true);
+          pushToast({
+            title: dirPaths.length === 1 ? 'Folder loaded' : 'Folders loaded',
+            detail: `${cachedCount} ${cachedCount === 1 ? 'video' : 'videos'} from the last visit. Checking ${folderLabel} for changes.`,
+            kind: 'success',
+            dedupeKey: `scan-loaded:${dirPaths.join('|')}`,
           });
         }
+        // An unreachable folder's videos would only fail, and be remembered as unreadable.
+        const reachableGroups = uniqueCachedGroups.filter((group) => !offlineFolders.includes(group.dirPath));
+        cachedProcessing = processLoadedVideos(reachableGroups).catch((err) => {
+          console.warn('[app] Processing the cached videos failed:', err);
+        });
       }
       const scannedGroups = [];
       const scanSummaries: ScanSummary[] = [];
@@ -1291,6 +1292,7 @@ export default function App() {
     // or it would add the removed folder's videos back when it finishes.
     const droppedInPlace = rootsToScan.length === 0 &&
       !useStore.getState().isScanning &&
+      !useStore.getState().isVerifying &&
       previous.includeSubfolders === includeSubfolders &&
       useStore.getState().videos.every((video) => directories.some((root) => isFolderInside(video.path, root)));
     if (droppedInPlace) return;

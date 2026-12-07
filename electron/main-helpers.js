@@ -401,6 +401,71 @@ function isSameFolderSync(a, b) {
   return pathKey(a) === pathKey(b);
 }
 
+function sanitizeFollowedLinks(links) {
+  if (!Array.isArray(links)) return [];
+  return links.filter((entry) => (
+    entry
+    && typeof entry.link === 'string'
+    && entry.link.length > 0
+    && typeof entry.target === 'string'
+    && entry.target.length > 0
+  ));
+}
+
+function isLinkInFolderScope(linkPath, dirPath, includeSubfolders) {
+  return isSameFolderSync(path.dirname(linkPath), dirPath)
+    || (Boolean(includeSubfolders) && isFolderInsideSync(linkPath, dirPath));
+}
+
+function selectFollowedLinksForFolder(storedLinks, dirPath, includeSubfolders) {
+  return sanitizeFollowedLinks(storedLinks)
+    .filter((entry) => isLinkInFolderScope(entry.link, dirPath, includeSubfolders));
+}
+
+function updateFollowedLinksForScan(existingLinks, {
+  dirPath,
+  includeSubfolders,
+  scannedLinks,
+  offlineFolders = [],
+}) {
+  const cleanExisting = sanitizeFollowedLinks(existingLinks);
+  const cleanScanned = sanitizeFollowedLinks(scannedLinks);
+  const isOffline = (link) => offlineFolders.some((offline) => isSameFolderSync(link, offline) || isFolderInsideSync(link, offline));
+
+  const existingByKey = new Map(cleanExisting.map((entry) => [pathKey(entry.link), entry]));
+  const mergedByKey = new Map();
+  for (const entry of cleanExisting) {
+    if (!isLinkInFolderScope(entry.link, dirPath, includeSubfolders) || isOffline(entry.link)) {
+      mergedByKey.set(pathKey(entry.link), entry);
+    }
+  }
+  for (const entry of cleanScanned) {
+    mergedByKey.set(pathKey(entry.link), entry);
+  }
+
+  const changed = mergedByKey.size !== existingByKey.size || Array.from(mergedByKey.entries()).some(([key, entry]) => {
+    const prev = existingByKey.get(key);
+    return !prev || pathKey(prev.target) !== pathKey(entry.target);
+  });
+  return { links: Array.from(mergedByKey.values()), changed };
+}
+
+function resolveRealPathViaLinks(filePath, followedLinks) {
+  let best = null;
+  let bestLength = -1;
+  for (const entry of sanitizeFollowedLinks(followedLinks)) {
+    if (!isSameFolderSync(filePath, entry.link) && !isFolderInsideSync(filePath, entry.link)) continue;
+    const linkLength = path.resolve(entry.link).length;
+    if (linkLength > bestLength) {
+      best = entry;
+      bestLength = linkLength;
+    }
+  }
+  if (!best) return filePath;
+  if (isSameFolderSync(filePath, best.link)) return best.target;
+  return path.join(best.target, path.relative(path.resolve(best.link), path.resolve(filePath)));
+}
+
 function isMissingPathError(err) {
   return err?.code === 'ENOENT' || err?.code === 'ENOTDIR';
 }
@@ -602,8 +667,11 @@ module.exports = {
   normalizeReportRoots,
   normalizeReviewStateChanges,
   removeEmptyDeletedVideoFolders,
+  resolveRealPathViaLinks,
+  selectFollowedLinksForFolder,
   summarizeMediaProbeError,
   thumbAbsolute,
   thumbRelative,
+  updateFollowedLinksForScan,
   videoForDb,
 };

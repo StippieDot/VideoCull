@@ -31,10 +31,13 @@ const {
   normalizeReportRoots,
   normalizeReviewStateChanges,
   removeEmptyDeletedVideoFolders,
+  resolveRealPathViaLinks,
+  selectFollowedLinksForFolder,
   shouldRememberMediaProbeFailure,
   summarizeMediaProbeError,
   thumbAbsolute,
   thumbRelative,
+  updateFollowedLinksForScan,
   videoForDb,
 } = require('../../electron/main-helpers');
 
@@ -775,5 +778,52 @@ describe('containment through links', () => {
     } finally {
       realpath.mockRestore();
     }
+  });
+
+  test('resolves, selects, and updates stored followed links across scans', windowsPaths, () => {
+    const links = [
+      { link: 'D:\\Media\\linked', target: 'E:\\Shared' },
+      { link: 'D:\\Media\\linked\\nested.mp4', target: 'F:\\Vault\\nested.mp4' },
+      { link: 'D:\\Media\\clip.mp4', target: 'G:\\Clip\\clip.mp4' },
+      { link: 'D:\\Media\\sub\\deep', target: 'H:\\Deep' },
+      { link: 'C:\\Other\\ext', target: 'H:\\Ext' },
+    ];
+
+    assert.equal(resolveRealPathViaLinks('D:\\Media\\linked\\sub\\a.mp4', links), 'E:\\Shared\\sub\\a.mp4');
+    assert.equal(resolveRealPathViaLinks('D:\\Media\\linked\\nested.mp4', links), 'F:\\Vault\\nested.mp4');
+    assert.equal(resolveRealPathViaLinks('D:\\Media\\clip.mp4', links), 'G:\\Clip\\clip.mp4');
+    assert.equal(resolveRealPathViaLinks('D:\\Media\\plain.mp4', links), 'D:\\Media\\plain.mp4');
+
+    assert.deepEqual(
+      selectFollowedLinksForFolder(links, 'D:\\Media', false).map((entry) => entry.link),
+      ['D:\\Media\\linked', 'D:\\Media\\clip.mp4'],
+    );
+    assert.deepEqual(
+      selectFollowedLinksForFolder(links, 'D:\\Media', true).map((entry) => entry.link),
+      ['D:\\Media\\linked', 'D:\\Media\\linked\\nested.mp4', 'D:\\Media\\clip.mp4', 'D:\\Media\\sub\\deep'],
+    );
+
+    const same = updateFollowedLinksForScan(links, {
+      dirPath: 'D:\\Media',
+      includeSubfolders: true,
+      scannedLinks: links.slice(0, 4),
+    });
+    assert.equal(same.changed, false);
+
+    const updated = updateFollowedLinksForScan(links, {
+      dirPath: 'D:\\Media',
+      includeSubfolders: true,
+      scannedLinks: [{ link: 'D:\\Media\\linked', target: 'E:\\Shared2' }],
+      offlineFolders: ['D:\\Media\\sub'],
+    });
+    assert.equal(updated.changed, true);
+    assert.deepEqual(
+      updated.links,
+      [
+        { link: 'D:\\Media\\sub\\deep', target: 'H:\\Deep' },
+        { link: 'C:\\Other\\ext', target: 'H:\\Ext' },
+        { link: 'D:\\Media\\linked', target: 'E:\\Shared2' },
+      ],
+    );
   });
 });
