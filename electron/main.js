@@ -1545,7 +1545,10 @@ async function validateCacheSavePayload(dirPath, videos) {
     loadedDirectories: libraryRegistry.loadedRoots(),
     videos,
     isKnownVideoRecord,
-    isPathWithinDir,
+    // By path only: these saves write cache rows keyed by a path the session already knows and never
+    // touch the file. Resolving the file's real path failed on slow drives while the folder check was
+    // reading them, which dropped decisions as "outside the save root".
+    isPathWithinDir: async (videoPath, root) => isFolderInsideSync(videoPath, root),
     onReject: (reason, detail) => {
       if (reason === 'unloaded-directory') {
         log.warn('[save-cache] Rejected save for unloaded directory:', detail);
