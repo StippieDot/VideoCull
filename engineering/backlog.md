@@ -25,6 +25,18 @@ Proposed direction:
 
 An adaptive limit can provide best-effort headroom, but it cannot guarantee smooth playback in external players because VideoCull cannot observe their bitrate or buffering state. The manual processing pause provides a reliable fallback when foreground playback needs the source storage.
 
+### 31. Duplicate detection and Partial Clips silently exit with no matches on large cloud-mounted sessions
+
+- Both Find Duplicates and Find Partial Clips can finish without starting a scan, write nothing to the log, and report "No duplicates found" / "No partial clips found" (`src/App.tsx`). Observed on a cloud-mounted library (~34,164 videos in ~9,839 folders) and on a combined session (~48,520 videos) pairing that library with an SFTP-mounted library (~14,356 videos in ~537 folders), while the SFTP-mounted library alone works normally.
+- Because `find-partial-clips` always logs `[find-partial-clips] Done` or `[find-partial-clips] Failed` once it passes `comparableVideos` (`electron/main.js`), zero log output combined with an empty `ok` result proves both `find-duplicates` and `find-partial-clips` are hitting the `if (safeVideos.length < 2)` early return immediately after `comparableVideos(videos)`.
+- Two issues combine here:
+  - **Silent false empty result and missing diagnostics:** `comparableVideos` drops videos across its four validation gates (`VALID_VIDEO_ID`, `isKnownVideoRecord`, `isPathWithinAnyDir`, `stillLeadsToScannedFile`) without logging, and `safeVideos.length < 2` returns `{ status: 'ok' }`, causing the UI to tell the user no matches exist rather than reporting that videos were rejected.
+  - **Video rejection and startup bottlenecks on large mounted libraries:** `comparableVideos` runs sequential per-video `fs.promises.realpath` checks (`isPathWithinDir` in `electron/main-helpers.js`), silently drops videos on non-`ENOENT` `realpath` errors or unrecorded links when opened from cache before a walk finishes, and `libraryRegistry` (`electron/library-registry.js`) mixes `pathKey`-normalized `realPathOwners` with raw case-sensitive path lookups (risking drops on cache-vs-walk case mismatch or cross-root link ownership). Separately, `loadDuplicateCacheState` (`electron/duplicates.js`) and `readSound` (`electron/partial-clips.js`) open all folder databases sequentially on the single cache worker with no progress updates, thrashing the connection pool on 9,800+ folders and queuing behind the background folder check.
+- Proposed direction:
+  - Log a single summary warning in `comparableVideos` whenever videos are dropped, with counts per rejection gate (input count, accepted count, and per-gate drops), and reproduce on both the cloud-mounted library alone and the combined two-mount session to pinpoint the exact failing gate (including why the SFTP-mounted videos are also dropped in the combined session).
+  - Fix the confirmed rejection root cause and stop returning `{ status: 'ok' }` with empty results when `comparableVideos` rejects the session's videos; surface a clear warning or error instead of "No duplicates found" / "No partial clips found".
+  - Eliminate the redundant sequential `realpath(baseDir)` and per-video `realpath` storm in `comparableVideos` on large remote mounts, and keep `libraryRegistry` path-case handling consistent between cached and walked entries.
+
 ## Medium
 
 ### 4. Renderer video state still scales through whole-array updates
@@ -220,12 +232,13 @@ Small gaps left after stored duplicate results and partial clips shipped:
 
 ## Recommended order
 
-1. Add shared I/O-aware admission across media-analysis pipelines.
-2. Reduce renderer peak memory for very large sessions (item 4).
-3. Narrow high-volume IPC and cache payloads where measurements justify the contract work.
-3a. Decide the photo-support scope question (item 22) before anyone adopts code from the contributor's branch.
-3b. Items 29 and 30 together, after the import prototype measures open time and file size.
-4. Address lower-priority resource bounds, duplicate matching, keeper, and maintenance improvements as demand justifies them. Items 12 and 28 are small and independent.
+1. Diagnose and fix the silent duplicate and partial-clip pre-check exits on large mounted sessions (item 31).
+2. Add shared I/O-aware admission across media-analysis pipelines (item 1).
+3. Reduce renderer peak memory for very large sessions (item 4).
+4. Narrow high-volume IPC and cache payloads where measurements justify the contract work (item 6).
+4a. Decide the photo-support scope question (item 22) before anyone adopts code from the contributor's branch.
+4b. Items 29 and 30 together, after the import prototype measures open time and file size.
+5. Address lower-priority resource bounds, duplicate matching, keeper, and maintenance improvements as demand justifies them. Items 12 and 28 are small and independent.
 
 ## Resolved issues
 
