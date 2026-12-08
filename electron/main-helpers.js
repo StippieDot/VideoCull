@@ -594,8 +594,14 @@ function summarizeMediaProbeError(err) {
 
 // A timeout says the drive was slow or busy, not that the file is unreadable, so the video is
 // probed again on the next scan instead of being skipped as a recent failure.
-function shouldRememberMediaProbeFailure(err) {
-  return err?.code !== 'ETIMEDOUT';
+/**
+ * Whether a failed probe says something about the file itself, so it is stored and not retried soon.
+ * A timeout means a slow drive, and a folder that cannot be reached right now (an offline subfolder of a
+ * session opened from the cache, a dropped share) means the file was never read: neither is stored.
+ */
+async function shouldRememberMediaProbeFailure(err, folderPath, statPath = fs.promises.stat) {
+  if (err?.code === 'ETIMEDOUT') return false;
+  return statPath(folderPath).then((stats) => stats.isDirectory(), () => false);
 }
 
 function normalizeReportRoots(dirPaths) {

@@ -695,10 +695,17 @@ describe('ffprobe error summaries', () => {
     );
   });
 
-  test('does not remember a timed-out probe as a failure, so the next scan retries it', () => {
+  test('does not remember a timed-out probe as a failure, so the next scan retries it', async () => {
+    const reachable = async () => ({ isDirectory: () => true });
     const timeout = Object.assign(new Error('ffprobe.exe timed out after 120000 ms'), { code: 'ETIMEDOUT' });
-    assert.equal(shouldRememberMediaProbeFailure(timeout), false);
-    assert.equal(shouldRememberMediaProbeFailure(new Error('Invalid data found when processing input')), true);
+    assert.equal(await shouldRememberMediaProbeFailure(timeout, 'D:\\media', reachable), false);
+    assert.equal(await shouldRememberMediaProbeFailure(new Error('Invalid data found when processing input'), 'D:\\media', reachable), true);
+  });
+
+  test('does not remember a failed probe when the video\'s folder cannot be reached', async () => {
+    const offline = async () => { throw Object.assign(new Error('no such folder'), { code: 'ENOENT' }); };
+    const failure = new Error('File not available to ffprobe: D:\\media\\a.mp4');
+    assert.equal(await shouldRememberMediaProbeFailure(failure, 'D:\\media', offline), false);
   });
 
   test('labels permission failures clearly', () => {
