@@ -132,12 +132,15 @@ function createLibraryRegistry() {
      * @param {boolean} includeSubfolders
      * @param {Set<string>} listedPaths
      * @param {string[]} [offlineFolders] folders the walk could not list: their videos stay known
+     * @param {string[]} [incompleteFolders] folders listed with files that could not be read: their own
+     *   videos stay known, since an unread file is not a missing one
      */
-    forgetUnlisted(dirPath, includeSubfolders, listedPaths, offlineFolders = []) {
+    forgetUnlisted(dirPath, includeSubfolders, listedPaths, offlineFolders = [], incompleteFolders = []) {
       for (const videoPath of [...knownPaths]) {
         if (listedPaths.has(videoPath)) continue;
         const folder = path.dirname(videoPath);
         if (offlineFolders.some((offline) => isSameFolderSync(folder, offline) || isFolderInsideSync(folder, offline))) continue;
+        if (incompleteFolders.some((incomplete) => isSameFolderSync(folder, incomplete))) continue;
         if (isSameFolderSync(folder, dirPath) || (includeSubfolders && isFolderInsideSync(folder, dirPath))) forget(videoPath);
       }
     },

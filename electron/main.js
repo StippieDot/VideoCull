@@ -2049,7 +2049,7 @@ ipcMain.handle('scan-directory',(_event, dirPath, includeSubfolders) => powerMan
   // entry would be paired with itself as a duplicate, and deleting "the copy" deletes the only one.
   const realPathsByPath = new Map(videos.map((video) => [video.path, video.realPath ?? video.path]));
   const sessionVideos = libraryRegistry.recordScanned(merged, realPathsByPath);
-  libraryRegistry.forgetUnlisted(dirPath, Boolean(includeSubfolders), new Set(sessionVideos.map((video) => video.path)), scanResult?.skippedDirs);
+  libraryRegistry.forgetUnlisted(dirPath, Boolean(includeSubfolders), new Set(sessionVideos.map((video) => video.path)), scanResult?.skippedDirs, scanResult?.incompleteDirs);
 
   const scanSnapshot = perfMetrics.finishRun(perfRun, {
     status: 'ok',
@@ -2075,7 +2075,12 @@ ipcMain.handle('scan-directory',(_event, dirPath, includeSubfolders) => powerMan
     counters: scanSnapshot?.counters ?? {},
   });
   currentScanDiagnostics = null;
-  return { videos: sessionVideos, summary: scanSummary, offlineFolders: scanResult?.skippedDirs ?? [] };
+  return {
+    videos: sessionVideos,
+    summary: scanSummary,
+    offlineFolders: scanResult?.skippedDirs ?? [],
+    incompleteFolders: scanResult?.incompleteDirs ?? [],
+  };
   } catch (err) {
     currentScanDiagnostics = null;
     activeCacheIndexBatch = null;
@@ -2300,7 +2305,7 @@ ipcMain.handle('process-metadata', (_event, videos, dirPath, options = {}) => pr
       const videoFolder = getVideoFolderPath(video);
       failed++;
       deletePendingFolderWrite(pendingMetadataSuccesses, videoFolder, videoId);
-      if (shouldRememberMediaProbeFailure(err)) {
+      if (await shouldRememberMediaProbeFailure(err, videoFolder)) {
         appendPendingFolderWrite(pendingMetadataFailures, videoFolder, { videoId, reason });
         if ((pendingMetadataFailures.get(videoFolder)?.size ?? 0) >= METADATA_DB_BATCH_SIZE) {
           await flushMetadataFolderWrites(videoFolder);

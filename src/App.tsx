@@ -84,7 +84,7 @@ function toMediaProbeInput(video: Video): MediaProbeVideoInput {
   };
 }
 
-function normalizeScanResult(result: ScanDirectoryResult): { videos: Video[]; summary?: ScanSummary; offlineFolders?: string[] } {
+function normalizeScanResult(result: ScanDirectoryResult): { videos: Video[]; summary?: ScanSummary; offlineFolders?: string[]; incompleteFolders?: string[] } {
   return Array.isArray(result) ? { videos: result } : result;
 }
 
@@ -669,6 +669,8 @@ export default function App() {
       let cachedCount = 0;
       // Loaded folders, or folders inside them, that could not be reached (roadmap L.4).
       const offlineFolders: string[] = [];
+      // Folders the walk listed but with files it could not read; their unlisted videos are kept.
+      const incompleteFolders: string[] = [];
       let cachedProcessing = Promise.resolve();
       const cachedGroups = [];
       // One at a time: each load starts a new scan generation in main, which supersedes a load in flight.
@@ -725,6 +727,7 @@ export default function App() {
         scannedGroups.push({ dirPath, videos: scanResult.videos });
         if (scanResult.summary) scanSummaries.push(scanResult.summary);
         offlineFolders.push(...(scanResult.offlineFolders ?? []));
+        incompleteFolders.push(...(scanResult.incompleteFolders ?? []));
       }
       if (scanId !== scanIdRef.current) return;
       const preservedVideos = preserveExisting
@@ -742,7 +745,7 @@ export default function App() {
       let groupsToProcess: Array<{ dirPath: string; videos: Video[] }> = normalizedGroups;
       let offlineCount = 0;
       if (cachedCount > 0) {
-        const verified = mergeVerifiedScan(useStore.getState().videos, normalizedVideos, dirPaths, offlineFolders);
+        const verified = mergeVerifiedScan(useStore.getState().videos, normalizedVideos, dirPaths, offlineFolders, incompleteFolders);
         setVideos(verified.videos, { keepView: true });
         useStore.getState().setIsVerifying(false);
         const freshIds = new Set(verified.fresh.map((video) => video.id));

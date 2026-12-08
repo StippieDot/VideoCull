@@ -70,6 +70,15 @@ test('forgetUnlisted drops videos under the walked folder that the walk did not 
   assert.equal(registry.isKnownPath(elsewhere.path), true);
 });
 
+test('forgetUnlisted keeps the unlisted videos of a folder with unreadable files, but not of its subfolders', () => {
+  const registry = createLibraryRegistry();
+  const unread = video(path.join(root, 'Cloud'), 'a.mp4', 'idu');
+  const nested = video(path.join(root, 'Cloud', 'Sub'), 'n.mp4', 'idn');
+  registry.recordScanned([unread, nested], new Map());
+  registry.forgetUnlisted(root, true, new Set(), [], [path.join(root, 'Cloud')]);
+  assert.deepEqual([unread, nested].map((v) => registry.isKnownPath(v.path)), [true, false]);
+});
+
 test('forgetUnlisted keeps videos under offlineFolders', () => {
   const registry = createLibraryRegistry();
   const kept = video(root, 'a.mp4', 'ida');

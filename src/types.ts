@@ -77,6 +77,8 @@ export type ScanDirectoryResult = Video[] | {
   summary?: ScanSummary;
   /** Folders the walk could not list; their cached videos stay, as offline. */
   offlineFolders?: string[];
+  /** Folders listed with files that could not be read; their own cached videos stay as they are. */
+  incompleteFolders?: string[];
 };
 
 export interface ThumbProgress {

@@ -1,5 +1,5 @@
 import type { Video } from './types';
-import { isFolderInside } from './utils';
+import { getFolderPath, isFolderInside, normalizeFolder } from './utils';
 
 export interface VerifiedScan {
   /** The session's videos after the check: unchanged ones as the store has them, now with any edits made meanwhile. */
@@ -17,10 +17,19 @@ export interface VerifiedScan {
  * its size, so a changed size arrives as removed plus added; a changed modified time keeps the ID and takes
  * the walk's row, whose review state the cache already reset.
  */
-export function mergeVerifiedScan(current: Video[], scanned: Video[], roots: string[], offlineFolders: string[] = []): VerifiedScan {
+export function mergeVerifiedScan(
+  current: Video[],
+  scanned: Video[],
+  roots: string[],
+  offlineFolders: string[] = [],
+  incompleteFolders: string[] = [],
+): VerifiedScan {
   const scannedById = new Map(scanned.map((video) => [video.id, video]));
   const inRoots = (video: Video) => roots.some((root) => isFolderInside(video.path, root));
   const isOffline = (video: Video) => offlineFolders.some((folder) => isFolderInside(video.path, folder));
+  // The walk listed these folders but could not read some files in them: an unread file is not a gone one.
+  const incompleteKeys = new Set(incompleteFolders.map(normalizeFolder));
+  const isUnread = (video: Video) => incompleteKeys.has(normalizeFolder(getFolderPath(video)));
   const placed = new Set<string>();
   const fresh: Video[] = [];
   let removedCount = 0;
@@ -36,6 +45,8 @@ export function mergeVerifiedScan(current: Video[], scanned: Video[], roots: str
       if (isOffline(video)) {
         offlineCount += 1;
         videos.push(video.offline ? video : { ...video, offline: true });
+      } else if (isUnread(video)) {
+        videos.push(video);
       } else {
         removedCount += 1;
       }
