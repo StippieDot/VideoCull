@@ -14,7 +14,7 @@ const identity = { sizeBytes: 10, mtimeMs: 1000, birthtimeMs: null, dev: null, i
 const statsFor = { size: 10, mtimeMs: 1000 };
 const failure = (message, code) => Object.assign(new Error(message), code ? { code } : {});
 
-function setup({ stat = async () => statsFor, trashItem = async () => {}, unlink = async () => {}, busy = [], scanned } = {}) {
+function setup({ stat = async () => statsFor, lstat = async () => ({ isSymbolicLink: () => false }), trashItem = async () => {}, unlink = async () => {}, busy = [], scanned } = {}) {
   const registry = createLibraryRegistry();
   registry.addRoot(root);
   const [videos, realPaths] = scanned ?? [[{ path: filePath, id: 'id-a', fileIdentity: identity }], new Map()];
@@ -27,7 +27,7 @@ function setup({ stat = async () => statsFor, trashItem = async () => {}, unlink
       access: async () => {},
       rm: async (target) => { calls.rm.push(target); },
       unlink: async (target) => { await unlink(target); calls.unlinked.push(target); },
-      lstat: async () => ({ isSymbolicLink: () => false }),
+      lstat,
       rmdir: async () => {},
     },
     shell: { trashItem: async (target) => { await trashItem(target); calls.trashed.push(target); } },
@@ -51,6 +51,20 @@ function setup({ stat = async () => statsFor, trashItem = async () => {}, unlink
   });
   return { ops, registry, calls };
 }
+
+test('a video shown from the cache is not deleted until the folder check has confirmed it', async () => {
+  // Same size and modified time as the cached row, so only the missing identity can stop it.
+  const { ops, registry, calls } = setup({ scanned: [[{ path: filePath, id: 'id-a', fileIdentity: null }], new Map()] });
+  const refused = await ops.batchDelete([filePath]);
+  assert.equal(refused[0].success, false);
+  assert.equal(refused[0].reason, 'not-checked');
+  assert.deepEqual(calls.trashed, []);
+
+  // The walk records the full identity; delete then goes ahead.
+  registry.recordScanned([{ path: filePath, id: 'id-a', fileIdentity: identity }], new Map());
+  const deleted = await ops.batchDelete([filePath]);
+  assert.deepEqual(deleted, [{ path: filePath, success: true, method: 'trash' }]);
+});
 
 test('a trashed video loses its cache rows, thumbnails and place in the session', async () => {
   const { ops, registry, calls } = setup();
@@ -151,6 +165,17 @@ test('a permanent delete unlinks the real path', async () => {
   const [result] = await ops.permanentlyDelete([filePath]);
   assert.deepEqual(result, { path: filePath, success: true, method: 'permanent' });
   assert.deepEqual(calls.unlinked, [filePath]);
+});
+
+test('refuses to delete an unverified file symlink whose target was not recorded', async () => {
+  const { ops, calls } = setup({
+    lstat: async () => ({ isSymbolicLink: () => true }),
+  });
+  const [result] = await ops.batchDelete([filePath]);
+  assert.equal(result.success, false);
+  assert.equal(result.reason, 'unverifiable');
+  assert.deepEqual(calls.trashed, []);
+  assert.deepEqual(calls.unlinked, []);
 });
 
 test('a failed trash reports the error message and reason, and keeps the video in the session', async () => {

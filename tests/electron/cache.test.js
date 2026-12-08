@@ -1054,3 +1054,70 @@ test('thumbnail seek times are stored with the frames and survive a cache save w
     await fs.rm(tempRoot, { recursive: true, force: true });
   }
 });
+
+test('loadCacheVideosReadOnly reads closed DBs without pooling, skips missing DBs, reuses open ones, falls back on old schemas, and rethrows corruption', async (t) => {
+  const setup = await openTempCacheDb(t);
+  if (!setup) return;
+  const { tempRoot, folderPath, db } = setup;
+  const cacheOptions = { mode: 'centralised', defaultCentralRoot: tempRoot };
+
+  try {
+    cache.saveCache(db, [buildCachedVideo('a', path.join(folderPath, 'a.mp4'), { thumbnails: ['thumbs/a/thumb_01.jpg'] })]);
+    cache.closeDb();
+
+    // 1. Reads from a closed DB without increasing opened count.
+    const openedBeforeClosedRead = cache.getDbConnectionStats().opened;
+    const fromClosed = await cache.loadCacheVideosReadOnly(folderPath, cacheOptions);
+    assert.equal(fromClosed.length, 1);
+    assert.equal(fromClosed[0].id, 'a');
+    assert.equal(cache.getDbConnectionStats().opened, openedBeforeClosedRead);
+
+    // 2. Returns [] for a missing DB without creating the DB file or its parent directory.
+    const missingFolder = path.join(tempRoot, 'missing-folder');
+    const missingCacheOptions = { mode: 'centralised', defaultCentralRoot: path.join(tempRoot, 'missing-central') };
+    const missingDbPath = cache.resolveCachePath(missingFolder, missingCacheOptions);
+    assert.deepEqual(await cache.loadCacheVideosReadOnly(missingFolder, missingCacheOptions), []);
+    await assert.rejects(fs.access(missingDbPath));
+    await assert.rejects(fs.access(path.dirname(missingDbPath)));
+
+    // 3. Reuses an already-open pooled DB handle.
+    cache.openDb(folderPath, cacheOptions);
+    const openedWhilePooled = cache.getDbConnectionStats().opened;
+    const fromPool = await cache.loadCacheVideosReadOnly(folderPath, cacheOptions);
+    assert.equal(fromPool.length, 1);
+    assert.equal(cache.getDbConnectionStats().opened, openedWhilePooled);
+    cache.closeDb();
+
+    // 4. Falls back to normal open when an older DB lacks thumbnails.seek_secs.
+    const legacyFolder = path.join(tempRoot, 'legacy-folder');
+    await fs.mkdir(legacyFolder, { recursive: true });
+    const legacyDbPath = cache.resolveCachePath(legacyFolder, cacheOptions);
+    await fs.mkdir(path.dirname(legacyDbPath), { recursive: true });
+    const Database = require('better-sqlite3');
+    const legacyDb = new Database(legacyDbPath);
+    legacyDb.exec(`
+      CREATE TABLE videos (id TEXT PRIMARY KEY, filename TEXT NOT NULL, path TEXT UNIQUE NOT NULL, size_bytes INTEGER, file_date INTEGER, metadata_date INTEGER, duplicate_hash TEXT, status TEXT DEFAULT 'pending', bookmarks TEXT, rating INTEGER DEFAULT 0, favorite INTEGER DEFAULT 0);
+      CREATE TABLE thumbnails (video_id TEXT NOT NULL, idx INTEGER NOT NULL, file_path TEXT NOT NULL, PRIMARY KEY (video_id, idx));
+    `);
+    insertVideo(legacyDb, 'leg', path.join(legacyFolder, 'leg.mp4'));
+    legacyDb.prepare('INSERT INTO thumbnails (video_id, idx, file_path) VALUES (?, 0, ?)').run('leg', 'thumbs/leg/thumb_01.jpg');
+    legacyDb.close();
+
+    const fromLegacy = await cache.loadCacheVideosReadOnly(legacyFolder, cacheOptions);
+    assert.equal(fromLegacy.length, 1);
+    assert.equal(fromLegacy[0].id, 'leg');
+    assert.deepEqual(fromLegacy[0].thumbnails, ['thumbs/leg/thumb_01.jpg']);
+    cache.closeDb();
+
+    // 5. Rethrows on a corrupt DB file instead of opening it read-write.
+    const corruptFolder = path.join(tempRoot, 'corrupt-folder');
+    const corruptDbPath = cache.resolveCachePath(corruptFolder, cacheOptions);
+    await fs.mkdir(path.dirname(corruptDbPath), { recursive: true });
+    await fs.writeFile(corruptDbPath, 'not a sqlite db');
+    await assert.rejects(cache.loadCacheVideosReadOnly(corruptFolder, cacheOptions));
+    assert.equal(await fs.readFile(corruptDbPath, 'utf8'), 'not a sqlite db');
+  } finally {
+    cache.closeDb();
+    await fs.rm(tempRoot, { recursive: true, force: true });
+  }
+});

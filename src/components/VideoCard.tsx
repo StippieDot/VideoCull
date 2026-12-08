@@ -118,7 +118,7 @@ export default function VideoCard({ video, style, isSelected = false, showSelect
   return (
     <div
       ref={cardRef}
-      className={`video-card ${statusClass} ${isSelected ? 'card-selected' : ''} ${features.favorites ? 'has-favorite-control' : ''} ${showSelectionControls ? 'has-selection-control' : ''}`}
+      className={`video-card ${statusClass} ${video.offline ? 'card-offline' : ''} ${isSelected ? 'card-selected' : ''} ${features.favorites ? 'has-favorite-control' : ''} ${showSelectionControls ? 'has-selection-control' : ''}`}
       style={style}
       onMouseDown={(e) => {
         if (e.shiftKey) e.preventDefault();
@@ -178,7 +178,7 @@ export default function VideoCard({ video, style, isSelected = false, showSelect
       </div>
 
       <div className="card-info">
-        <p className="card-filename" title={video.filename}>
+        <p className="card-filename" title={video.offline ? `${video.filename} (offline)` : video.filename}>
           {video.filename}
         </p>
         <div className="card-meta">

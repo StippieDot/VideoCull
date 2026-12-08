@@ -129,6 +129,11 @@
   -webkit-app-region: no-drag;
 }
 
+/* Without a pause button after it (scanning cannot pause), the pill's right edge needs the same room as its left. */
+.title-bar-status-button:last-child {
+  padding-right: 10px;
+}
+
 .title-bar-status-button:hover,
 .title-bar-status-button:focus-visible,
 .title-bar-status-button[aria-expanded="true"] {

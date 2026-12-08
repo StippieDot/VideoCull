@@ -75,6 +75,22 @@ function createLibraryRegistry() {
     recordFollowedLinks(links) {
       for (const { link, target } of links ?? []) followedLinks.set(link, target);
     },
+    /**
+     * Replaces the followed links recorded under `dirPath` after a walk, keeping links in
+     * folders the walk could not list (`offlineFolders`).
+     * @param {string} dirPath
+     * @param {boolean} includeSubfolders
+     * @param {Array<{ link: string, target: string }> | undefined} links
+     * @param {string[]} [offlineFolders]
+     */
+    replaceFollowedLinks(dirPath, includeSubfolders, links, offlineFolders = []) {
+      for (const link of [...followedLinks.keys()]) {
+        const inScope = isSameFolderSync(path.dirname(link), dirPath) || (includeSubfolders && isFolderInsideSync(link, dirPath));
+        const isOffline = offlineFolders.some((offline) => isSameFolderSync(link, offline) || isFolderInsideSync(link, offline));
+        if (inScope && !isOffline) followedLinks.delete(link);
+      }
+      for (const { link, target } of links ?? []) followedLinks.set(link, target);
+    },
     hasFollowedLinks: () => followedLinks.size > 0,
     followedLinks: () => followedLinks,
     /**
@@ -98,12 +114,36 @@ function createLibraryRegistry() {
         knownPaths.add(video.path);
         idsByPath.set(video.path, video.id);
         identitiesByPath.set(video.path, video.fileIdentity);
-        const realPath = scannedRealPaths.get(video.path);
-        if (realPath && realPath !== video.path) realPathsByPath.set(video.path, realPath);
+        const previousReal = realPathsByPath.get(video.path);
+        const nextReal = scannedRealPaths.get(video.path);
+        if (previousReal && pathKey(previousReal) !== pathKey(nextReal ?? video.path)) {
+          realPathOwners.delete(pathKey(previousReal));
+        }
+        if (nextReal && nextReal !== video.path) realPathsByPath.set(video.path, nextReal);
+        else realPathsByPath.delete(video.path);
       }
       return kept;
     },
     forget,
+    /**
+     * After a walk of `dirPath`: forgets the videos under it the walk did not list, such as cached
+     * rows shown before the walk (ADR-0008) whose files are gone.
+     * @param {string} dirPath
+     * @param {boolean} includeSubfolders
+     * @param {Set<string>} listedPaths
+     * @param {string[]} [offlineFolders] folders the walk could not list: their videos stay known
+     * @param {string[]} [incompleteFolders] folders listed with files that could not be read: their own
+     *   videos stay known, since an unread file is not a missing one
+     */
+    forgetUnlisted(dirPath, includeSubfolders, listedPaths, offlineFolders = [], incompleteFolders = []) {
+      for (const videoPath of [...knownPaths]) {
+        if (listedPaths.has(videoPath)) continue;
+        const folder = path.dirname(videoPath);
+        if (offlineFolders.some((offline) => isSameFolderSync(folder, offline) || isFolderInsideSync(folder, offline))) continue;
+        if (incompleteFolders.some((incomplete) => isSameFolderSync(folder, incomplete))) continue;
+        if (isSameFolderSync(folder, dirPath) || (includeSubfolders && isFolderInsideSync(folder, dirPath))) forget(videoPath);
+      }
+    },
     /** @param {string} filePath */
     isKnownPath: (filePath) => knownPaths.has(filePath),
     knownPathCount: () => knownPaths.size,

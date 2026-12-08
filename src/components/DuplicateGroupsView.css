@@ -301,6 +301,11 @@
   background: rgba(142, 117, 255, 0.09);
 }
 
+.duplicate-row.offline {
+  opacity: 0.55;
+  filter: grayscale(55%);
+}
+
 .duplicate-select-cell {
   display: flex;
   align-items: center;

@@ -99,6 +99,10 @@ function createCacheConnectionManager({
     return waiters.splice(bestIndex, 1)[0];
   }
 
+  function peek(key) {
+    return entries.get(key)?.db ?? null;
+  }
+
   function acquireNow(key, opener) {
     const existing = entries.get(key);
     if (existing) {
@@ -222,6 +226,7 @@ function createCacheConnectionManager({
 
   return {
     acquire,
+    peek,
     release,
     openUnleased,
     close,

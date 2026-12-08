@@ -15,6 +15,8 @@ export interface ProcessingInputs {
   isFindingDuplicates: boolean;
   duplicateProgress: DuplicateProgress | null;
   isScanning: boolean;
+  /** A session opened from the cache while its folders are walked for changes. */
+  isVerifying?: boolean;
   scanProgress: ScanProgress;
 }
 
@@ -46,8 +48,11 @@ export function listProcessingJobs(state: ProcessingInputs): ProcessingJob[] {
       fraction: total > 0 ? current / total : null,
     });
   }
-  if (state.isScanning) {
-    jobs.push({ id: 'scan', label: 'Scanning', detail: `${state.scanProgress.found.toLocaleString()} found`, fraction: null });
+  if (state.isScanning || state.isVerifying) {
+    const label = state.scanProgress.opening ? 'Opening folder' : state.isScanning ? 'Scanning' : 'Checking folders for changes';
+    // No count before the first video: while the cache opens, the walk has not reported anything yet.
+    const { found } = state.scanProgress;
+    jobs.push({ id: 'scan', label, detail: found > 0 ? `${found.toLocaleString()} found` : '', fraction: null });
   }
   return jobs;
 }

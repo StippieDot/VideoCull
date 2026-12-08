@@ -1156,6 +1156,7 @@ const useStore = create<VideoStore>((set, get) => ({
 
   // ── Scanning ──
   isScanning: false,
+  isVerifying: false,
   scanProgress: { found: 0, currentFile: '' },
   isDeleting: false,
 
@@ -1471,7 +1472,7 @@ const useStore = create<VideoStore>((set, get) => ({
     saveSettingsQuietly(nextSettings);
   },
 
-  setVideos: (videos: Video[]) => {
+  setVideos: (videos: Video[], options: { keepView?: boolean } = {}) => {
     const previousVideos = get().videos;
     const shouldClearDuplicates = !sameVideoIdentitySet(previousVideos, videos);
     const orderedVideos = videos.map((video) => {
@@ -1500,12 +1501,16 @@ const useStore = create<VideoStore>((set, get) => ({
         partialClipsMode: false,
         duplicateGroupsMode: false,
         duplicateFilter: false,
-        reviewMode: false,
-        reviewIndex: 0,
-        reviewScopeIds: null,
-        activeReviewVideoPath: null,
-        gridSelectionIds: new Set(),
-        gridSelectionAnchorId: null,
+        ...(options.keepView ? {
+          gridSelectionIds: new Set([...get().gridSelectionIds].filter((id) => nextVideos.some((video) => video.id === id))),
+        } : {
+          reviewMode: false,
+          reviewIndex: 0,
+          reviewScopeIds: null,
+          activeReviewVideoPath: null,
+          gridSelectionIds: new Set(),
+          gridSelectionAnchorId: null,
+        }),
       } : {}),
     });
   },
@@ -1743,6 +1748,7 @@ const useStore = create<VideoStore>((set, get) => ({
 
   // ── Scanning state ──
   setIsScanning: (isScanning: boolean) => set({ isScanning }),
+  setIsVerifying: (isVerifying: boolean) => set({ isVerifying }),
   setIsDeleting: (isDeleting: boolean) => set({ isDeleting }),
   setScanProgress: (scanProgress: ScanProgress) => set({ scanProgress }),
   setIsGenerating: (isGenerating: boolean) => set({ isGenerating }),

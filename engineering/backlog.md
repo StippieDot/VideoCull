@@ -230,6 +230,13 @@ Small gaps left after stored duplicate results and partial clips shipped:
 - Once bookmark clips can join segments into one video (roadmap: Clips), investigate replacing the longest video's stretch with the better clip's footage: the partial clip search already knows where the clip sits on the longest video's timeline, to within a word of sound (about 0.12 s).
 - Open questions: matching resolution, frame rate and audio across the joined parts (re-encode or not), and how to show the result before the originals are marked.
 
+### 32. A replacement file with the same size and modified time keeps the old review decision
+
+- The cache keeps a video's review state while its path, size and modified time are unchanged (the upsert in `electron/cache.js`; `mergeVerifiedScan` in `src/verifiedScan.ts` follows the same rule). A different file put in its place with an identical size and modified time inherits the old Keep or Delete decision, and **Delete all** deletes it.
+- The delete identity check does not catch this: it compares against the identity the scan recorded, which is already the replacement's.
+- Rare in practice: the realistic case is the same file copied back with its date kept, where keeping the decision is correct.
+- Fix: store a stronger identity in the cache (creation time and file ID on disk) and reset review state when it changes. That is a cache schema change affecting every scan; check first whether cloud-mounted drives report these fields reliably.
+
 ## Recommended order
 
 1. Diagnose and fix the silent duplicate and partial-clip pre-check exits on large mounted sessions (item 31).

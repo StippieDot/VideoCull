@@ -542,4 +542,19 @@ describe('ReviewMode behavior', () => {
 
     expect(container.querySelector('.review-mode')?.classList.contains(expectedClass)).toBe(true);
   });
+
+  test('dims the review center when the video belongs to an offline folder', () => {
+    const away = makeVideo('away', { path: 'D:\\Media\\Share\\away.mp4', offline: true });
+    useStore.setState({
+      videos: [away],
+      filteredVideos: [away],
+      reviewMode: true,
+      reviewIndex: 0,
+      reviewScopeIds: ['away'],
+    });
+
+    const { container } = render(<ReviewMode />);
+
+    expect(container.querySelector('.review-mode')?.classList.contains('review-offline')).toBe(true);
+  });
 });

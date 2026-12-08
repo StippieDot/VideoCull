@@ -765,7 +765,7 @@ export default function ReviewMode({ keyboardBlocked = false }: { keyboardBlocke
 
   return (
     <div
-      className={`review-mode ${isPlaying ? 'review-playing' : 'review-preview'} ${statusClass} ${isPlaying && keepReviewControlsVisible ? 'review-controls-persistent' : ''}`}
+      className={`review-mode ${isPlaying ? 'review-playing' : 'review-preview'} ${statusClass} ${video.offline ? 'review-offline' : ''} ${isPlaying && keepReviewControlsVisible ? 'review-controls-persistent' : ''}`}
       style={{ '--review-media-width': `${reviewMediaWidth}px`, '--review-player-width': `${reviewPlayerWidth}px` } as CSSProperties}
     >
       <button className="review-close" onClick={close} title="Close (Esc)">

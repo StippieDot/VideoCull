@@ -65,6 +65,7 @@ export interface DeleteSummary {
 const reasonText = (reason: DeleteFailureReason): string => ({
   changed: 'changed since the scan',
   unverifiable: 'could not be checked',
+  'not-checked': 'not checked yet',
   'out-of-scope': 'outside the loaded folders',
   'in-use': 'in use',
   permission: 'permission denied',

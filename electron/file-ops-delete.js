@@ -15,6 +15,7 @@ const IDENTITY_FAILURE_MESSAGES = {
   changed: 'File changed since it was scanned. Scan again before deleting.',
   'not-found': 'File no longer exists.',
   unverifiable: 'File could not be verified before deleting.',
+  'not-checked': 'Not checked yet. Try again when the folder check has finished.',
 };
 
 /**
@@ -197,10 +198,21 @@ function createFileOpsDelete(deps) {
 
     const outcomes = await mapWithConcurrency(ready, 5, async (/** @type {string} */ filePath) => {
       // A file link only removes the link; the video that was reviewed is the real file.
-      const realPath = libraryRegistry.scannedRealPathFor(filePath) ?? filePath;
+      const scannedRealPath = libraryRegistry.scannedRealPathFor(filePath);
+      // Never delete an unverified file symlink itself (e.g. a legacy cache row loaded before followedLinks
+      // was recorded); the reviewed target file must be known first.
+      if (!scannedRealPath && await fs.lstat(filePath).then((/** @type {any} */ stats) => stats.isSymbolicLink(), () => false)) {
+        return { path: filePath, success: false, error: IDENTITY_FAILURE_MESSAGES.unverifiable, reason: 'unverifiable', method };
+      }
+      // A video shown from the cache has no identity until the folder walk confirms it (ADR-0008).
+      const expectedIdentity = libraryRegistry.identityFor(filePath);
+      if (!expectedIdentity) {
+        return { path: filePath, success: false, error: IDENTITY_FAILURE_MESSAGES['not-checked'], reason: 'not-checked', method };
+      }
+      const realPath = scannedRealPath ?? filePath;
       const identity = await checkFileIdentityAtPath({
         filePath: realPath,
-        expectedIdentity: libraryRegistry.identityFor(filePath),
+        expectedIdentity,
         statPath: fs.stat,
       });
       if (!identity.ok) {

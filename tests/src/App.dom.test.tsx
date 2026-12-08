@@ -203,6 +203,7 @@ function createElectronApiMock() {
     cancelDuplicateDetection: vi.fn().mockResolvedValue(undefined),
     resetLoadedDirectories: vi.fn().mockResolvedValue(undefined),
     unloadDirectory: vi.fn().mockResolvedValue(true),
+    loadCachedFolder: vi.fn().mockResolvedValue({ videos: [] }),
     scanDirectory: vi.fn().mockResolvedValue([]),
     processMetadata: vi.fn().mockResolvedValue(true),
     generateThumbnails: vi.fn().mockResolvedValue(true),
@@ -885,6 +886,147 @@ describe('App renderer behavior', () => {
     expect(screen.getByText(/1 folder could not be scanned/i)).toBeTruthy();
   });
 
+  test('opens from the cache, keeps a decision made during the check and applies what the walk found', async () => {
+    const store = getStoreApi();
+    const initialState = store.getInitialState();
+    let finishWalk: (videos: ReturnType<typeof makeVideo>[]) => void = () => {};
+    electron.api.loadCachedFolder.mockResolvedValue({ videos: [makeVideo('kept'), makeVideo('gone')] });
+    electron.api.scanDirectory.mockImplementation(() => new Promise((resolve) => { finishWalk = resolve; }));
+    store.setState({
+      ...initialState,
+      directory: 'D:\\Media',
+      directories: ['D:\\Media'],
+    }, true);
+
+    render(<App />);
+
+    await waitFor(() => expect(store.getState().videos.map((video) => video.id)).toEqual(['kept', 'gone']));
+    expect(store.getState().isVerifying).toBe(true);
+    expect(store.getState().isScanning).toBe(false);
+    act(() => store.getState().setVideoStatus('kept', 'keep'));
+
+    await act(async () => finishWalk([makeVideo('kept'), makeVideo('new')]));
+
+    await waitFor(() => expect(store.getState().videos.map((video) => video.id)).toEqual(['kept', 'new']));
+    expect(store.getState().videos[0].status).toBe('keep');
+    expect(store.getState().isVerifying).toBe(false);
+    expect(await screen.findByText(/1 new or changed, 1 no longer there/)).toBeTruthy();
+  });
+
+  test('shows cached videos as offline without walking or probing when the root folder is unreachable', async () => {
+    const store = getStoreApi();
+    const initialState = store.getInitialState();
+    electron.api.loadCachedFolder.mockResolvedValue({
+      videos: [makeVideo('away')],
+      reachable: false,
+    });
+    store.setState({
+      ...initialState,
+      directory: 'D:\\Media',
+      directories: ['D:\\Media'],
+    }, true);
+
+    render(<App />);
+
+    expect(await screen.findByText('A folder is offline')).toBeTruthy();
+    expect(screen.queryByText(/Checking .* for changes/)).toBeNull();
+    expect(electron.api.scanDirectory).not.toHaveBeenCalled();
+    expect(electron.api.processMetadata).not.toHaveBeenCalled();
+    expect(store.getState().isVerifying).toBe(false);
+    expect(store.getState().videos).toHaveLength(1);
+    expect(store.getState().videos[0].offline).toBe(true);
+  });
+
+  test('keeps cached videos from an offline subfolder marked offline after the walk', async () => {
+    const store = getStoreApi();
+    const initialState = store.getInitialState();
+    store.getState().clearToasts();
+    const ok = makeVideo('ok', {}, 'D:\\MediaSub');
+    const away = makeVideo('away', {}, 'D:\\MediaSub\\Share');
+    electron.api.loadCachedFolder.mockResolvedValue({
+      videos: [ok, away],
+      reachable: true,
+    });
+    electron.api.scanDirectory.mockResolvedValue({
+      videos: [ok],
+      offlineFolders: ['D:\\MediaSub\\Share'],
+    });
+    store.setState({
+      ...initialState,
+      directory: 'D:\\MediaSub',
+      directories: ['D:\\MediaSub'],
+    }, true);
+
+    render(<App />);
+
+    expect(await screen.findByText('A folder is offline')).toBeTruthy();
+    expect(store.getState().isVerifying).toBe(false);
+    expect(store.getState().videos.map((video) => [video.id, Boolean(video.offline)])).toEqual([
+      ['ok', false],
+      ['away', true],
+    ]);
+  });
+
+  test('a walk that fails for another reason than an unreachable folder does not mark cached videos offline', async () => {
+    const store = getStoreApi();
+    const initialState = store.getInitialState();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    electron.api.loadCachedFolder.mockResolvedValue({ videos: [makeVideo('cached')], reachable: true });
+    electron.api.scanDirectory.mockRejectedValue(new Error('Cache worker stopped'));
+    store.setState({
+      ...initialState,
+      directory: 'D:\\Media',
+      directories: ['D:\\Media'],
+    }, true);
+
+    render(<App />);
+
+    await waitFor(() => expect(electron.api.scanDirectory).toHaveBeenCalled());
+    await waitFor(() => expect(store.getState().isVerifying).toBe(false));
+    expect(store.getState().videos.some((video) => video.offline)).toBe(false);
+    expect(warn).not.toHaveBeenCalledWith(expect.stringContaining('could not be reached'), expect.anything());
+    warn.mockRestore();
+  });
+
+  test('adding a folder opens its cached videos immediately alongside existing ones and merges walk changes', async () => {
+    const store = getStoreApi();
+    const initialState = store.getInitialState();
+    store.getState().clearToasts();
+    const first = makeVideo('first', { status: 'keep' }, 'D:\\Media');
+    const cachedAdded = makeVideo('added-cached', {}, 'E:\\Added');
+    const walkedAdded = makeVideo('added-walk', {}, 'E:\\Added');
+    let finishAddedWalk: (videos: ReturnType<typeof makeVideo>[]) => void = () => {};
+    electron.api.loadCachedFolder.mockImplementation(async (dirPath: string) => ({
+      videos: dirPath === 'E:\\Added' ? [cachedAdded] : [],
+      reachable: true,
+    }));
+    electron.api.scanDirectory.mockImplementation((dirPath: string) => (
+      dirPath === 'D:\\Media'
+        ? Promise.resolve([first])
+        : new Promise((resolve) => { finishAddedWalk = resolve; })
+    ));
+    store.setState({
+      ...initialState,
+      directory: 'D:\\Media',
+      directories: ['D:\\Media'],
+    }, true);
+
+    render(<App />);
+    await waitFor(() => expect(store.getState().videos.map((video) => video.id)).toEqual(['first']));
+
+    act(() => store.getState().addDirectory('E:\\Added'));
+
+    await waitFor(() => expect(store.getState().videos.map((video) => video.id)).toEqual(['first', 'added-cached']));
+    expect(store.getState().isVerifying).toBe(true);
+    expect(store.getState().videos[0].status).toBe('keep');
+
+    await act(async () => finishAddedWalk([cachedAdded, walkedAdded]));
+
+    await waitFor(() => expect(store.getState().videos.map((video) => video.id)).toEqual(['first', 'added-cached', 'added-walk']));
+    expect(store.getState().isVerifying).toBe(false);
+    expect(store.getState().videos[0].status).toBe('keep');
+  });
+
   test('de-duplicates the same video returned by overlapping parent and child scans', async () => {
     const store = getStoreApi();
     const initialState = store.getInitialState();
@@ -1383,6 +1525,32 @@ describe('saved sessions', () => {
     await act(async () => { finishScanOfB([makeVideo('b', {}, B)]); });
 
     await waitFor(() => expect(useStore.getState().isScanning).toBe(false));
+    expect(useStore.getState().directories).toEqual([A]);
+    expect(useStore.getState().videos.map((video) => video.id)).toEqual(['a']);
+  });
+
+  test('removing a folder while background verification is running supersedes the walk', async () => {
+    let finishWalkOfB: (videos: unknown[]) => void = () => {};
+    const videoA = makeVideo('a', {}, A);
+    const videoB = makeVideo('b', {}, B);
+    electron.api.loadCachedFolder.mockImplementation(async (dirPath: string) => ({
+      videos: dirPath === B ? [videoB] : [videoA],
+      reachable: true,
+    }));
+    electron.api.scanDirectory.mockImplementation((root: string) => (root === A
+      ? Promise.resolve([videoA])
+      : new Promise((resolve) => { finishWalkOfB = resolve; })));
+    render(<App />);
+    await act(async () => { await useStore.getState().setDirectory(A); });
+    await waitFor(() => expect(useStore.getState().isVerifying).toBe(false));
+
+    act(() => useStore.getState().addDirectory(B));
+    await waitFor(() => expect(useStore.getState().isVerifying).toBe(true));
+
+    await act(async () => { await useStore.getState().removeDirectory(B); });
+    await act(async () => { finishWalkOfB([videoB]); });
+
+    await waitFor(() => expect(useStore.getState().isVerifying).toBe(false));
     expect(useStore.getState().directories).toEqual([A]);
     expect(useStore.getState().videos.map((video) => video.id)).toEqual(['a']);
   });

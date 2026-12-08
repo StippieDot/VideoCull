@@ -33,6 +33,8 @@ const electronAPI = {
   openInExplorer: (filePath) => ipcRenderer.invoke('open-in-explorer', filePath),
 
   // Scanning
+  loadCachedFolder: (dirPath, includeSubfolders) =>
+    ipcRenderer.invoke('load-cached-folder', dirPath, includeSubfolders),
   scanDirectory: (dirPath, includeSubfolders) =>
     ipcRenderer.invoke('scan-directory', dirPath, includeSubfolders),
   resetLoadedDirectories: () => ipcRenderer.invoke('reset-loaded-directories'),

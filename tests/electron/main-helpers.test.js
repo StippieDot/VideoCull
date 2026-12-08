@@ -31,10 +31,13 @@ const {
   normalizeReportRoots,
   normalizeReviewStateChanges,
   removeEmptyDeletedVideoFolders,
+  resolveRealPathViaLinks,
+  selectFollowedLinksForFolder,
   shouldRememberMediaProbeFailure,
   summarizeMediaProbeError,
   thumbAbsolute,
   thumbRelative,
+  updateFollowedLinksForScan,
   videoForDb,
 } = require('../../electron/main-helpers');
 
@@ -320,6 +323,9 @@ describe('cache path helpers', () => {
     assert.equal(getDriveKeyForPath('d:\\media\\clip.mp4'), 'D:');
     assert.equal(isFolderInsideSync('D:\\media\\clips', 'D:\\media'), true);
     assert.equal(isFolderInsideSync('D:\\media', 'D:\\media'), false);
+    assert.equal(isFolderInsideSync('D:\\media\\clips', 'D:\\'), true);
+    assert.equal(isFolderInsideSync('D:\\', 'D:\\'), false);
+    assert.equal(isFolderInsideSync('E:\\media', 'D:\\'), false);
     assert.equal(isSameFolderSync('D:\\media\\', 'd:/media'), true);
   });
 
@@ -415,6 +421,23 @@ describe('cache safety checks', () => {
     });
 
     assert.deepEqual(missing, ['D:\\Media\\Missing']);
+  });
+
+  test('skips offline folders and their descendants when pruning missing caches', windowsPaths, async () => {
+    const missing = await listMissingDescendantCacheFolders({
+      rootFolder: 'D:\\Media',
+      knownCacheFolders: [
+        'D:\\Media\\Offline',
+        'D:\\Media\\Offline\\Sub',
+        'D:\\Media\\Deleted',
+      ],
+      offlineFolders: ['D:\\Media\\Offline'],
+      statPath: async () => {
+        throw Object.assign(new Error('missing'), { code: 'ENOENT' });
+      },
+    });
+
+    assert.deepEqual(missing, ['D:\\Media\\Deleted']);
   });
 
   test('skips cleanup candidates that still resolve to directories', windowsPaths, async () => {
@@ -672,10 +695,17 @@ describe('ffprobe error summaries', () => {
     );
   });
 
-  test('does not remember a timed-out probe as a failure, so the next scan retries it', () => {
+  test('does not remember a timed-out probe as a failure, so the next scan retries it', async () => {
+    const reachable = async () => ({ isDirectory: () => true });
     const timeout = Object.assign(new Error('ffprobe.exe timed out after 120000 ms'), { code: 'ETIMEDOUT' });
-    assert.equal(shouldRememberMediaProbeFailure(timeout), false);
-    assert.equal(shouldRememberMediaProbeFailure(new Error('Invalid data found when processing input')), true);
+    assert.equal(await shouldRememberMediaProbeFailure(timeout, 'D:\\media', reachable), false);
+    assert.equal(await shouldRememberMediaProbeFailure(new Error('Invalid data found when processing input'), 'D:\\media', reachable), true);
+  });
+
+  test('does not remember a failed probe when the video\'s folder cannot be reached', async () => {
+    const offline = async () => { throw Object.assign(new Error('no such folder'), { code: 'ENOENT' }); };
+    const failure = new Error('File not available to ffprobe: D:\\media\\a.mp4');
+    assert.equal(await shouldRememberMediaProbeFailure(failure, 'D:\\media', offline), false);
   });
 
   test('labels permission failures clearly', () => {
@@ -755,5 +785,52 @@ describe('containment through links', () => {
     } finally {
       realpath.mockRestore();
     }
+  });
+
+  test('resolves, selects, and updates stored followed links across scans', windowsPaths, () => {
+    const links = [
+      { link: 'D:\\Media\\linked', target: 'E:\\Shared' },
+      { link: 'D:\\Media\\linked\\nested.mp4', target: 'F:\\Vault\\nested.mp4' },
+      { link: 'D:\\Media\\clip.mp4', target: 'G:\\Clip\\clip.mp4' },
+      { link: 'D:\\Media\\sub\\deep', target: 'H:\\Deep' },
+      { link: 'C:\\Other\\ext', target: 'H:\\Ext' },
+    ];
+
+    assert.equal(resolveRealPathViaLinks('D:\\Media\\linked\\sub\\a.mp4', links), 'E:\\Shared\\sub\\a.mp4');
+    assert.equal(resolveRealPathViaLinks('D:\\Media\\linked\\nested.mp4', links), 'F:\\Vault\\nested.mp4');
+    assert.equal(resolveRealPathViaLinks('D:\\Media\\clip.mp4', links), 'G:\\Clip\\clip.mp4');
+    assert.equal(resolveRealPathViaLinks('D:\\Media\\plain.mp4', links), 'D:\\Media\\plain.mp4');
+
+    assert.deepEqual(
+      selectFollowedLinksForFolder(links, 'D:\\Media', false).map((entry) => entry.link),
+      ['D:\\Media\\linked', 'D:\\Media\\clip.mp4'],
+    );
+    assert.deepEqual(
+      selectFollowedLinksForFolder(links, 'D:\\Media', true).map((entry) => entry.link),
+      ['D:\\Media\\linked', 'D:\\Media\\linked\\nested.mp4', 'D:\\Media\\clip.mp4', 'D:\\Media\\sub\\deep'],
+    );
+
+    const same = updateFollowedLinksForScan(links, {
+      dirPath: 'D:\\Media',
+      includeSubfolders: true,
+      scannedLinks: links.slice(0, 4),
+    });
+    assert.equal(same.changed, false);
+
+    const updated = updateFollowedLinksForScan(links, {
+      dirPath: 'D:\\Media',
+      includeSubfolders: true,
+      scannedLinks: [{ link: 'D:\\Media\\linked', target: 'E:\\Shared2' }],
+      offlineFolders: ['D:\\Media\\sub'],
+    });
+    assert.equal(updated.changed, true);
+    assert.deepEqual(
+      updated.links,
+      [
+        { link: 'D:\\Media\\sub\\deep', target: 'H:\\Deep' },
+        { link: 'C:\\Other\\ext', target: 'H:\\Ext' },
+        { link: 'D:\\Media\\linked', target: 'E:\\Shared2' },
+      ],
+    );
   });
 });

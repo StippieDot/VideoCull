@@ -43,6 +43,16 @@
   background: linear-gradient(180deg, rgba(245, 158, 11, 0.05), var(--bg-surface));
 }
 
+.video-card.card-offline {
+  opacity: 0.5;
+  filter: grayscale(65%);
+  transition: opacity var(--transition), filter var(--transition), transform var(--spring);
+}
+.video-card.card-offline:hover {
+  opacity: 0.72;
+  filter: grayscale(45%);
+}
+
 .video-card.card-selected {
   outline: 2px solid var(--accent);
   outline-offset: -2px;

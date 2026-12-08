@@ -34,6 +34,18 @@ async function executeCacheOperation(operation, args) {
       return run(folderPath, cacheOptions, (db) => cache.migrateJsonIfNeeded(folderPath, db));
     case 'loadVideos':
       return run(folderPath, cacheOptions, (db) => cache.loadCacheVideos(db, args.videoIds));
+    case 'loadVideosBatch': {
+      const results = [];
+      for (const entryFolder of Array.isArray(args.folderPaths) ? args.folderPaths : []) {
+        try {
+          const videos = await cache.loadCacheVideosReadOnly(entryFolder, cacheOptions);
+          if (videos.length > 0) results.push({ folderPath: entryFolder, videos });
+        } catch (err) {
+          log.warn(`[load-cached-folder] Could not read the cache of ${entryFolder}:`, err?.message || err);
+        }
+      }
+      return results;
+    }
     case 'saveVideos':
       return run(folderPath, cacheOptions, async (db) => {
         const options = args.options ?? {};
@@ -56,7 +68,13 @@ async function executeCacheOperation(operation, args) {
         const mergedVideos = args.videos.map((video) => mergeScannedVideoWithCache(video, cachedMap.get(video.id)));
         const loadDurationMs = performance.now() - loadStartedAt;
         const saveStartedAt = performance.now();
-        const payload = mergedVideos.map((video) => videoForDb(video, options.cacheRootDir));
+        // An unchanged video keeps its stored frames: thumbnails can be written for it while this check runs
+        // in the background (ADR-0008), and rewriting the list read above would undo them.
+        const payload = mergedVideos.map((video) => (
+          video.thumbnails === cachedMap.get(video.id)?.thumbnails
+            ? { ...videoForDb(video, options.cacheRootDir), thumbnails: undefined }
+            : videoForDb(video, options.cacheRootDir)
+        ));
         const writeStats = await cache.saveCacheChunked(db, payload, null, {
           updatedAt: options.updatedAt,
           existingVideos: cachedMap,

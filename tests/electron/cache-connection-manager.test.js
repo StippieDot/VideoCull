@@ -83,3 +83,16 @@ test('idle trimming closes a bounded batch down toward the warm target', async (
   assert.equal(manager.getStats().idleConnections, 2);
   manager.closeAll();
 });
+
+test('peek returns an open handle while present and null after close', async () => {
+  const events = [];
+  const manager = createCacheConnectionManager({ limits: { warmTarget: 1, hardIdleCap: 2, globalCap: 3 } });
+  assert.equal(manager.peek('a'), null);
+  const db = await manager.acquire('a', () => fakeDb('a', events));
+  assert.equal(manager.peek('a'), db);
+  manager.release('a');
+  assert.equal(manager.peek('a'), db);
+  manager.close('a');
+  assert.equal(manager.peek('a'), null);
+  manager.closeAll();
+});

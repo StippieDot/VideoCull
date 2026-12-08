@@ -305,6 +305,7 @@ export default function TitleBar({ isPrivate, onOpenCommandPalette, locationActi
     isFindingDuplicates: s.isFindingDuplicates,
     duplicateProgress: s.duplicateProgress,
     isScanning: s.isScanning,
+    isVerifying: s.isVerifying,
     scanProgress: s.scanProgress,
   })));
   const jobs = useMemo(() => listProcessingJobs(processingInputs), [processingInputs]);

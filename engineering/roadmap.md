@@ -919,6 +919,23 @@ Comes after Phase 2, because it needs 2.1's `library-registry` and `processing-r
 on a large library, an HDD, USB, a network share and a **cloud-mounted drive** (shares the setup of 3.1),
 and how much the walk and processing slow playback of a video on the same drive. Also check per drive type
 whether a folder's modified time changes reliably when videos are added, removed or renamed (needed by L.3).
+The walk and reconcile times are in the `[scan-directory] complete` log line (`stageTimings.scanDirectoryWalk`,
+`stageTimings.reconcileScannedFolders`); the folder-time check is `node scripts/folder-mtime-check.js <folder>`.
+
+| Drive | Videos / cache DBs | Walk | Reconcile | Total |
+|---|---|---|---|---|
+| SFTP mount, cold | 14,356 / 537 | 32.1 s | 5.4 s | 37.7 s |
+| SFTP mount, warm | 14,356 / 537 | 2.4 s | 3.2 s | 5.7 s |
+| Google Drive (RaiDrive), cold | 34,164 / 9,839 | 52 min | 2.2 min | 54 min |
+| Google Drive (RaiDrive), warm | 34,164 / 9,839 | 10.0 s | 66.9 s | 77 s |
+
+Second warm Google Drive run, reconcile 58.1 s: reading cached rows 2.9 s, writing rows back 16.4 s (every row
+is rewritten to stamp the scan time for pruning), the remaining ~39 s is per-folder overhead (opening 9,839
+cache DBs, folder registration, worker round trips).
+
+Cache local in both runs. Folder modified time: local NTFS changes on add, rename and remove; the SFTP mount
+changes on add only; a Google Drive mount (RaiDrive) changes on none of the three. Neither is a trusted
+drive for L.3.
 Record an ADR for the move from scan-based sessions to a persistent library before L.1 starts.
 
 **Requested in [issue #2](https://github.com/StippieDot/VideoCull/issues/2):** on cloud-mounted drives
@@ -930,43 +947,53 @@ reported difference is.
 
 ### L.1 Open from the Cache
 
+Decided in [ADR-0008](architecture/decisions/ADR-0008-persistent-library-open-from-cache.md).
+
 - `cache-index.json` already lists every cached folder (`knownFolders`). Opening a session loads the rows of
-  the known folders under each loaded folder with `loadCacheVideos` (`cache.js:501`) and shows them.
+  the known folders under each loaded folder with `loadCacheVideos` and shows them. The path is read-only:
+  no folder registration, writes or thumbnail-folder creation (that per-folder work is most of the warm
+  reconcile time).
 - `library-registry` is filled from those rows, marked **unverified**. Delete keeps its identity check,
   so an unverified video that changed on disk is refused, not deleted.
+- A folder with no cached rows (first open) still waits for the walk, as today.
+- Processing starts on the cached rows; it does not wait for L.2.
 
 ### L.2 Verify in the Background
 
 - The existing walk and reconcile run as a `processing-runs` run, cancelled by `invalidateSession()`.
 - The result is applied as a change list (added, removed, changed size or date) without resetting the
-  selection, filters or Review.
-- **Open question:** review edits made while the check runs must not be overwritten by its cache writes.
-  If that needs 3.3's "all saves settled" signal, Phase L moves after 3.3.
+  selection, filters or Review. Added videos join the processing queue.
+- While it runs, a status line says the folders are being checked; tiles are not marked individually.
+- Review edits made while it runs are safe: the cache upsert keeps review fields unless the file's size or
+  date changed, so this does not wait for 3.3.
 - Watching folders for changes while the app runs is an optional later step.
 
-### L.3 Cheaper Verification
+### L.3 Playback First
 
-Slow drives (SFTP, cloud mounts, network shares) are also where playback reads from, so the background check
-reads as little as possible and gives way to playback.
-- **Folder snapshot:** each verified folder keeps its modified time next to the `fileIdentity` of its videos.
-  The next check lists only folders whose modified time changed and stats only the videos in them; unchanged
-  folders keep their rows without touching the drive.
-- **Trusted drives only:** folder modified times are used only on drive types where L.0 shows they are
-  reliable. Other drives get the full walk, still in the background.
-- **In-place edits:** a video edited in place doesn't change its folder's time. Delete's identity check
-  still refuses it; a full walk (on request, and at most once per session per folder) picks it up.
-- **Playback first:** while a video plays, the check pauses its reads on that video's drive
-  (`getDriveKeyForPath` until 4.1's per-device classification exists). Probing and thumbnails get the same
-  rule in 4.1.
-- **Not first:** a platform change journal (NTFS USN) only if L.0 shows the above isn't enough on local
-  drives. It is Windows/NTFS-only, doesn't help cloud mounts, and needs a signed helper and its own ADR.
+Slow drives (SFTP, cloud mounts, network shares) are also where playback reads from. While a video plays, the
+background check pauses its reads on that video's drive (`getDriveKeyForPath` until 4.1's per-device
+classification exists). Probing and thumbnails get the same rule in 4.1.
+
+**Status: implemented** (`electron/playback-activity.js`). A drive counts as playing while the video protocol
+read data from it in the last 5 seconds; the walk waits before each folder listing and each batch of file
+stats. Grid hover previews count as playback too. A paused video stops reading, so the walk resumes on its own.
+
+Not built: a folder modified-time snapshot that skips unchanged folders. L.0 showed folder times are
+unreliable on SFTP (add only) and Google Drive (never), the drives that need it; on local drives the walk is
+already fast. A platform change journal (NTFS USN) is not pursued either.
+
+Later, if the check itself needs to be faster: write back only changed rows instead of every row, and make
+opening a cache DB cheaper (schema statements and column checks run on every open).
 
 ### L.4 Offline Folders
 
 - A loaded folder that can't be reached keeps its rows and shows as offline; nothing is pruned for it.
   Pruning rules, including `autoPruneMissingSubfolderCache`, gain this case.
 
-**Decisions still open:** how unverified and offline videos look; whether processing waits for the check.
+**Status: implemented.** Unreachable loaded folders and skipped subfolders keep their cached rows in the
+session and skip cache/registry pruning (`autoPruneMissingSubfolderCache` and `forgetUnlisted`). Their
+videos are dimmed in the grid, Review, and duplicate list views, and cleared back to normal once a walk
+reaches the folder again.
 
 ---
 

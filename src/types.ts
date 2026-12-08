@@ -12,6 +12,8 @@ export interface VideoReviewUpdate {
 }
 
 export interface Video {
+  /** Its folder could not be reached on the last check; shown from the cache, dimmed (roadmap L.4). */
+  offline?: boolean;
   id: string;
   filename: string;
   path: string;
@@ -59,6 +61,8 @@ export type MediaProbeVideoInput = Pick<Video, 'id' | 'filename' | 'path' | 'siz
 export interface ScanProgress {
   found: number;
   currentFile: string;
+  /** Set by the renderer while the cache is read, before the walk starts; main never sends it. */
+  opening?: boolean;
 }
 
 export interface ScanSummary {
@@ -71,6 +75,10 @@ export interface ScanSummary {
 export type ScanDirectoryResult = Video[] | {
   videos: Video[];
   summary?: ScanSummary;
+  /** Folders the walk could not list; their cached videos stay, as offline. */
+  offlineFolders?: string[];
+  /** Folders listed with files that could not be read; their own cached videos stay as they are. */
+  incompleteFolders?: string[];
 };
 
 export interface ThumbProgress {
@@ -176,6 +184,8 @@ export interface ThumbReadyEvent {
 export type DeleteFailureReason =
   | 'changed'
   | 'unverifiable'
+  /** Shown from the cache and not yet confirmed by the folder check. */
+  | 'not-checked'
   | 'out-of-scope'
   | 'in-use'
   | 'permission'
@@ -604,6 +614,8 @@ export interface VideoStore {
 
   // Scanning
   isScanning: boolean;
+  /** The folders of a session opened from the cache are being walked for changes (ADR-0008). */
+  isVerifying: boolean;
   scanProgress: ScanProgress;
   isDeleting: boolean;
 
@@ -713,7 +725,8 @@ export interface VideoStore {
   /** Records which folders could and could not be reached, for the recent-session lists. */
   markFolderReachability: (reachable: string[], missing: string[]) => void;
   setIncludeSubfolders: (val: boolean) => void;
-  setVideos: (videos: Video[]) => void;
+  /** keepView: keep Review and the selection (a background check's result), instead of starting over. */
+  setVideos: (videos: Video[], options?: { keepView?: boolean }) => void;
   updateVideoThumbnailsBatch: (batch: ThumbReadyEvent[]) => void;
   setVideoStatus: (videoId: string, status: VideoStatus) => void;
   /** Sets the videos to Pending and clears their bookmarks, and their rating and favourite when shown. */
@@ -744,6 +757,7 @@ export interface VideoStore {
   setFolderSortBy: (sortBy: FolderSortField) => void;
   setFolderSortOrder: (order: SortOrder) => void;
   setIsScanning: (val: boolean) => void;
+  setIsVerifying: (val: boolean) => void;
   setIsDeleting: (val: boolean) => void;
   setScanProgress: (progress: ScanProgress) => void;
   setIsGenerating: (val: boolean) => void;
@@ -970,6 +984,8 @@ export interface ElectronAPI {
   validateDroppedPath: (droppedPath: string) => Promise<{ valid: boolean; isDirectory: boolean }>;
   /** Resolves false when the path was refused or could not be shown. */
   openInExplorer: (filePath: string) => Promise<boolean>;
+  /** The cached rows of a folder, shown before the walk; empty when the cache has none to offer. */
+  loadCachedFolder: (dirPath: string, includeSubfolders: boolean) => Promise<{ videos: Video[]; reachable?: boolean }>;
   scanDirectory: (dirPath: string, includeSubfolders: boolean) => Promise<ScanDirectoryResult>;
   resetLoadedDirectories: () => Promise<boolean>;
   /** Unloads one of several loaded folders without a rescan; false when main refused. */
