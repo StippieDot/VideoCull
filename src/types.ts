@@ -61,6 +61,8 @@ export type MediaProbeVideoInput = Pick<Video, 'id' | 'filename' | 'path' | 'siz
 export interface ScanProgress {
   found: number;
   currentFile: string;
+  /** Set by the renderer while the cache is read, before the walk starts; main never sends it. */
+  opening?: boolean;
 }
 
 export interface ScanSummary {

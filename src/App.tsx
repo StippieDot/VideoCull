@@ -557,7 +557,7 @@ export default function App() {
     setIsScanning(true);
     useStore.getState().setIsVerifying(false);
     setIsGenerating(false);
-    setScanProgress({ found: 0, currentFile: '' });
+    setScanProgress({ found: 0, currentFile: '', opening: true });
     const folderLabel = dirPaths.length === 1 ? formatRecentPath(dirPaths[0]) : `${dirPaths.length} folders`;
     const expectedThumbCount = (v: Video) => expectedThumbnailCountForDuration(v.durationSecs, thumbsPerVideo, skipIntroDelaySecs, singleThumbnailBelowSecs);
     const normalizeVideoThumbs = (video: Video) => ({
@@ -679,6 +679,7 @@ export default function App() {
         cachedGroups.push({ dirPath, videos: cached.videos.map((video) => ({ ...normalizeVideoThumbs(video), ...(offline ? { offline: true } : {}) })) });
       }
       if (scanId !== scanIdRef.current) return;
+      setScanProgress({ found: 0, currentFile: '' });
       const existingVideos = preserveExisting ? useStore.getState().videos : [];
       const uniqueCachedGroups = uniqueByPath(
         cachedGroups,
