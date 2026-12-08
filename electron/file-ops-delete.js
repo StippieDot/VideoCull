@@ -15,6 +15,7 @@ const IDENTITY_FAILURE_MESSAGES = {
   changed: 'File changed since it was scanned. Scan again before deleting.',
   'not-found': 'File no longer exists.',
   unverifiable: 'File could not be verified before deleting.',
+  'not-checked': 'Not checked yet. Try again when the folder check has finished.',
 };
 
 /**
@@ -203,10 +204,15 @@ function createFileOpsDelete(deps) {
       if (!scannedRealPath && await fs.lstat(filePath).then((/** @type {any} */ stats) => stats.isSymbolicLink(), () => false)) {
         return { path: filePath, success: false, error: IDENTITY_FAILURE_MESSAGES.unverifiable, reason: 'unverifiable', method };
       }
+      // A video shown from the cache has no identity until the folder walk confirms it (ADR-0008).
+      const expectedIdentity = libraryRegistry.identityFor(filePath);
+      if (!expectedIdentity) {
+        return { path: filePath, success: false, error: IDENTITY_FAILURE_MESSAGES['not-checked'], reason: 'not-checked', method };
+      }
       const realPath = scannedRealPath ?? filePath;
       const identity = await checkFileIdentityAtPath({
         filePath: realPath,
-        expectedIdentity: libraryRegistry.identityFor(filePath),
+        expectedIdentity,
         statPath: fs.stat,
       });
       if (!identity.ok) {

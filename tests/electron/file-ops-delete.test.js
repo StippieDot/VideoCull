@@ -52,6 +52,20 @@ function setup({ stat = async () => statsFor, lstat = async () => ({ isSymbolicL
   return { ops, registry, calls };
 }
 
+test('a video shown from the cache is not deleted until the folder check has confirmed it', async () => {
+  // Same size and modified time as the cached row, so only the missing identity can stop it.
+  const { ops, registry, calls } = setup({ scanned: [[{ path: filePath, id: 'id-a', fileIdentity: null }], new Map()] });
+  const refused = await ops.batchDelete([filePath]);
+  assert.equal(refused[0].success, false);
+  assert.equal(refused[0].reason, 'not-checked');
+  assert.deepEqual(calls.trashed, []);
+
+  // The walk records the full identity; delete then goes ahead.
+  registry.recordScanned([{ path: filePath, id: 'id-a', fileIdentity: identity }], new Map());
+  const deleted = await ops.batchDelete([filePath]);
+  assert.deepEqual(deleted, [{ path: filePath, success: true, method: 'trash' }]);
+});
+
 test('a trashed video loses its cache rows, thumbnails and place in the session', async () => {
   const { ops, registry, calls } = setup();
   const results = await ops.batchDelete([filePath]);

@@ -182,6 +182,8 @@ export interface ThumbReadyEvent {
 export type DeleteFailureReason =
   | 'changed'
   | 'unverifiable'
+  /** Shown from the cache and not yet confirmed by the folder check. */
+  | 'not-checked'
   | 'out-of-scope'
   | 'in-use'
   | 'permission'

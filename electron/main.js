@@ -85,7 +85,6 @@ const {
   isSqliteCorruptionError,
   listMissingDescendantCacheFolders,
   checkFileIdentityAtPath,
-  createFileIdentity,
   mergeScannedVideoWithCache,
   normalizeReportRoots,
   normalizeReviewStateChanges,
@@ -1835,8 +1834,9 @@ ipcMain.handle('load-cached-folder', async (_event, dirPath, includeSubfolders) 
         .map((video) => ({
           ...video,
           thumbnails: video.thumbnails.map((thumb) => thumbAbsolute(thumb, cacheRootDir)),
-          // Unverified until the walk: delete compares size and modified time, the fields the cache keeps.
-          fileIdentity: createFileIdentity({ size: video.sizeBytes, mtimeMs: video.date }),
+          // No identity until the walk records the full one: size and modified time alone cannot tell a
+          // replacement file from the reviewed one, so delete refuses the video until then.
+          fileIdentity: null,
         }));
       if (folderVideos.length > 0) {
         cacheRoots.add(cacheRootDir);

@@ -32,9 +32,10 @@ on the Google Drive mount.
 2. **Verify in the background.** The existing walk and reconcile run afterwards as a `processing-runs` run,
    cancelled by `invalidateSession()`. Its result reaches the renderer as a change list (added, removed,
    size or date changed); the selection, filters and Review are kept.
-3. **Unverified until checked.** `library-registry` records cached rows as unverified. Delete keeps its
-   identity check against the file on disk, so a video that changed since it was cached is refused, not
-   deleted. The UI shows only a status line while the check runs; tiles are not marked individually.
+3. **Unverified until checked.** `library-registry` records cached rows without a file identity. Delete
+   refuses such a video ("not checked yet") until the check has recorded the full identity from the walk.
+   The cache keeps only size and modified time, which cannot tell a replacement file at the same path from
+   the reviewed one. The UI shows only a status line while the check runs; tiles are not marked individually.
 4. **Processing does not wait.** Metadata and thumbnails start on the cached rows; videos the check adds join
    the queue.
 5. **No folder-time shortcut.** Folders are not skipped by modified time: the shortcut only works on local
@@ -53,8 +54,11 @@ on the Google Drive mount.
 
 ## Consequences and trade-offs
 
-- For the length of the check, the list can contain videos that no longer exist and miss new ones. Delete's
-  identity check covers the dangerous case; playing or processing a missing file fails like any unreadable file.
+- For the length of the check, the list can contain videos that no longer exist and miss new ones. Delete
+  refuses unchecked videos, which covers the dangerous case; playing or processing a missing file fails like
+  any unreadable file.
+- A video cannot be deleted until the check has reached its folder, and the videos of an unreachable
+  (offline) folder cannot be deleted at all.
 - Two pipelines feed the renderer for one session (cache rows, then the change list). The change list must
   be applied against the current store, never replace it.
 - A first open of a folder with no cache still waits for the walk, as today.
