@@ -257,21 +257,40 @@ function getDuplicateResultsSettingsKey(input = {}) {
   return crypto.createHash('sha1').update(identity).digest('hex');
 }
 
+const dctCosineTables = new Map();
+
+// Cosines per (size, lowSize), computed once: Math.cos in the inner loop made each hash ~15x slower,
+// and near-miss checks hash thousands of frames on the main process. Same values and summation
+// order as before, so hashes stay bit-identical to stored fingerprints.
+function dctCosines(size, lowSize) {
+  const key = `${size}|${lowSize}`;
+  let table = dctCosineTables.get(key);
+  if (!table) {
+    table = Array.from({ length: lowSize }, (_, u) => Float64Array.from(
+      { length: size },
+      (_, x) => Math.cos(((2 * x + 1) * u * Math.PI) / (2 * size)),
+    ));
+    dctCosineTables.set(key, table);
+  }
+  return table;
+}
+
 function calculateDctPHash(grayBytes, size = 32, lowSize = 8) {
   if (!grayBytes || grayBytes.length < size * size) {
     throw new Error('Expected a 32x32 grayscale frame buffer.');
   }
   const values = new Float64Array(size * size);
   for (let i = 0; i < values.length; i++) values[i] = grayBytes[i];
+  const cosines = dctCosines(size, lowSize);
 
   const dct = [];
   for (let u = 0; u < lowSize; u++) {
     for (let v = 0; v < lowSize; v++) {
       let sum = 0;
       for (let x = 0; x < size; x++) {
-        const cosX = Math.cos(((2 * x + 1) * u * Math.PI) / (2 * size));
+        const cosX = cosines[u][x];
         for (let y = 0; y < size; y++) {
-          const cosY = Math.cos(((2 * y + 1) * v * Math.PI) / (2 * size));
+          const cosY = cosines[v][y];
           sum += values[x * size + y] * cosX * cosY;
         }
       }

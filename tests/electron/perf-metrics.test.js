@@ -23,6 +23,19 @@ test('perf metrics records counters, timings, and run snapshots', async () => {
   assert.ok(snapshot.timings['duplicate.total'].totalMs >= 0);
 });
 
+test('a run reports how long it held up the main process', async () => {
+  perfMetrics.reset();
+
+  const run = perfMetrics.beginRun('duplicate');
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  const blockedUntil = Date.now() + 120;
+  while (Date.now() < blockedUntil) { /* hold the event loop */ }
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  const finished = perfMetrics.finishRun(run);
+
+  assert.ok(finished.eventLoopDelay.maxMs >= 100, `longest stall ${finished.eventLoopDelay.maxMs} ms`);
+});
+
 test('finishing an older run does not clear a newer active run with the same name', () => {
   perfMetrics.reset();
 

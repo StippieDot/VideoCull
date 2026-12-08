@@ -19,6 +19,19 @@ function video(id) {
   };
 }
 
+test('main-thread yield gives the event loop a turn only once its time budget is used', async () => {
+  let clock = 0;
+  const yieldMainThread = __test__.createMainThreadYield(8, () => clock);
+  let turned = false;
+  setImmediate(() => { turned = true; });
+  clock = 7;
+  await yieldMainThread();
+  assert.equal(turned, false, 'within budget: no turn');
+  clock = 8;
+  await yieldMainThread();
+  assert.equal(turned, true, 'budget used: the event loop ran');
+});
+
 test('duplicate cache state is reused within the library session', async () => {
   const videos = [video('a')];
   const settings = normalizeDuplicateSettings({ comparisonMode: 'phash', sampleCount: 1 });

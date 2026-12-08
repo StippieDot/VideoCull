@@ -125,6 +125,20 @@ function progress(sendProgress, stage, payload = {}) {
   sendProgress?.({ stage, ...payload });
 }
 
+/**
+ * Returns a function to await inside long synchronous loops on the main process: it gives the event
+ * loop a turn once `budgetMs` has passed, so thumbnails and IPC replies are not held up for long on a
+ * slow machine, and costs nothing between turns.
+ */
+function createMainThreadYield(budgetMs = 8, now = () => performance.now()) {
+  let last = now();
+  return async () => {
+    if (now() - last < budgetMs) return;
+    await new Promise((resolve) => setImmediate(resolve));
+    last = now();
+  };
+}
+
 function createQueueCursor(items) {
   let index = 0;
   return () => {
@@ -538,6 +552,7 @@ async function buildBurstForVideo(video, rows, run, executionOptions, kind = 'ha
   const ordered = [...rows].sort((a, b) => a.sample_index - b.sample_index);
   const border = parseBorder(ordered.find((row) => row.border_ltrb)?.border_ltrb);
   const samples = [];
+  const yieldMainThread = createMainThreadYield();
   for (const row of ordered) {
     await waitForDuplicateProcessing(run);
     if (row.sample_state === 'unreadable' || row.timestamp_secs === null || row.timestamp_secs === undefined) {
@@ -551,19 +566,23 @@ async function buildBurstForVideo(video, rows, run, executionOptions, kind = 'ha
       // Cancellation and a slow drive end the video; any other failure only leaves this position empty.
       if (run?.cancelled || err instanceof DuplicateCancelledError || err?.code === 'ETIMEDOUT') throw err;
     }
-    samples.push(frames.length === 0 ? null : frames.map((frame) => {
+    const stored = [];
+    for (const frame of frames) {
+      await yieldMainThread();
       const cropped = border ? cropToPrimary(frame.analysis, border) : null;
       if (kind === 'gray') {
-        return [Math.round(frame.offset * 1000), Buffer.from(frame.primary).toString('base64'), cropped ? Buffer.from(cropped).toString('base64') : null];
+        stored.push([Math.round(frame.offset * 1000), Buffer.from(frame.primary).toString('base64'), cropped ? Buffer.from(cropped).toString('base64') : null]);
+        continue;
       }
-      return [
+      stored.push([
         Math.round(frame.offset * 1000),
         calculateDctPHash(frame.primary),
         calculateDctPHash(flipGrayBytes(frame.primary)),
         cropped ? calculateDctPHash(cropped) : null,
         cropped ? calculateDctPHash(flipGrayBytes(cropped)) : null,
-      ];
-    }));
+      ]);
+    }
+    samples.push(stored.length === 0 ? null : stored);
   }
   if (samples.every((sample) => sample === null)) throw new Error('FFmpeg returned no frames around any sample time');
   return JSON.stringify(samples);
@@ -828,7 +847,10 @@ async function verifyNearMisses({ comparison, videos, rows, settings, videoCount
     ? graySamplesByVideo(involvedRows, settings.sampleCount, settings.matchPartlyUnreadable)
     : pHashSamplesByVideo(involvedRows, settings.sampleCount, settings.matchPartlyUnreadable);
   const sampleScore = visual ? graySampleScore(settings) : pHashSampleScore;
+  const yieldMainThread = createMainThreadYield();
   for (const pair of nearMisses) {
+    await yieldMainThread();
+    assertNotCancelled(run);
     const samplesA = samplesByVideo.get(pair.aId);
     const samplesB = samplesByVideo.get(pair.bId);
     if (!samplesA || !samplesB) {
@@ -1778,6 +1800,7 @@ module.exports = {
   forgetDuplicateVideos,
   rememberDuplicateSignatures,
   __test__: {
+    createMainThreadYield,
     backfillFingerprints,
     buildBurstExtractionArgs,
     buildBurstForVideo,

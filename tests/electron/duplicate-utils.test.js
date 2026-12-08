@@ -54,6 +54,22 @@ test('pHash is deterministic for the same grayscale bytes', () => {
   assert.equal(calculateDctPHash(bytes), calculateDctPHash(bytes));
 });
 
+test('pHash values match stored fingerprints made by earlier versions', () => {
+  // Pinned outputs: a change to the DCT arithmetic must not alter hashes already in users' caches.
+  const frame = (seed) => {
+    const bytes = Buffer.alloc(1024);
+    let state = seed;
+    for (let i = 0; i < bytes.length; i++) {
+      state = (state * 1103515245 + 12345) % 2147483648;
+      bytes[i] = (state >>> 16) & 255;
+    }
+    return bytes;
+  };
+  assert.equal(calculateDctPHash(frame(1)), '14e245b4baee61ca');
+  assert.equal(calculateDctPHash(frame(2)), '035098f8f2bafc0e');
+  assert.equal(calculateDctPHash(frame(3)), '0bd8cb6fc27ed040');
+});
+
 test('pHash parsing and bit count work', () => {
   assert.deepEqual([...parsePHashWords('0f')], [0, 15]);
   assert.deepEqual([...parsePHashWords('ffff000000000001')], [0xffff0000, 1]);
