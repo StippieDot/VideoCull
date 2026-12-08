@@ -875,6 +875,8 @@ export interface PerfRunSnapshot {
   durationMs: number;
   counters: Record<string, PerfCounterSample>;
   timings: Record<string, PerfTimingSample>;
+  /** How long the main process was held up during the run, in ms. */
+  eventLoopDelay: { maxMs: number; p99Ms: number; meanMs: number };
   finishedAt: number;
 }
 

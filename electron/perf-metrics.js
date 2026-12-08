@@ -1,3 +1,10 @@
+const { monitorEventLoopDelay } = require('node:perf_hooks');
+const log = require('./logger');
+
+// The main process serves thumbnails and answers the window, so a long synchronous block in a run
+// shows up as app-wide lag. Each run measures how long the event loop was held up while it ran.
+const LOOP_DELAY_RESOLUTION_MS = 10;
+
 const counters = new Map();
 const timings = new Map();
 const latestRuns = new Map();
@@ -8,6 +15,7 @@ function reset() {
   counters.clear();
   timings.clear();
   latestRuns.clear();
+  for (const run of activeRuns.values()) run.loopDelay.disable();
   activeRuns.clear();
 }
 
@@ -50,7 +58,9 @@ function beginRun(name, meta = {}) {
     startedAt: performance.now(),
     counters: {},
     timings: {},
+    loopDelay: monitorEventLoopDelay({ resolution: LOOP_DELAY_RESOLUTION_MS }),
   };
+  run.loopDelay.enable();
   activeRuns.set(name, run);
   return run;
 }
@@ -86,6 +96,13 @@ function finishRun(run, extra = {}) {
     activeRuns.delete(run.name);
   }
   const durationMs = performance.now() - run.startedAt;
+  run.loopDelay.disable();
+  // Histogram values are nanoseconds; an empty histogram (a run shorter than one tick) reports 0.
+  const toMs = (ns) => Math.round(ns / 1e5) / 10;
+  const eventLoopDelay = run.loopDelay.count > 0
+    ? { maxMs: toMs(run.loopDelay.max), p99Ms: toMs(run.loopDelay.percentile(99)), meanMs: toMs(run.loopDelay.mean) }
+    : { maxMs: 0, p99Ms: 0, meanMs: 0 };
+  log.info(`[perf] ${run.name} main-process stalls: longest ${eventLoopDelay.maxMs} ms, 99% under ${eventLoopDelay.p99Ms} ms`);
   const snapshot = {
     id: run.id,
     name: run.name,
@@ -94,6 +111,7 @@ function finishRun(run, extra = {}) {
     durationMs,
     counters: run.counters,
     timings: run.timings,
+    eventLoopDelay,
     finishedAt: Date.now(),
   };
   latestRuns.set(run.name, snapshot);
