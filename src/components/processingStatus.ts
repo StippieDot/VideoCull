@@ -50,7 +50,9 @@ export function listProcessingJobs(state: ProcessingInputs): ProcessingJob[] {
   }
   if (state.isScanning || state.isVerifying) {
     const label = state.isScanning ? 'Scanning' : 'Checking folders for changes';
-    jobs.push({ id: 'scan', label, detail: `${state.scanProgress.found.toLocaleString()} found`, fraction: null });
+    // No count before the first video: while the cache opens, the walk has not reported anything yet.
+    const { found } = state.scanProgress;
+    jobs.push({ id: 'scan', label, detail: found > 0 ? `${found.toLocaleString()} found` : '', fraction: null });
   }
   return jobs;
 }

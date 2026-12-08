@@ -17,6 +17,18 @@ test('every running job is listed, most important first', () => {
   ]);
 });
 
+test('scanning shows no count before the first video is found', () => {
+  const jobs = listProcessingJobs({
+    isGenerating: false,
+    genProgress: { current: 0, total: 0 },
+    isFindingDuplicates: false,
+    duplicateProgress: null,
+    isScanning: true,
+    scanProgress: { found: 0, currentFile: '' },
+  });
+  expect(jobs.map((job) => [job.label, job.detail])).toEqual([['Scanning', '']]);
+});
+
 test('time left needs 10 seconds of progress, follows the recent rate and starts over for a new stage', () => {
   const estimator = new TimeLeftEstimator();
   expect(estimator.update('a', 0.1, 0)).toBeNull();
