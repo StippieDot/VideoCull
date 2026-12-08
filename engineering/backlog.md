@@ -46,6 +46,29 @@ An adaptive limit can provide best-effort headroom, but it cannot guarantee smoo
 - Introduce purpose-specific IPC payloads and targeted SQLite column queries for the highest-volume paths.
 - This can reduce peak memory and serialization work, but requires coordinated contract changes across the main process, preload, renderer, and tests.
 
+### 29. One cache database per cache root instead of one per folder
+
+- Every video folder has its own SQLite file. On a cloud-mounted library of 34,164 videos in 9,863 folders, opening from the cache takes about 62 s even with read-only opens, almost all of it opening files (about 6.3 ms each); the warm folder check spends about 39 s of its 58–67 s on per-database overhead.
+- Proposed direction: one `library.db` per cache root in Centralised and Per-drive mode, with an indexed folder column. Distributed keeps one database per folder. Opening a subfolder as root then reads the same rows, and `splitDescendantRowsFromParentDb` goes away.
+- Must hold before it ships:
+  - Every query that treats the whole database as one folder gets a folder filter, with a two-folder test each: `pruneStaleVideosBefore` deletes every row the current check did not touch, which in a shared database would delete other folders' decisions. Also `loadCacheVideos` without ids, the read-only loader, clear cache and pruning of missing folders.
+  - Corruption recovery changes: a corrupt database is quarantined and started fresh today, which would drop the whole library's decisions. Back up and restore instead.
+  - Folder scoping uses a lowercased (Windows) folder key with one trailing separator and range queries, not `LIKE` (wildcards in folder names, ASCII-only case folding). Drive roots already end in a separator.
+  - The import from per-folder files resolves the same video found in a parent and a child database, and keeps the old files for one release so a downgrade does not show an empty library.
+  - Writes stay chunked; no automatic VACUUM. Clearing a folder no longer frees disk space by itself.
+- Consider keeping data that can be recomputed (fingerprints, bursts, audio words) in a separate attached database, so it can be deleted on corruption and backups of decisions stay small. Cascading deletes do not cross attached databases.
+- Start with a throwaway import of existing databases into one file to measure open time and file size on the large library before committing to the migration.
+- Do together with item 30, so the new database stores anchor-relative paths from the start.
+
+### 30. Per-drive and Distributed caches lose decisions when a drive letter or folder location changes
+
+- Cached rows store absolute paths and a video's id is `md5(path:size)`; the check matches cached rows by id only.
+- Per-drive: a custom cache location is looked up by drive letter (`getDriveKey`) and the database file name is a hash of the absolute folder path. Mounting the same drive under another letter finds no cache, and a found row would not match.
+- Distributed: moving the folder, or opening it on another machine under another path, gives every video a new id, so its decisions are not applied. Moves made inside VideoCull are not affected.
+- Proposed direction: store paths relative to an anchor (the volume root for Per-drive, the folder for Distributed) and record the anchor in the database. When the database is opened from a different anchor, rebase paths and ids in one transaction, including the fingerprint, burst and audio rows; thumbnails are stored by file path and do not move. Find Per-drive caches by a volume marker instead of the drive letter.
+- Duplicate results and picture checks are keyed by video id and must be rebuilt after a rebase; check whether sessions or the renderer keep ids too.
+- Out of scope unless asked: a folder renamed within a drive (needs a size and modified-time fallback match, with false-match risk) and relinking a moved folder in Centralised mode.
+
 ### 16. macOS builds are not notarized and cannot update themselves
 
 - Issue #29. The macOS beta ships unsigned, so Gatekeeper blocks the first launch until the person runs `xattr -cr` or allows it in System Settings (README documents this), and the app does not update itself.
@@ -201,6 +224,7 @@ Small gaps left after stored duplicate results and partial clips shipped:
 2. Reduce renderer peak memory for very large sessions (item 4).
 3. Narrow high-volume IPC and cache payloads where measurements justify the contract work.
 3a. Decide the photo-support scope question (item 22) before anyone adopts code from the contributor's branch.
+3b. Items 29 and 30 together, after the import prototype measures open time and file size.
 4. Address lower-priority resource bounds, duplicate matching, keeper, and maintenance improvements as demand justifies them. Items 12 and 28 are small and independent.
 
 ## Resolved issues
