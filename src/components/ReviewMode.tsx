@@ -2,11 +2,12 @@ import { createContext, useContext, useEffect, useCallback, useState, useRef, us
 import { createPortal } from 'react-dom';
 import useStore, { runWithUndoAction } from '../store';
 import ThumbnailStrip from './ThumbnailStrip';
-import { formatSize, formatDuration, formatDate, calcThumbGrid, formatCodecLabel, formatFps, formatResolutionLabel } from '../utils';
+import { formatSize, formatDuration, formatDate, calcThumbGrid, formatCodecLabel, formatFps, formatResolutionLabel, fileManagerName, modKeyName } from '../utils';
 import {
   Check, Trash2, SkipForward, Undo2, X, Play,
   ChevronLeft, ChevronRight, HardDrive, Clock, Calendar, Bookmark, RotateCcw, Heart, Star,
   LayoutGrid,
+  FolderOpen,
   Pause,
   Repeat,
   Repeat1,
@@ -904,6 +905,8 @@ export default function ReviewMode({ keyboardBlocked = false }: { keyboardBlocke
   }
 
   const showPause = isPlaying && !isPaused;
+  const revealLabel = `Reveal in ${fileManagerName()}`;
+  const revealShortcut = `${modKeyName()}+E`;
 
   const statusClass =
     video.status === 'keep' ? 'review-keep' :
@@ -1140,6 +1143,18 @@ export default function ReviewMode({ keyboardBlocked = false }: { keyboardBlocke
       </div>
 
       <div className="review-actions">
+        <button
+          className="review-action-btn review-btn-reveal"
+          onClick={() => { void revealInExplorer(video.path); }}
+          disabled={Boolean(video.offline)}
+          title={`${revealLabel} (${revealShortcut})`}
+          aria-label={revealLabel}
+        >
+          <FolderOpen size={18} />
+          <span>Reveal</span>
+          <kbd>{revealShortcut}</kbd>
+        </button>
+
         <button className="review-action-btn review-btn-reset" onClick={resetStatus} title={`Reset status (${formatKeybind(keyReset)})`}>
           <RotateCcw size={18} />
           <span>Reset status</span>

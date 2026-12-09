@@ -742,4 +742,53 @@ describe('ReviewMode behavior', () => {
     fireEvent.dragStart(container.querySelector('.review-thumbs')!);
     expect(startFileDrag).not.toHaveBeenCalled();
   });
+
+  test('reveals the active video in the file manager from the Review action bar across platforms and disables when offline', async () => {
+    const openInExplorer = vi.mocked(window.electronAPI!.openInExplorer);
+    const alpha = makeVideo('alpha', { path: 'D:\\Media\\alpha.mp4' });
+    const offline = makeVideo('offline', { path: 'D:\\Media\\offline.mp4', offline: true });
+
+    useStore.setState({
+      videos: [alpha, offline],
+      filteredVideos: [alpha, offline],
+      reviewMode: true,
+      reviewIndex: 0,
+      reviewScopeIds: ['alpha', 'offline'],
+    });
+
+    const platformCases = [
+      { platform: 'win32', label: 'Reveal in Explorer', shortcut: 'Ctrl+E' },
+      { platform: 'darwin', label: 'Reveal in Finder', shortcut: 'Cmd+E' },
+      { platform: 'linux', label: 'Reveal in File Manager', shortcut: 'Ctrl+E' },
+    ] as const;
+
+    for (const { platform, label, shortcut } of platformCases) {
+      Object.assign(window.electronAPI!, { platform });
+      const { unmount } = render(<ReviewMode />);
+      const revealBtn = screen.getByRole('button', { name: label });
+      expect(revealBtn.getAttribute('title')).toBe(`${label} (${shortcut})`);
+      expect(revealBtn.querySelector('kbd')?.textContent).toBe(shortcut);
+      expect((revealBtn as HTMLButtonElement).disabled).toBe(false);
+
+      await userEvent.click(revealBtn);
+      expect(openInExplorer).toHaveBeenCalledWith(alpha.path);
+      openInExplorer.mockClear();
+      unmount();
+    }
+
+    // Works while playing and disables on offline videos.
+    Object.assign(window.electronAPI!, { platform: 'win32' });
+    const { container } = render(<ReviewMode />);
+    await userEvent.click(screen.getByRole('button', { name: /^Play/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Reveal in Explorer' }));
+    expect(openInExplorer).toHaveBeenCalledWith(alpha.path);
+    openInExplorer.mockClear();
+
+    await userEvent.keyboard('{Escape}');
+    await userEvent.click(container.querySelector('.review-nav-right')!);
+    const offlineRevealBtn = screen.getByRole('button', { name: 'Reveal in Explorer' }) as HTMLButtonElement;
+    expect(offlineRevealBtn.disabled).toBe(true);
+    await userEvent.click(offlineRevealBtn);
+    expect(openInExplorer).not.toHaveBeenCalled();
+  });
 });
