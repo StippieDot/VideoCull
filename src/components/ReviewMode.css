@@ -896,3 +896,48 @@
 .review-video-skin .media-time-slider .media-slider-preview {
   display: none;
 }
+
+.review-loop-slot {
+  display: contents;
+}
+
+.review-video-skin .review-loop-button {
+  position: relative;
+}
+
+.review-video-skin .review-loop-button.loop-current {
+  color: #ffffff;
+  background-color: rgba(255, 255, 255, 0.18);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.35);
+}
+
+.review-video-skin .review-loop-button.loop-all {
+  color: color-mix(in srgb, var(--accent) 70%, #ffffff);
+  background-color: color-mix(in srgb, var(--accent) 28%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent);
+}
+
+.review-video-skin .review-loop-button.loop-all::after {
+  content: '';
+  position: absolute;
+  bottom: 3px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: currentColor;
+  pointer-events: none;
+}
+
+@media (hover: hover) {
+  .review-video-skin .review-loop-button.loop-current:hover {
+    background-color: rgba(255, 255, 255, 0.28);
+    color: #ffffff;
+  }
+
+  .review-video-skin .review-loop-button.loop-all:hover {
+    background-color: color-mix(in srgb, var(--accent) 42%, transparent);
+    color: #ffffff;
+  }
+}

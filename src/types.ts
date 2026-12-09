@@ -550,6 +550,7 @@ export interface AppSettings {
   defaultGroupByFolder: boolean;
   keepReviewControlsVisible: boolean;
   seekStepSecs: number;
+  loopPlayback: boolean;
   maxConcurrent: number | 'auto';
   cpuThreadsLimited: boolean;
   /** How to select several cards: Shift-click a range, drag over them, or both. */

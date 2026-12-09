@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useCallback, useState, useRef, useMemo, memo, type CSSProperties } from 'react';
+import { createPortal } from 'react-dom';
 import useStore, { runWithUndoAction } from '../store';
 import ThumbnailStrip from './ThumbnailStrip';
 import { formatSize, formatDuration, formatDate, calcThumbGrid, formatCodecLabel, formatFps, formatResolutionLabel } from '../utils';
@@ -7,6 +8,8 @@ import {
   ChevronLeft, ChevronRight, HardDrive, Clock, Calendar, Bookmark, RotateCcw, Heart, Star,
   LayoutGrid,
   Pause,
+  Repeat,
+  Repeat1,
 } from 'lucide-react';
 import '@videojs/react/video/neutral-skin.css';
 import { NeutralVideoSkin, Video, VideoPlayer as VideoJsPlayer } from '@videojs/react/video';
@@ -21,6 +24,7 @@ import { openVideoExternally, revealInExplorer } from '../appCommands';
 
 const REVIEW_MAX_MEDIA_WIDTH = 1950;
 const REVIEW_ASPECT_RATIO = 16 / 9;
+type LoopMode = 'off' | 'current' | 'all';
 const ReviewShortcutsBlocked = createContext(false);
 const PLAYER_HOTKEYS = [
   { keys: 'Space', action: 'togglePaused' },
@@ -140,10 +144,11 @@ function buildReviewScope(videosById: Map<string, ReturnType<typeof useStore.get
 // Memoized so it never re-renders due to currentTime/bookmark state updates in the parent.
 // Frequent re-renders of the @videojs/react Player stack while the native decoder is active
 // can trigger a 0xC0000005 access violation in Chromium's media pipeline.
-const VideoPlayer = memo(({ videoUrl, videoRef, muted }: {
+const VideoPlayer = memo(({ videoUrl, videoRef, muted, loop }: {
   videoUrl: string;
   videoRef: React.RefObject<HTMLVideoElement | null>;
   muted: boolean;
+  loop: boolean;
 }) => (
   <VideoJsPlayer>
     <NeutralVideoSkin className="review-video-skin">
@@ -153,6 +158,7 @@ const VideoPlayer = memo(({ videoUrl, videoRef, muted }: {
         src={videoUrl}
         autoPlay
         muted={muted}
+        loop={loop}
         playsInline
         onClick={(e: React.MouseEvent) => e.stopPropagation()}
       >
@@ -182,6 +188,7 @@ export default function ReviewMode({ keyboardBlocked = false }: { keyboardBlocke
   const undoStack = useStore((s) => s.undoStack);
   const globalMute = useStore((s) => s.settings.globalMute);
   const keepReviewControlsVisible = useStore((s) => s.settings.keepReviewControlsVisible);
+  const loopPlayback = useStore((s) => s.settings.loopPlayback);
   const keyReset = useStore((s) => s.settings.keyReset);
   const keyUndo = useStore((s) => s.settings.keyUndo);
   const keyDelete = useStore((s) => s.settings.keyDelete);
@@ -228,7 +235,16 @@ export default function ReviewMode({ keyboardBlocked = false }: { keyboardBlocke
   const [currentTime, setCurrentTime] = useState(0);
   const [audioDecodeError, setAudioDecodeError] = useState(false);
   const [viewportSize, setViewportSize] = useState(getViewportSize);
+  const [loopCurrentVideoId, setLoopCurrentVideoId] = useState<string | null>(null);
+  const [loopSlot, setLoopSlot] = useState<HTMLSpanElement | null>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
+
+  const loopMode: LoopMode = loopPlayback
+    ? 'all'
+    : video && loopCurrentVideoId === video.id
+      ? 'current'
+      : 'off';
+  const isLooping = loopMode !== 'off';
 
   const dynamicAspectRatio = useMemo(() => {
     const { cols, rows } = calcThumbGrid(video?.thumbnails?.length || 1);
@@ -287,6 +303,7 @@ export default function ReviewMode({ keyboardBlocked = false }: { keyboardBlocke
     }
     setCurrentTime(0);
     setAudioDecodeError(false);
+    setLoopCurrentVideoId(null);
   }, [video?.id]);
 
   // Jump to the moment a clicked grid frame was taken at: at once when the player already knows the
@@ -348,6 +365,56 @@ export default function ReviewMode({ keyboardBlocked = false }: { keyboardBlocke
       videoRef.current.muted = effectiveGlobalMute;
     }
   }, [effectiveGlobalMute]);
+
+  useEffect(() => {
+    if (videoRef.current) {
+      videoRef.current.loop = isLooping;
+    }
+  }, [isLooping, isPlaying, videoUrl]);
+
+  // shortcut: depends on NeutralVideoSkin's .video-controls-start / .video-controls-play-button DOM, eject the skin if a @videojs/react update breaks it
+  useEffect(() => {
+    if (!isPlaying) {
+      setLoopSlot(null);
+      return;
+    }
+    const skin = videoRef.current?.closest<HTMLElement>('.review-video-skin');
+    const controlsStart = skin?.querySelector<HTMLElement>('.video-controls-start');
+    if (!controlsStart) {
+      setLoopSlot(null);
+      return;
+    }
+    const slot = document.createElement('span');
+    slot.className = 'review-loop-slot';
+    const playButton = controlsStart.querySelector('.video-controls-play-button');
+    if (playButton) playButton.after(slot);
+    else controlsStart.prepend(slot);
+    setLoopSlot(slot);
+    return () => {
+      slot.remove();
+      setLoopSlot(null);
+    };
+  }, [isPlaying, videoUrl]);
+
+  const cycleLoopMode = useCallback(() => {
+    if (useStore.getState().settings.loopPlayback) {
+      setLoopCurrentVideoId(null);
+      useStore.getState().updateSettings({ loopPlayback: false });
+      void useStore.getState().saveSettings().catch((err) => {
+        console.warn('[review] Failed to save loop playback setting:', err);
+      });
+      return;
+    }
+    if (video && loopCurrentVideoId !== video.id) {
+      setLoopCurrentVideoId(video.id);
+      return;
+    }
+    setLoopCurrentVideoId(null);
+    useStore.getState().updateSettings({ loopPlayback: true });
+    void useStore.getState().saveSettings().catch((err) => {
+      console.warn('[review] Failed to save loop playback setting:', err);
+    });
+  }, [loopCurrentVideoId, video]);
 
   useEffect(() => {
     if (!isPlaying) return;
@@ -804,8 +871,42 @@ export default function ReviewMode({ keyboardBlocked = false }: { keyboardBlocke
                     videoUrl={videoUrl}
                     videoRef={videoRef}
                     muted={effectiveGlobalMute}
+                    loop={isLooping}
                   />
                 </ReviewShortcutsBlocked.Provider>
+                {loopSlot && createPortal(
+                  <button
+                    type="button"
+                    className={`media-button review-loop-button loop-${loopMode}`}
+                    data-loop-mode={loopMode}
+                    aria-label={
+                      loopMode === 'all'
+                        ? 'Loop playback: All videos'
+                        : loopMode === 'current'
+                          ? 'Loop playback: This video only'
+                          : 'Loop playback: Off'
+                    }
+                    aria-pressed={isLooping}
+                    title={
+                      loopMode === 'all'
+                        ? 'Loop: All videos (click to turn off)'
+                        : loopMode === 'current'
+                          ? 'Loop: This video only (click to loop all videos)'
+                          : 'Loop: Off (click to loop this video)'
+                    }
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      cycleLoopMode();
+                    }}
+                  >
+                    {loopMode === 'current' ? (
+                      <Repeat1 className="media-button-icon" aria-hidden="true" />
+                    ) : (
+                      <Repeat className="media-button-icon" aria-hidden="true" />
+                    )}
+                  </button>,
+                  loopSlot,
+                )}
                 {playbackSpeed !== 1 && (
                   <div className="review-speed-badge">{playbackSpeed}x</div>
                 )}

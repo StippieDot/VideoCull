@@ -1241,6 +1241,7 @@ const useStore = create<VideoStore>((set, get) => ({
     defaultGroupByFolder: true,
     keepReviewControlsVisible: false,
     seekStepSecs: 5,
+    loopPlayback: false,
     maxConcurrent: 'auto',
     cpuThreadsLimited: true,
     selectionGesture: 'both',
