@@ -550,6 +550,8 @@ export interface AppSettings {
   defaultGroupByFolder: boolean;
   keepReviewControlsVisible: boolean;
   seekStepSecs: number;
+  wheelSeek: boolean;
+  wheelSeekSensitivity: number;
   loopPlayback: boolean;
   maxConcurrent: number | 'auto';
   cpuThreadsLimited: boolean;

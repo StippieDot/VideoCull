@@ -524,6 +524,103 @@ describe('ReviewMode behavior', () => {
     expect(videoSkinRender).toHaveBeenCalledTimes(initialRenders);
   });
 
+  test('scrubs with wheel over the video, coalesces while seeking, ignores controls/modifiers, and respects wheelSeek setting', async () => {
+    const alpha = makeVideo('alpha', { path: 'D:\\Media\\alpha.mp4' });
+    useStore.setState({
+      videos: [alpha],
+      filteredVideos: [alpha],
+      reviewMode: true,
+      reviewIndex: 0,
+      reviewScopeIds: ['alpha'],
+    });
+    const { container } = render(<ReviewMode />);
+    await userEvent.click(screen.getByRole('button', { name: /^Play/ }));
+
+    const skin = container.querySelector<HTMLElement>('.review-video-skin')!;
+    const video = skin.querySelector('video')!;
+    let seeking = false;
+    Object.defineProperty(video, 'duration', { value: 120, configurable: true });
+    Object.defineProperty(video, 'seeking', { get: () => seeking, configurable: true });
+    video.currentTime = 20;
+
+    // 100px = 2.5s at 1x sensitivity
+    const forward = new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: 100 });
+    skin.dispatchEvent(forward);
+    expect(forward.defaultPrevented).toBe(true);
+    expect(video.currentTime).toBe(22.5);
+
+    // Clamps to duration and 0
+    skin.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: 10000 }));
+    expect(video.currentTime).toBe(120);
+    skin.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: -10000 }));
+    expect(video.currentTime).toBe(0);
+
+    // Sensitivity scaling
+    act(() => {
+      const current = useStore.getState();
+      useStore.setState({ settings: { ...current.settings, wheelSeekSensitivity: 2 } });
+    });
+    video.currentTime = 30;
+    skin.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: 100 }));
+    expect(video.currentTime).toBe(35);
+
+    // Coalesces multiple wheel events while seeking is in flight and applies latest on seeked
+    seeking = true;
+    skin.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: 100 })); // +5 -> 40 queued
+    skin.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: 100 })); // +5 -> 45 queued
+    expect(video.currentTime).toBe(35);
+    seeking = false;
+    fireEvent(video, new Event('seeked'));
+    expect(video.currentTime).toBe(45);
+
+    // A seek made elsewhere drops the queued wheel step, and the next step counts from there
+    seeking = true;
+    skin.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: 100 })); // 50 queued
+    video.currentTime = 10;
+    fireEvent(video, new Event('seeking'));
+    seeking = false;
+    fireEvent(video, new Event('seeked'));
+    expect(video.currentTime).toBe(10);
+    seeking = true;
+    video.currentTime = 40;
+    fireEvent(video, new Event('seeking'));
+    skin.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: 100 }));
+    seeking = false;
+    fireEvent(video, new Event('seeked'));
+    expect(video.currentTime).toBe(45);
+
+    // Ignores ctrlKey / metaKey zoom gestures
+    const ctrlWheel = new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: 100, ctrlKey: true });
+    skin.dispatchEvent(ctrlWheel);
+    expect(ctrlWheel.defaultPrevented).toBe(false);
+    expect(video.currentTime).toBe(45);
+
+    // Ignores wheel over controls / menu
+    const controls = document.createElement('div');
+    controls.className = 'video-controls-content';
+    skin.appendChild(controls);
+    const controlsWheel = new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: 100 });
+    controls.dispatchEvent(controlsWheel);
+    expect(controlsWheel.defaultPrevented).toBe(false);
+    expect(video.currentTime).toBe(45);
+
+    // Ignores wheel events outside the player skin
+    const outsideWheel = new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: 100 });
+    container.querySelector('.review-mode')!.dispatchEvent(outsideWheel);
+    expect(outsideWheel.defaultPrevented).toBe(false);
+    expect(video.currentTime).toBe(45);
+
+    // Does nothing when disabled
+    act(() => {
+      const current = useStore.getState();
+      useStore.setState({ settings: { ...current.settings, wheelSeek: false } });
+    });
+    const disabledWheel = new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: 100 });
+    skin.dispatchEvent(disabledWheel);
+    expect(disabledWheel.defaultPrevented).toBe(false);
+    expect(video.currentTime).toBe(45);
+  });
+
   test('syncs video.loop on loopPlayback changes without rerendering the active player', async () => {
     const alpha = makeVideo('alpha', { path: 'D:\\Media\\alpha.mp4' });
     useStore.setState({

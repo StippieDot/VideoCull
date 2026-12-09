@@ -3,7 +3,7 @@ import useStore from '../store';
 import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, X, RotateCcw, RefreshCw, FileDown, Database, Code2, ExternalLink, HeartHandshake, FolderOpen, Copy, Trash2, FileText } from 'lucide-react';
 import type { AppSettings, CacheLocationInfo, DistributionInfo, LegacyInstallStatus, LegalFileName, ToastInput, UpdateInfo } from '../types';
 import { ALL_SHORTCUTS, describeShortcut, findConflict, type KeybindSettingKey, type ShortcutGroup } from '../keybinds';
-import { DEFAULT_DUPLICATE_SETTINGS, DEFAULT_KEYBINDS, KEEPER_RULE_LABELS, OPTIONAL_FEATURE_KEYS, SEEK_STEP_PRESETS } from '../keybind-defaults';
+import { DEFAULT_DUPLICATE_SETTINGS, DEFAULT_KEYBINDS, KEEPER_RULE_LABELS, OPTIONAL_FEATURE_KEYS, SEEK_STEP_PRESETS, WHEEL_SEEK_SENSITIVITY_MAX, WHEEL_SEEK_SENSITIVITY_MIN } from '../keybind-defaults';
 import type { Keybind } from '../keybinds';
 import { isWindows as isWindowsPlatform, modKeyName } from '../utils';
 import videoCullIcon from '../assets/videocull-icon.png';
@@ -672,6 +672,29 @@ export default function SettingsModal({ initialTab = 'general', tabRequestId = 0
                         <select id={id} value={localSettings.seekStepSecs} onChange={(e) => handleChange('seekStepSecs', Number(e.target.value))}>
                           {SEEK_STEP_PRESETS.map((secs) => <option key={secs} value={secs}>{secs} seconds</option>)}
                         </select>
+                      )}
+                    </SettingRow>
+                    <SwitchRow
+                      label="Scrub video with mouse wheel"
+                      help="Scroll over the playing video in Review with a mouse wheel or trackpad to move through the timeline."
+                      checked={localSettings.wheelSeek}
+                      onChange={(checked) => handleChange('wheelSeek', checked)}
+                    />
+                    <SettingRow label="Wheel scrubbing sensitivity" help="How far scrolling over the video moves through the timeline. Default is about 1 minute per full wheel turn.">
+                      {(id) => (
+                        <div className="flex-row">
+                          <input
+                            id={id}
+                            type="range"
+                            min={WHEEL_SEEK_SENSITIVITY_MIN}
+                            max={WHEEL_SEEK_SENSITIVITY_MAX}
+                            step="0.25"
+                            disabled={!localSettings.wheelSeek}
+                            value={localSettings.wheelSeekSensitivity}
+                            onChange={(e) => handleChange('wheelSeekSensitivity', Number(e.target.value))}
+                          />
+                          <span className="settings-range-value">{localSettings.wheelSeekSensitivity.toFixed(2)}x</span>
+                        </div>
                       )}
                     </SettingRow>
                   </div>

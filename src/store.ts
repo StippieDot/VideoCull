@@ -8,7 +8,7 @@ import type {
   StatusFilter, SortField, SortOrder, FolderSortField, FolderFilter, RatingFilter,
   ToastInput, ToastKind, SavedSession, PartialClipKind,
 } from './types';
-import { DEFAULT_DUPLICATE_SETTINGS, DEFAULT_FEATURES, DEFAULT_KEYBINDS, migrateSettings, normalizeFeatureSettings } from './keybind-defaults';
+import { DEFAULT_DUPLICATE_SETTINGS, DEFAULT_FEATURES, DEFAULT_KEYBINDS, DEFAULT_WHEEL_SEEK_SENSITIVITY, migrateSettings, normalizeFeatureSettings } from './keybind-defaults';
 import { checkSessionFolders, folderKey, pruneRecentSessions, rememberSession, sameSessionFolders, sessionKey } from './sessions';
 import { recordDevPerf } from './perf-dev';
 import { changeAffectsCurrentView, patchFilteredVideosPreservingOrder, type InvalidationField } from './store-invalidation';
@@ -1241,6 +1241,8 @@ const useStore = create<VideoStore>((set, get) => ({
     defaultGroupByFolder: true,
     keepReviewControlsVisible: false,
     seekStepSecs: 5,
+    wheelSeek: true,
+    wheelSeekSensitivity: DEFAULT_WHEEL_SEEK_SENSITIVITY,
     loopPlayback: false,
     maxConcurrent: 'auto',
     cpuThreadsLimited: true,

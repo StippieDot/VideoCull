@@ -121,6 +121,24 @@ describe('migrateSettings', () => {
     expect(migrateSettings({ keepReviewControlsVisible: false }).keepReviewControlsVisible).toBe(false);
   });
 
+  test('preserves wheelSeek boolean and clamps/rounds wheelSeekSensitivity', () => {
+    expect(migrateSettings({ wheelSeek: true }).wheelSeek).toBe(true);
+    expect(migrateSettings({ wheelSeek: false }).wheelSeek).toBe(false);
+    for (const invalid of ['yes', 0, null, undefined]) {
+      expect(migrateSettings({ wheelSeek: invalid }).wheelSeek).toBe(true);
+    }
+    expect(migrateSettings({}).wheelSeek).toBe(true);
+
+    expect(migrateSettings({ wheelSeekSensitivity: 2 }).wheelSeekSensitivity).toBe(2);
+    expect(migrateSettings({ wheelSeekSensitivity: 1.3 }).wheelSeekSensitivity).toBe(1.25);
+    expect(migrateSettings({ wheelSeekSensitivity: 0.1 }).wheelSeekSensitivity).toBe(0.25);
+    expect(migrateSettings({ wheelSeekSensitivity: 10 }).wheelSeekSensitivity).toBe(4);
+    for (const invalid of [0, -1, Number.NaN, Number.POSITIVE_INFINITY, '1', null, undefined]) {
+      expect(migrateSettings({ wheelSeekSensitivity: invalid }).wheelSeekSensitivity).toBe(1);
+    }
+    expect(migrateSettings({}).wheelSeekSensitivity).toBe(1);
+  });
+
   test('preserves loopPlayback boolean and falls back to false for anything else', () => {
     expect(migrateSettings({ loopPlayback: true }).loopPlayback).toBe(true);
     expect(migrateSettings({ loopPlayback: false }).loopPlayback).toBe(false);

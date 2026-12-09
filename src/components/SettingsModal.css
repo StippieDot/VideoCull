@@ -145,7 +145,7 @@
 }
 
 .settings-range-value {
-  min-width: 36px;
+  min-width: 44px;
   text-align: right;
   color: var(--text-secondary);
 }
