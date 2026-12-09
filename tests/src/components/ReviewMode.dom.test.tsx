@@ -573,6 +573,22 @@ describe('ReviewMode behavior', () => {
     fireEvent(video, new Event('seeked'));
     expect(video.currentTime).toBe(45);
 
+    // A seek made elsewhere drops the queued wheel step, and the next step counts from there
+    seeking = true;
+    skin.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: 100 })); // 50 queued
+    video.currentTime = 10;
+    fireEvent(video, new Event('seeking'));
+    seeking = false;
+    fireEvent(video, new Event('seeked'));
+    expect(video.currentTime).toBe(10);
+    seeking = true;
+    video.currentTime = 40;
+    fireEvent(video, new Event('seeking'));
+    skin.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: 100 }));
+    seeking = false;
+    fireEvent(video, new Event('seeked'));
+    expect(video.currentTime).toBe(45);
+
     // Ignores ctrlKey / metaKey zoom gestures
     const ctrlWheel = new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: 100, ctrlKey: true });
     skin.dispatchEvent(ctrlWheel);

@@ -383,16 +383,20 @@ export default function ReviewMode({ keyboardBlocked = false }: { keyboardBlocke
     if (!el || !skin) return;
 
     let pendingTarget: number | null = null;
-    let activeTarget: number | null = null;
+    let ownTarget = 0;
 
     const applySeek = (target: number) => {
       if (Math.abs(target - el.currentTime) < 1e-4) return;
-      activeTarget = target;
+      ownTarget = target;
       el.currentTime = target;
     };
 
+    // A seek from anywhere else (timeline, keys, bookmark) wins over a queued wheel step.
+    const onSeeking = () => {
+      if (Math.abs(el.currentTime - ownTarget) > 0.01) pendingTarget = null;
+    };
+
     const onSeeked = () => {
-      activeTarget = null;
       if (pendingTarget === null) return;
       const next = pendingTarget;
       pendingTarget = null;
@@ -408,8 +412,8 @@ export default function ReviewMode({ keyboardBlocked = false }: { keyboardBlocke
       if (deltaSecs === 0) return;
       event.preventDefault();
 
-      // Only trust activeTarget while seeking is in flight so manual seeks or environments without seeked keep currentTime fresh.
-      const baseTime = el.seeking ? (pendingTarget ?? activeTarget ?? el.currentTime) : el.currentTime;
+      // While a seek is in flight, currentTime already reports its destination.
+      const baseTime = el.seeking ? (pendingTarget ?? el.currentTime) : el.currentTime;
       const target = clampSeekTime(baseTime + deltaSecs, el.duration);
       if (el.seeking) {
         pendingTarget = target;
@@ -420,9 +424,11 @@ export default function ReviewMode({ keyboardBlocked = false }: { keyboardBlocke
     };
 
     skin.addEventListener('wheel', onWheel, { passive: false });
+    el.addEventListener('seeking', onSeeking);
     el.addEventListener('seeked', onSeeked);
     return () => {
       skin.removeEventListener('wheel', onWheel);
+      el.removeEventListener('seeking', onSeeking);
       el.removeEventListener('seeked', onSeeked);
     };
   }, [isPlaying, videoUrl, wheelSeek, wheelSeekSensitivity]);
