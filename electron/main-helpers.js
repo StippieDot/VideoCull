@@ -329,7 +329,11 @@ async function isPathWithinDir(candidate, baseDir, followedLinks = null) {
 
   const isSameOrInside = (targetPath, rootPath) => {
     const relative = path.relative(rootPath, targetPath);
-    return relative === '' || (!!relative && !relative.startsWith('..') && !path.isAbsolute(relative));
+    return relative === '' || (
+      relative !== '..' &&
+      !relative.startsWith(`..${path.sep}`) &&
+      !path.isAbsolute(relative)
+    );
   };
 
   // Fast check: deny immediately if the normalised path escapes the base dir.

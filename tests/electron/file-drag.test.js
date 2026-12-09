@@ -97,6 +97,40 @@ describe('resolveValidDragPaths', () => {
     ).toEqual([knownFile]);
   });
 
+  test('accepts scanned files under folders or filenames starting with ".." while rejecting parent traversal', () => {
+    const parent = makeTempDir('vc-dotdot-');
+    const root = path.join(parent, 'library');
+    const dotDotDir = path.join(root, '..archive');
+    const nestedFile = path.join(dotDotDir, 'clip.mp4');
+    const dotDotFile = path.join(root, '..clip.mp4');
+    const siblingDir = path.join(parent, 'sibling');
+    const siblingFile = path.join(siblingDir, 'outside.mp4');
+
+    fs.mkdirSync(dotDotDir, { recursive: true });
+    fs.mkdirSync(siblingDir, { recursive: true });
+    fs.writeFileSync(nestedFile, 'nested');
+    fs.writeFileSync(dotDotFile, 'dotdot');
+    fs.writeFileSync(siblingFile, 'outside');
+
+    const registry = createLibraryRegistry();
+    registry.addRoot(root);
+    registry.recordScanned(
+      [
+        { path: nestedFile, id: 'id-nested' },
+        { path: dotDotFile, id: 'id-dotdot' },
+        { path: siblingFile, id: 'id-outside' },
+      ],
+      new Map(),
+    );
+
+    expect(
+      resolveValidDragPaths(
+        [nestedFile, dotDotFile, siblingFile, path.join(root, '..', 'sibling', 'outside.mp4')],
+        { libraryRegistry: registry },
+      ),
+    ).toEqual([nestedFile, dotDotFile]);
+  });
+
   test('accepts a valid followed link and rejects a post-scan symlink target swap', () => {
     const root = makeTempDir();
     const targetDir = makeTempDir('vc-link-target-');

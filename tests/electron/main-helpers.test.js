@@ -845,6 +845,32 @@ describe('containment through links', () => {
     }
   });
 
+  test('accepts paths under folders or filenames starting with ".." while rejecting parent traversal', async () => {
+    const tempRoot = await fsp.realpath(await fsp.mkdtemp(path.join(os.tmpdir(), 'videocull-dotdot-')));
+    try {
+      const root = path.join(tempRoot, 'library');
+      const dotDotDir = path.join(root, '..archive');
+      const nestedFile = path.join(dotDotDir, 'clip.mp4');
+      const dotDotFile = path.join(root, '..clip.mp4');
+      const siblingDir = path.join(tempRoot, 'sibling');
+      const siblingFile = path.join(siblingDir, 'outside.mp4');
+
+      await fsp.mkdir(dotDotDir, { recursive: true });
+      await fsp.mkdir(siblingDir, { recursive: true });
+      await fsp.writeFile(nestedFile, 'nested');
+      await fsp.writeFile(dotDotFile, 'dotdot');
+      await fsp.writeFile(siblingFile, 'outside');
+
+      assert.equal(await isPathWithinDir(nestedFile, root), true);
+      assert.equal(await isPathWithinDir(dotDotFile, root), true);
+      assert.equal(await isPathWithinDir(siblingFile, root), false);
+      assert.equal(await isPathWithinDir(path.join(root, '..'), root), false);
+      assert.equal(await isPathWithinDir(path.join(root, '..', 'sibling', 'outside.mp4'), root), false);
+    } finally {
+      await fsp.rm(tempRoot, { recursive: true, force: true });
+    }
+  });
+
   test('resolves, selects, and updates stored followed links across scans', windowsPaths, () => {
     const links = [
       { link: 'D:\\Media\\linked', target: 'E:\\Shared' },
