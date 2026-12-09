@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+const { setTimeout: sleep } = require('node:timers/promises');
 
 const { createRunToken, cancelRun, runFfmpeg, __test } = require('../../electron/media-process');
 const processor = require('../../electron/processor');
@@ -75,22 +76,35 @@ describe('runProcess', () => {
   });
 
   test('a promise from the stdout callback holds the output, and the timeout waits meanwhile', async () => {
-    let chunks = 0;
-    let release;
-    const held = new Promise((resolve) => { release = resolve; });
-    const finished = runProcess(node, ['-e', 'for (let i = 0; i < 32; i++) process.stdout.write(Buffer.alloc(65536, 1))'], createRunToken(), {
-      timeoutMs: 200,
-      onStdout: () => {
-        chunks++;
-        return chunks === 1 ? held : undefined;
-      },
-    });
-    // Longer than the timeout: a held stream is paused, not hung.
-    await new Promise((resolve) => setTimeout(resolve, 500));
-    assert.equal(chunks, 1);
-    release();
-    await finished;
-    assert.ok(chunks > 1);
+    // Faked timeout: how long Node takes to start on a busy machine must not count against it.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      let chunks = 0;
+      let release;
+      let onFirstChunk;
+      const held = new Promise((resolve) => { release = resolve; });
+      const firstChunk = new Promise((resolve) => { onFirstChunk = resolve; });
+      const finished = runProcess(node, ['-e', 'for (let i = 0; i < 32; i++) process.stdout.write(Buffer.alloc(65536, 1))'], createRunToken(), {
+        timeoutMs: 200,
+        onStdout: () => {
+          chunks++;
+          if (chunks > 1) return undefined;
+          onFirstChunk();
+          return held;
+        },
+      });
+      await firstChunk;
+      // Longer than the timeout: a held stream is paused, not hung.
+      await vi.advanceTimersByTimeAsync(500);
+      // Real time, in which an unpaused stream would deliver more chunks.
+      await sleep(100);
+      assert.equal(chunks, 1);
+      release();
+      await finished;
+      assert.ok(chunks > 1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   test('a rejected promise from the stdout callback ends the process with its error', async () => {
