@@ -83,7 +83,9 @@ Most issues are either stale thumbnails, incomplete metadata, or media compatibi
   <Accordion title="Initial scanning is very slow on a cloud-mounted drive">
     Some mounted cloud drives can be much slower to scan than local disks. That has been reproduced on mounted Google Drive setups.
 
-    If possible, copy the files to a local drive first or switch to a less latency-sensitive cache mode before scanning very large remote libraries.
+    This mostly affects the first scan. Later, the folder opens from the cache at once and is checked for changes in the background. Videos cannot be deleted until the check has reached them.
+
+    If the first scan is too slow, copy the files to a local drive first.
   </Accordion>
 
   <Accordion title="Recent sessions include folders that are not available">

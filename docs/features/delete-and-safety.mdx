@@ -51,6 +51,7 @@ The report export can include all loaded videos or only the current filtered res
 
 VideoCull first sends each marked file to the Recycle Bin or Trash. A file that cannot be deleted stays where it is, and the result message says why, for example that it is in use, protected (permission denied), already gone, changed since the scan, or outside the loaded folders.
 
+- A folder opened from the cache is [checked for changes](/features/sessions-and-folders#open-a-folder-you-have-opened-before) first. A video the check has not reached yet is reported as **not checked yet**; try again when the check has finished. Videos in an offline folder cannot be deleted.
 - Before deleting, VideoCull stops thumbnail and metadata work on those files and leaves Review so the player lets go of them.
 - For files still in use, the app offers to try again with just those files. Close the program holding them first.
 - Only when no Recycle Bin or Trash is available for a file does the app ask whether it may be deleted permanently. Choose **Cancel** to leave it in place, or **Delete permanently** only when you accept that it cannot be restored through VideoCull or the Recycle Bin or Trash.

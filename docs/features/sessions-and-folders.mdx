@@ -18,6 +18,16 @@ Open a folder with `Ctrl+O`, the folder picker, a recent session, or drag and dr
 
 Use **Include subfolders** when footage is nested below the selected root. Turning it off limits scanning to videos directly inside each loaded root. Changing the toggle triggers a rescan of the loaded roots with the new behavior.
 
+## Open a folder you have opened before
+
+A folder with a cache appears at once, showing the videos VideoCull saw last time. It then checks the folder for changes in the background: new videos are added and processed, missing ones are removed, and changed ones are replaced. The title bar says **Checking folders for changes** until it is done. You can browse, review and mark videos meanwhile, and your selection and filters are kept. The same happens when you rescan or add a folder.
+
+- A video cannot be [deleted](/features/delete-and-safety) until the check has reached it.
+- The check waits while you play a video from the same drive, so playback from slow network or cloud drives is not held up.
+- A folder that cannot be reached during a rescan or the check, including a folder inside a loaded one, keeps its videos. They are dimmed as offline and cannot be deleted. Rescan once the folder is back.
+
+With the **Per-drive** or **Distributed** [cache mode](/reference/cache-and-processing) the cache can be on the drive itself, so a disconnected drive may have no videos to show.
+
 ## Add or replace folders
 
 When a session already contains a folder, opening a different folder asks whether to add it or replace the session.

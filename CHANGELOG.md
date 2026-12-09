@@ -4,6 +4,27 @@ All notable changes to VideoCull will be documented here.
 
 ## [Unreleased]
 
+Folders open at once, and Review gets wheel scrubbing and looping.
+
+- **Folders you have opened before appear right away**, and are checked for changes in the background.
+- **Scrub with the mouse wheel or trackpad** over a playing video.
+- **Loop a video**, or every video you play.
+
+### Added
+- **Folders open from the cache.** Opening, rescanning or adding a folder shows the videos VideoCull already knows at once, then checks the folders in the background and applies what changed: new videos are added, missing ones removed and changed ones replaced. You can browse, review and mark videos during the check, and the title bar says **Checking folders for changes**. A folder without a cache is scanned first, as before.
+- A video cannot be deleted until the check has reached it; the delete result says **not checked yet**.
+- The check waits while you play a video from the same drive, so playback on slow network and cloud drives is not held up.
+- A folder that cannot be reached during a rescan or the check keeps its videos, dimmed as offline, with a notice. They cannot be deleted while offline.
+- **Mouse wheel and trackpad scrubbing** over the playing video in Review, also in fullscreen. A full turn of a mouse wheel is about one minute. Turn it off or set its sensitivity (0.25x to 4x) in Settings > Grid & review. Scrolling over the player controls, or with `Ctrl` or `Cmd` held, does not seek.
+- **Loop button** in the Review player, between Play and Volume: **Off**, **This video only** (off again when you leave the video) or **All videos** (kept until you turn it off, also after a restart).
+
+### Changed
+- Checking near misses in a duplicate search computes picture fingerprints about 15 times faster, and the app stays responsive while it runs. Stored fingerprints stay valid.
+
+### Fixed
+- With a whole drive loaded (such as `D:\`, or `/` on macOS and Linux), **Clear Cache** and the clean-up of missing folders skipped everything below it.
+- The title bar status is centred while a folder is being scanned.
+
 ## [2.7.0] - 2026-12-03
 
 Clearer partial clips, quicker selecting and playback, and deletes that explain themselves.

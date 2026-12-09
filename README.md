@@ -89,6 +89,7 @@ Every video gets a strip of thumbnails pulled from different points in the file.
 - Right-click quick actions for videos and folders, including reveal/copy-path, status changes, and thumbnail regeneration
 - Per-folder Review button to scope review mode to one folder
 - Drag and drop folder opening, multi-directory sessions, and removing one folder without a rescan
+- Folders you have opened before appear at once and are checked for changes in the background
 - Recent sessions with timestamps: every loaded folder plus the **Include subfolders** choice, and a session whose drive is unplugged stays listed as unavailable
 - Optionally reopen the last session at startup
 - Optionally follow symbolic links (and junctions on Windows) while scanning (experimental)
@@ -239,7 +240,7 @@ The built-in player is intended for compatible web-playable media such as `.mp4`
 
 ## Known Issues and Feedback
 
-- Initial scanning can be very slow on some cloud-mounted drives, confirmed on mounted Google Drive setups. See [issue #2](https://github.com/StippieDot/VideoCull/issues/2).
+- The first scan of a folder can be very slow on some cloud-mounted drives, confirmed on mounted Google Drive setups; later opens show the cached videos at once. See [issue #2](https://github.com/StippieDot/VideoCull/issues/2).
 - macOS and Linux builds are in beta.
 
 Found a bug or something that is not obvious in the workflow? [Open an issue](https://github.com/StippieDot/VideoCull/issues). Reports from large, messy collections are especially useful.
