@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import SettingsModal from '../../../src/components/SettingsModal';
 import { ALL_SHORTCUTS } from '../../../src/keybinds';
@@ -213,6 +213,31 @@ describe('SettingsModal integration behavior', () => {
 
     await waitFor(() => expect(electronAPI.saveConfig).toHaveBeenCalled());
     expect(useStore.getState().settings.seekStepSecs).toBe(15);
+  });
+
+  test('saves wheel scrubbing toggle and sensitivity, and disables sensitivity when turned off', async () => {
+    render(<SettingsModal initialTab="view" />);
+
+    const wheelToggle = screen.getByRole('checkbox', { name: /scrub video with mouse wheel/i }) as HTMLInputElement;
+    const sensitivitySlider = screen.getByRole('slider', { name: /wheel scrubbing sensitivity/i }) as HTMLInputElement;
+
+    expect(wheelToggle.checked).toBe(true);
+    expect(sensitivitySlider.value).toBe('1');
+    expect(sensitivitySlider.disabled).toBe(false);
+    expect(screen.getByText('1.00x')).toBeTruthy();
+
+    fireEvent.change(sensitivitySlider, { target: { value: '2.5' } });
+    expect(screen.getByText('2.50x')).toBeTruthy();
+
+    await userEvent.click(wheelToggle);
+    expect(wheelToggle.checked).toBe(false);
+    expect(sensitivitySlider.disabled).toBe(true);
+
+    await userEvent.click(screen.getByRole('button', { name: /save preferences/i }));
+
+    await waitFor(() => expect(electronAPI.saveConfig).toHaveBeenCalled());
+    expect(useStore.getState().settings.wheelSeek).toBe(false);
+    expect(useStore.getState().settings.wheelSeekSensitivity).toBe(2.5);
   });
 
   test('warns when Codec is ranked below bitrate, and one click moves it above them', async () => {

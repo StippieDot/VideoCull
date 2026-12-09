@@ -99,7 +99,7 @@ Every video gets a strip of thumbnails pulled from different points in the file.
 Fullscreen, one at a time, keyboard first.
 
 - Thumbnail strip with dynamic aspect ratio
-- In-app player with scrubbing by a configurable skip length, pause and resume in place, playback speed, bookmarks, and global mute
+- In-app player with mouse wheel and trackpad scrubbing, configurable skip length, pause and resume in place, playback speed, bookmarks, and global mute
 - Ratings and favorites directly on the current video, with keys for both
 - Review summary with pending counts and delete totals
 - Next-undecided navigation for skipping videos you've already handled
@@ -210,6 +210,8 @@ Review shortcuts are customizable in Settings.
 | Group by folder | On / Off | On |
 | Keep Review playback controls visible | On / Off | Off |
 | Skip length in Review | 2 / 5 / 10 / 15 / 30 seconds | 5s |
+| Scrub video with mouse wheel | On / Off | On |
+| Wheel scrubbing sensitivity | 0.25x - 4.00x | 1.00x |
 | Reopen the last session at startup | On / Off | Off |
 | Follow symbolic links (experimental) | On / Off | Off |
 | Parallel FFmpeg processes | Auto (RAM + CPU aware) / 1 / 2 / 3 / 4 / 6 / 8 / 12 / 16 / 24 / 32 | Auto |

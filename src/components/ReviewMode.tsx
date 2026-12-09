@@ -21,6 +21,31 @@ import { openVideoExternally, revealInExplorer } from '../appCommands';
 
 const REVIEW_MAX_MEDIA_WIDTH = 1950;
 const REVIEW_ASPECT_RATIO = 16 / 9;
+// 24 notches (~2400 px on a standard mouse wheel) = 60 s at 1x sensitivity.
+const WHEEL_SEEK_SECS_PER_PX = 60 / 2400;
+const WHEEL_LINE_PX = 100 / 3;
+const WHEEL_PAGE_PX = 300;
+const DOM_DELTA_LINE = 1;
+const DOM_DELTA_PAGE = 2;
+
+function wheelDeltaToSeekSeconds(
+  event: Pick<WheelEvent, 'deltaX' | 'deltaY' | 'deltaMode'>,
+  sensitivity: number,
+): number {
+  const rawDelta = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
+  if (!Number.isFinite(rawDelta) || rawDelta === 0) return 0;
+  const scale = event.deltaMode === DOM_DELTA_LINE
+    ? WHEEL_LINE_PX
+    : event.deltaMode === DOM_DELTA_PAGE
+      ? WHEEL_PAGE_PX
+      : 1;
+  return rawDelta * scale * WHEEL_SEEK_SECS_PER_PX * sensitivity;
+}
+
+function clampSeekTime(targetSecs: number, durationSecs: number): number {
+  if (!Number.isFinite(durationSecs) || durationSecs <= 0) return 0;
+  return Math.min(durationSecs, Math.max(0, targetSecs));
+}
 const ReviewShortcutsBlocked = createContext(false);
 const PLAYER_HOTKEYS = [
   { keys: 'Space', action: 'togglePaused' },
@@ -182,6 +207,8 @@ export default function ReviewMode({ keyboardBlocked = false }: { keyboardBlocke
   const undoStack = useStore((s) => s.undoStack);
   const globalMute = useStore((s) => s.settings.globalMute);
   const keepReviewControlsVisible = useStore((s) => s.settings.keepReviewControlsVisible);
+  const wheelSeek = useStore((s) => s.settings.wheelSeek);
+  const wheelSeekSensitivity = useStore((s) => s.settings.wheelSeekSensitivity);
   const keyReset = useStore((s) => s.settings.keyReset);
   const keyUndo = useStore((s) => s.settings.keyUndo);
   const keyDelete = useStore((s) => s.settings.keyDelete);
@@ -348,6 +375,57 @@ export default function ReviewMode({ keyboardBlocked = false }: { keyboardBlocke
       videoRef.current.muted = effectiveGlobalMute;
     }
   }, [effectiveGlobalMute]);
+
+  useEffect(() => {
+    if (!isPlaying || !wheelSeek) return;
+    const el = videoRef.current;
+    const skin = el?.closest<HTMLElement>('.review-video-skin');
+    if (!el || !skin) return;
+
+    let pendingTarget: number | null = null;
+    let activeTarget: number | null = null;
+
+    const applySeek = (target: number) => {
+      if (Math.abs(target - el.currentTime) < 1e-4) return;
+      activeTarget = target;
+      el.currentTime = target;
+    };
+
+    const onSeeked = () => {
+      activeTarget = null;
+      if (pendingTarget === null) return;
+      const next = pendingTarget;
+      pendingTarget = null;
+      applySeek(next);
+    };
+
+    const onWheel = (event: WheelEvent) => {
+      if (event.ctrlKey || event.metaKey) return;
+      if (event.target instanceof Element && event.target.closest('.video-controls-content, .media-popup, [role="menu"]')) return;
+      if (!Number.isFinite(el.duration) || el.duration <= 0) return;
+
+      const deltaSecs = wheelDeltaToSeekSeconds(event, wheelSeekSensitivity);
+      if (deltaSecs === 0) return;
+      event.preventDefault();
+
+      // Only trust activeTarget while seeking is in flight so manual seeks or environments without seeked keep currentTime fresh.
+      const baseTime = el.seeking ? (pendingTarget ?? activeTarget ?? el.currentTime) : el.currentTime;
+      const target = clampSeekTime(baseTime + deltaSecs, el.duration);
+      if (el.seeking) {
+        pendingTarget = target;
+      } else {
+        pendingTarget = null;
+        applySeek(target);
+      }
+    };
+
+    skin.addEventListener('wheel', onWheel, { passive: false });
+    el.addEventListener('seeked', onSeeked);
+    return () => {
+      skin.removeEventListener('wheel', onWheel);
+      el.removeEventListener('seeked', onSeeked);
+    };
+  }, [isPlaying, videoUrl, wheelSeek, wheelSeekSensitivity]);
 
   useEffect(() => {
     if (!isPlaying) return;
@@ -1001,4 +1079,6 @@ export default function ReviewMode({ keyboardBlocked = false }: { keyboardBlocke
 export const __test__ = {
   buildReviewScope,
   getReviewMediaWidth,
+  wheelDeltaToSeekSeconds,
+  clampSeekTime,
 };
