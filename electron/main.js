@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, shell, protocol, net, Menu, nativeTheme, clipboard, powerSaveBlocker } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, protocol, net, Menu, nativeImage, nativeTheme, clipboard, powerSaveBlocker } = require('electron');
 const path = require('path');
 const fs = require('fs/promises');
 const { randomUUID } = require('crypto');
@@ -9,6 +9,7 @@ const { pathKey } = require('./path-key');
 const { createLibraryRegistry } = require('./library-registry');
 const { createPlaybackActivity } = require('./playback-activity');
 const { createFileOpsDelete } = require('./file-ops-delete');
+const { startFileDrag } = require('./file-drag');
 const {
   processVideos, processMetadata, cancelProcessing, cancelThumbnails, cancelMetadata, getConcurrentLimit,
   skipThumbnailFiles, skipMetadataFiles, isThumbnailFileActive, isMetadataFileActive,
@@ -89,6 +90,7 @@ const {
   normalizeReportRoots,
   normalizeReviewStateChanges,
   removeEmptyDeletedVideoFolders,
+  resolveRealPath,
   resolveRealPathViaLinks,
   selectFollowedLinksForFolder,
   isPathWithinDir: isPathWithinDirHelper,
@@ -1516,7 +1518,7 @@ async function isPathWithinAnyDir(filePath, dirs, trustFollowedLinks = true) {
 async function stillLeadsToScannedFile(filePath) {
   const scannedRealPath = libraryRegistry.scannedRealPathFor(filePath);
   if (!scannedRealPath) return true;
-  const realPath = await fs.realpath(filePath).catch(() => null);
+  const realPath = await resolveRealPath(filePath).catch(() => null);
   return realPath !== null && pathKey(realPath) === pathKey(scannedRealPath);
 }
 
@@ -3276,6 +3278,10 @@ ipcMain.handle('open-in-explorer', async (_event, filePath) => {
   if (!allowed) return false;
   shell.showItemInFolder(filePath);
   return true;
+});
+
+ipcMain.on('start-file-drag', (event, payload) => {
+  startFileDrag(event.sender, payload, { libraryRegistry, activeCacheRoots, nativeImage, log });
 });
 
 // 11. App version

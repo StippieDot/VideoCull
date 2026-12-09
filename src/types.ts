@@ -970,6 +970,12 @@ export interface IdleDiagnosticsSnapshot {
   renderer: RendererIdleDiagnosticsSnapshot;
 }
 
+/** Payload for initiating an OS drag-out of one or more video files. */
+export interface StartFileDragPayload {
+  filePaths: string[];
+  thumbnailPath?: string | null;
+}
+
 /** Bundled legal documents the About panel can open. */
 export type LegalFileName = 'license' | 'notices';
 
@@ -987,6 +993,8 @@ export interface ElectronAPI {
   validateDroppedPath: (droppedPath: string) => Promise<{ valid: boolean; isDirectory: boolean }>;
   /** Resolves false when the path was refused or could not be shown. */
   openInExplorer: (filePath: string) => Promise<boolean>;
+  /** Starts an OS drag-out copy of one or more validated scanned video files. */
+  startFileDrag: (payload: StartFileDragPayload) => void;
   /** The cached rows of a folder, shown before the walk; empty when the cache has none to offer. */
   loadCachedFolder: (dirPath: string, includeSubfolders: boolean) => Promise<{ videos: Video[]; reachable?: boolean }>;
   scanDirectory: (dirPath: string, includeSubfolders: boolean) => Promise<ScanDirectoryResult>;

@@ -97,6 +97,7 @@ describe('review player skin contract', () => {
     expect(getLoopButton().getAttribute('data-loop-mode')).toBe('off');
     expect(getLoopButton().getAttribute('aria-pressed')).toBe('false');
     expect(getVideo().loop).toBe(false);
+    expect(getVideo().draggable).toBe(true);
 
     // Click 1 -> On, for this video only (ephemeral, does not persist to config).
     await userEvent.click(getLoopButton());
@@ -148,6 +149,7 @@ describe('review player skin contract', () => {
     expect(getLoopButton().getAttribute('data-loop-mode')).toBe('off');
     expect(getLoopButton().getAttribute('aria-pressed')).toBe('false');
     expect(getVideo().loop).toBe(false);
+    expect(getVideo().draggable).toBe(true);
     expect(useStore.getState().settings.loopPlayback).toBe(false);
     await waitFor(() => {
       expect(window.electronAPI.saveConfig).toHaveBeenCalledWith(

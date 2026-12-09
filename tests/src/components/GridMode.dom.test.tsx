@@ -7,6 +7,7 @@ import type { ComponentType, UIEventHandler } from 'react';
 import { vi } from 'vitest';
 import GridMode, { __test__ } from '../../../src/components/GridMode';
 import CommandPalette from '../../../src/components/CommandPalette';
+import { finishOutboundFileDrag } from '../../../src/fileDrag';
 import useStore from '../../../src/store';
 import { makeVideo } from '../../helpers/videoFactory';
 
@@ -50,7 +51,23 @@ vi.mock('react-window', () => ({
 }));
 
 vi.mock('../../../src/components/VideoCard', () => ({
-  default: ({ video }: { video: { filename: string } }) => <div>{video.filename}</div>,
+  default: ({
+    video,
+    onDragStart,
+  }: {
+    video: { id: string; filename: string; offline?: boolean };
+    onDragStart?: (video: { id: string; filename: string; offline?: boolean }, event: React.DragEvent<HTMLDivElement>) => void;
+  }) => (
+    <div>
+      <span>{video.filename}</span>
+      <div
+        className="card-info"
+        data-video-id={video.id}
+        draggable={!video.offline}
+        onDragStart={(event) => onDragStart?.(video, event)}
+      />
+    </div>
+  ),
 }));
 
 vi.mock('../../../src/components/ContextMenu', () => ({
@@ -98,6 +115,7 @@ describe('GridMode search', () => {
         saveReviewState: vi.fn().mockResolvedValue(true),
         openVideo: vi.fn().mockResolvedValue(true),
         openInExplorer: vi.fn().mockResolvedValue(true),
+        startFileDrag: vi.fn(),
         getCommands: vi.fn().mockResolvedValue([]),
       },
     });
@@ -111,6 +129,7 @@ describe('GridMode search', () => {
   });
 
   afterEach(() => {
+    finishOutboundFileDrag();
     vi.restoreAllMocks();
   });
 
@@ -400,5 +419,32 @@ describe('GridMode search', () => {
 
     await waitFor(() => expect(virtualListState.element.scrollTop).toBe(756));
     expect(screen.getByText('b0.mp4')).toBeTruthy();
+  });
+
+  test('drags all selected online videos when dragging a selected card, or only the dragged unselected card', () => {
+    const startFileDrag = vi.mocked(window.electronAPI!.startFileDrag);
+    const alpha = makeVideo('alpha', { filename: 'Alpha.mp4', path: 'D:\\Media\\Alpha.mp4', thumbnails: ['C:\\Cache\\a.jpg'] });
+    const beta = makeVideo('beta', { filename: 'Beta.mp4', path: 'D:\\Media\\Beta.mp4', offline: true });
+    const gamma = makeVideo('gamma', { filename: 'Gamma.mp4', path: 'D:\\Media\\Gamma.mp4', thumbnails: ['C:\\Cache\\g.jpg'] });
+    const delta = makeVideo('delta', { filename: 'Delta.mp4', path: 'D:\\Media\\Delta.mp4', thumbnails: ['C:\\Cache\\d.jpg'] });
+
+    useStore.getState().setVideos([alpha, beta, gamma, delta]);
+    useStore.getState().setGridSelectionIds(new Set(['alpha', 'beta', 'gamma']));
+    renderGrid();
+
+    const alphaInfo = document.querySelector('.card-info[data-video-id="alpha"]')!;
+    fireEvent.dragStart(alphaInfo);
+    expect(startFileDrag).toHaveBeenCalledWith({
+      filePaths: ['D:\\Media\\Alpha.mp4', 'D:\\Media\\Gamma.mp4'],
+      thumbnailPath: 'C:\\Cache\\a.jpg',
+    });
+
+    startFileDrag.mockClear();
+    const deltaInfo = document.querySelector('.card-info[data-video-id="delta"]')!;
+    fireEvent.dragStart(deltaInfo);
+    expect(startFileDrag).toHaveBeenCalledWith({
+      filePaths: ['D:\\Media\\Delta.mp4'],
+      thumbnailPath: 'C:\\Cache\\d.jpg',
+    });
   });
 });

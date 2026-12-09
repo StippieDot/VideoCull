@@ -89,6 +89,7 @@ Every video gets a strip of thumbnails pulled from different points in the file.
 - Right-click quick actions for videos and folders, including reveal/copy-path, status changes, and thumbnail regeneration
 - Per-folder Review button to scope review mode to one folder
 - Drag and drop folder opening, multi-directory sessions, and removing one folder without a rescan
+- Drag video cards (from the filename/info area) out to Finder, Explorer, or your file manager to copy files while keeping VideoCull in sync (selected cards drag together)
 - Folders you have opened before appear at once and are checked for changes in the background
 - Recent sessions with timestamps: every loaded folder plus the **Include subfolders** choice, and a session whose drive is unplugged stays listed as unavailable
 - Optionally reopen the last session at startup
@@ -99,7 +100,7 @@ Every video gets a strip of thumbnails pulled from different points in the file.
 
 Fullscreen, one at a time, keyboard first.
 
-- Thumbnail strip with dynamic aspect ratio
+- Thumbnail strip with dynamic aspect ratio (drag the preview or playing video out to Finder, Explorer, or your file manager to copy the file)
 - In-app player with mouse wheel and trackpad scrubbing, configurable skip length, pause and resume in place, playback speed, loop playback (current video or all videos), bookmarks, and global mute
 - Ratings and favorites directly on the current video, with keys for both
 - Review summary with pending counts and delete totals

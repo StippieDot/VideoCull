@@ -2,11 +2,12 @@ import { createContext, useContext, useEffect, useCallback, useState, useRef, us
 import { createPortal } from 'react-dom';
 import useStore, { runWithUndoAction } from '../store';
 import ThumbnailStrip from './ThumbnailStrip';
-import { formatSize, formatDuration, formatDate, calcThumbGrid, formatCodecLabel, formatFps, formatResolutionLabel } from '../utils';
+import { formatSize, formatDuration, formatDate, calcThumbGrid, formatCodecLabel, formatFps, formatResolutionLabel, fileManagerName, modKeyName } from '../utils';
 import {
   Check, Trash2, SkipForward, Undo2, X, Play,
   ChevronLeft, ChevronRight, HardDrive, Clock, Calendar, Bookmark, RotateCcw, Heart, Star,
   LayoutGrid,
+  FolderOpen,
   Pause,
   Repeat,
   Repeat1,
@@ -21,6 +22,7 @@ import ContextMenu, { copyTextToClipboard } from './ContextMenu';
 import { buildCopyPathSuccessDetail, buildReviewVideoMenu } from './contextMenuBuilders';
 import './ReviewMode.css';
 import { openVideoExternally, revealInExplorer } from '../appCommands';
+import { startVideoFileDrag } from '../fileDrag';
 
 const REVIEW_MAX_MEDIA_WIDTH = 1950;
 const REVIEW_ASPECT_RATIO = 16 / 9;
@@ -185,6 +187,7 @@ const VideoPlayer = memo(({ videoUrl, videoRef, muted, loop }: {
         muted={muted}
         loop={loop}
         playsInline
+        draggable
         onClick={(e: React.MouseEvent) => e.stopPropagation()}
       >
         <track kind="chapters" label="Bookmarks" default />
@@ -453,8 +456,9 @@ export default function ReviewMode({ keyboardBlocked = false }: { keyboardBlocke
   useEffect(() => {
     if (videoRef.current) {
       videoRef.current.loop = isLooping;
+      videoRef.current.draggable = !video?.offline;
     }
-  }, [isLooping, isPlaying, videoUrl]);
+  }, [isLooping, isPlaying, video?.offline, videoUrl]);
 
   // shortcut: depends on NeutralVideoSkin's .video-controls-start / .video-controls-play-button DOM, eject the skin if a @videojs/react update breaks it
   useEffect(() => {
@@ -853,6 +857,15 @@ export default function ReviewMode({ keyboardBlocked = false }: { keyboardBlocke
     return () => window.removeEventListener('keydown', handler, true);
   }, [markKeep, markDelete, skip, resetStatus, handleUndo, close, goBack, advance, handlePlay, isPlaying, video, addBookmarkNow, jumpToNextUndecided, shortcutsBlocked, toggleFavorite, setVideoRating]);
 
+  const handleReviewDragStart = useCallback((e: React.DragEvent<HTMLDivElement>) => {
+    if (!video || video.offline) return;
+    if (isPlaying && e.target instanceof Element && e.target.closest('.video-controls-content, .video-controls-center, .review-decode-error-overlay, button, [role="slider"]')) {
+      return;
+    }
+    e.preventDefault();
+    startVideoFileDrag([video.path], video.thumbnails[0] ?? null);
+  }, [isPlaying, video]);
+
   if (!video) {
     return (
       <div className="review-mode review-preview">
@@ -892,6 +905,8 @@ export default function ReviewMode({ keyboardBlocked = false }: { keyboardBlocke
   }
 
   const showPause = isPlaying && !isPaused;
+  const revealLabel = `Reveal in ${fileManagerName()}`;
+  const revealShortcut = `${modKeyName()}+E`;
 
   const statusClass =
     video.status === 'keep' ? 'review-keep' :
@@ -947,6 +962,8 @@ export default function ReviewMode({ keyboardBlocked = false }: { keyboardBlocke
           <div
             className={`review-thumbs ${isPlaying ? 'playing' : ''}`}
             style={!isPlaying ? { aspectRatio: `${dynamicAspectRatio}` } : undefined}
+            draggable={!isPlaying && !video.offline}
+            onDragStart={handleReviewDragStart}
           >
             {isPlaying ? (
               <>
@@ -1126,6 +1143,18 @@ export default function ReviewMode({ keyboardBlocked = false }: { keyboardBlocke
       </div>
 
       <div className="review-actions">
+        <button
+          className="review-action-btn review-btn-reveal"
+          onClick={() => { void revealInExplorer(video.path); }}
+          disabled={Boolean(video.offline)}
+          title={`${revealLabel} (${revealShortcut})`}
+          aria-label={revealLabel}
+        >
+          <FolderOpen size={18} />
+          <span>Reveal</span>
+          <kbd>{revealShortcut}</kbd>
+        </button>
+
         <button className="review-action-btn review-btn-reset" onClick={resetStatus} title={`Reset status (${formatKeybind(keyReset)})`}>
           <RotateCcw size={18} />
           <span>Reset status</span>
