@@ -16,6 +16,7 @@ import useStore, { runWithUndoAction } from '../store';
 import useActiveValue from '../hooks/useActiveValue';
 import VideoCard from './VideoCard';
 import { formatSize, getFolderLabel, getFolderPath, isFolderInside, isWebSupported } from '../utils';
+import { resolveGridDragVideos, startVideoFileDrag } from '../fileDrag';
 import { matchesKeybind } from '../keybinds';
 import { Check, ChevronDown, Eraser, RefreshCw, Search, SkipForward, RotateCcw, Trash2, X, Play } from 'lucide-react';
 import ContextMenu, { copyTextToClipboard } from './ContextMenu';
@@ -67,6 +68,7 @@ interface GridRowData {
   handleCardClick: (video: Video, event: ReactMouseEvent) => void;
   handleCardPlay: (video: Video, event: ReactMouseEvent) => void;
   handleCardContextMenu: (video: Video, event: ReactMouseEvent) => void;
+  handleCardDragStart: (video: Video, event: React.DragEvent<HTMLDivElement>) => void;
   onReviewFolder: (folderPath: string) => void;
   onHeaderContextMenu: (item: HeaderRow, event: ReactMouseEvent) => void;
   persistCurrentScroll: () => void;
@@ -245,6 +247,7 @@ function Row({ index, style, ariaAttributes }: RowComponentProps<GridRowRenderSi
     handleCardClick,
     handleCardPlay,
     handleCardContextMenu,
+    handleCardDragStart,
     onReviewFolder,
     onHeaderContextMenu,
     persistCurrentScroll,
@@ -319,6 +322,7 @@ function Row({ index, style, ariaAttributes }: RowComponentProps<GridRowRenderSi
             onPlay={handleCardPlay}
             onToggleSelect={toggleSelection}
             onContextMenu={handleCardContextMenu}
+            onDragStart={handleCardDragStart}
           />
         </div>
       ))}
@@ -686,6 +690,13 @@ export default function GridMode({ onReviewFolder, onRegenerateThumbnails }: Gri
     });
   }, []);
 
+  const handleCardDragStart = useCallback((video: Video, event: React.DragEvent<HTMLDivElement>) => {
+    const dragVideos = resolveGridDragVideos(video, selectedIds, activeFilteredVideos);
+    if (dragVideos.length === 0) return;
+    event.preventDefault();
+    startVideoFileDrag(dragVideos.map((item) => item.path), video.thumbnails[0] ?? null);
+  }, [activeFilteredVideos, selectedIds]);
+
   const handleHeaderContextMenu = useCallback((item: HeaderRow, event: ReactMouseEvent) => {
     event.preventDefault();
     event.stopPropagation();
@@ -869,6 +880,7 @@ export default function GridMode({ onReviewFolder, onRegenerateThumbnails }: Gri
     handleCardClick,
     handleCardPlay,
     handleCardContextMenu,
+    handleCardDragStart,
     onReviewFolder,
     onHeaderContextMenu: handleHeaderContextMenu,
     persistCurrentScroll,
@@ -885,6 +897,7 @@ export default function GridMode({ onReviewFolder, onRegenerateThumbnails }: Gri
     handleCardClick,
     handleCardPlay,
     handleCardContextMenu,
+    handleCardDragStart,
     onReviewFolder,
     handleHeaderContextMenu,
     persistCurrentScroll,

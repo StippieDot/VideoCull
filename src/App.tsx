@@ -34,6 +34,7 @@ import { openVideoExternally, revealInExplorer } from './appCommands';
 import { sameSessionFolders } from './sessions';
 import { describeUncheckedNearMisses } from './duplicateResultsPersistence';
 import { mergeVerifiedScan } from './verifiedScan';
+import { finishOutboundFileDrag, isOutboundDraggedFile, isOutboundFileDragActive } from './fileDrag';
 
 const CURRENT_METADATA_VERSION = 2;
 const METADATA_FAILURE_RETRY_MS = 24 * 60 * 60 * 1000;
@@ -1314,6 +1315,10 @@ export default function App() {
   const handleDragEnter = useCallback((e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault();
     e.stopPropagation();
+    if (isOutboundFileDragActive()) {
+      e.dataTransfer.dropEffect = 'none';
+      return;
+    }
     if (!e.dataTransfer.types.includes('Files')) return;
     dragDepthRef.current += 1;
     setIsDragOver(true);
@@ -1322,6 +1327,10 @@ export default function App() {
   const handleDragOver = useCallback((e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault();
     e.stopPropagation();
+    if (isOutboundFileDragActive()) {
+      e.dataTransfer.dropEffect = 'none';
+      return;
+    }
     if (e.dataTransfer.types.includes('Files')) setIsDragOver(true);
   }, []);
 
@@ -1339,11 +1348,19 @@ export default function App() {
     e.stopPropagation();
     dragDepthRef.current = 0;
     setIsDragOver(false);
+    if (isOutboundFileDragActive()) {
+      finishOutboundFileDrag();
+      return;
+    }
     if (!window.electronAPI) return;
     const file = e.dataTransfer.files[0];
     if (!file) return;
     const droppedPath = window.electronAPI.getPathForFile(file);
     if (!droppedPath) return;
+    if (isOutboundDraggedFile(droppedPath)) {
+      finishOutboundFileDrag();
+      return;
+    }
     const result = await window.electronAPI.validateDroppedPath(droppedPath);
     if (!result.valid || !result.isDirectory) {
       const isShortcut = droppedPath.toLowerCase().endsWith('.lnk');

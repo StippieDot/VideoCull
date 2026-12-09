@@ -31,6 +31,7 @@ const electronAPI = {
   getPathForFile: (file) => webUtils.getPathForFile(file),
   validateDroppedPath: (droppedPath) => ipcRenderer.invoke('validate-dropped-path', droppedPath),
   openInExplorer: (filePath) => ipcRenderer.invoke('open-in-explorer', filePath),
+  startFileDrag: (payload) => ipcRenderer.send('start-file-drag', payload),
 
   // Scanning
   loadCachedFolder: (dirPath, includeSubfolders) =>

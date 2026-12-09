@@ -6,6 +6,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import userEvent from '@testing-library/user-event';
 import useStore from '../../src/store';
 import { copyTextToClipboard } from '../../src/components/ContextMenu';
+import { finishOutboundFileDrag, startVideoFileDrag } from '../../src/fileDrag';
 import { resetPerfDevMock } from '../helpers/perfDevMock';
 import { makeDuplicateGroup, makeVideo } from '../helpers/videoFactory';
 import type {
@@ -208,6 +209,7 @@ function createElectronApiMock() {
     processMetadata: vi.fn().mockResolvedValue(true),
     generateThumbnails: vi.fn().mockResolvedValue(true),
     openInExplorer: vi.fn().mockResolvedValue(true),
+    startFileDrag: vi.fn(),
     openVideo: vi.fn().mockResolvedValue(true),
     batchDelete: vi.fn().mockResolvedValue([]),
     permanentlyDelete: vi.fn().mockResolvedValue([]),
@@ -294,6 +296,7 @@ describe('App renderer behavior', () => {
   });
 
   afterEach(() => {
+    finishOutboundFileDrag();
     cleanup();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
@@ -1673,5 +1676,35 @@ describe("What's New window", () => {
     await electron.emitMenuAction('show-whats-new');
     expect(screen.queryByRole('dialog', { name: "What's new in VideoCull" })).toBeNull();
     expect(useStore.getState().toasts).toContainEqual(expect.objectContaining({ title: 'No highlights yet' }));
+  });
+
+  test('ignores self-drops from outbound file drags while still rejecting external non-folder drops', async () => {
+    electron.api.getPathForFile.mockReturnValue('D:\\Media\\clip.mp4');
+    electron.api.validateDroppedPath.mockResolvedValue({ valid: true, isDirectory: false });
+
+    render(<App />);
+    const layout = document.querySelector('.app-layout')!;
+    expect(layout).toBeTruthy();
+
+    expect(startVideoFileDrag(['D:\\Media\\clip.mp4'])).toBe(true);
+
+    const dropEffectHolder = { dropEffect: 'copy' };
+    fireEvent.dragEnter(layout, {
+      dataTransfer: Object.assign(dropEffectHolder, { files: [new File([''], 'clip.mp4')], types: ['Files'] }),
+    });
+    expect(dropEffectHolder.dropEffect).toBe('none');
+    expect(screen.queryByText('Drop folder to open')).toBeNull();
+
+    fireEvent.drop(layout, {
+      dataTransfer: { files: [new File([''], 'clip.mp4')], types: ['Files'] },
+    });
+    expect(electron.api.validateDroppedPath).not.toHaveBeenCalled();
+    expect(screen.queryByText('Please drop a valid folder path. Files are not supported.')).toBeNull();
+
+    // External file drop after the outbound drag clears still triggers validation and the error toast.
+    fireEvent.drop(layout, {
+      dataTransfer: { files: [new File([''], 'clip.mp4')], types: ['Files'] },
+    });
+    expect(await screen.findByText('Please drop a valid folder path. Files are not supported.')).toBeTruthy();
   });
 });

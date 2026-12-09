@@ -68,6 +68,7 @@ describe('preload electronAPI bridge', () => {
     expect(exposedApi.getDistributionInfo).toBeTypeOf('function');
     expect(exposedApi.getCacheLocationInfo).toBeTypeOf('function');
     expect(exposedApi.getLegacyInstallStatus).toBeTypeOf('function');
+    expect(exposedApi.startFileDrag).toBeTypeOf('function');
   });
 
   test('forwards invoke and send actions to the expected IPC channels', async () => {
@@ -81,6 +82,7 @@ describe('preload electronAPI bridge', () => {
     await exposedApi.openCacheFolder('C:\\Cache');
     await exposedApi.copyCachePath('C:\\Cache');
     exposedApi.setMenuState({ hasSession: true });
+    exposedApi.startFileDrag({ filePaths: ['D:\\Media\\clip.mp4'], thumbnailPath: null });
     exposedApi.getPathForFile({ path: 'D:\\Media\\clip.mp4' });
 
     expect(invoke).toHaveBeenNthCalledWith(1, 'select-directory');
@@ -93,6 +95,7 @@ describe('preload electronAPI bridge', () => {
     expect(invoke).toHaveBeenNthCalledWith(8, 'open-cache-folder', 'C:\\Cache');
     expect(invoke).toHaveBeenNthCalledWith(9, 'copy-cache-path', 'C:\\Cache');
     expect(send).toHaveBeenCalledWith('set-menu-state', { hasSession: true });
+    expect(send).toHaveBeenCalledWith('start-file-drag', { filePaths: ['D:\\Media\\clip.mp4'], thumbnailPath: null });
     expect(getPathForFile).toHaveBeenCalledWith({ path: 'D:\\Media\\clip.mp4' });
   });
 

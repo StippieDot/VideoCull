@@ -203,6 +203,9 @@
   padding: 8px 10px 2px;
   flex-shrink: 0;
 }
+.card-info[draggable="true"]:active {
+  cursor: grabbing;
+}
 
 .card-filename {
   font-size: 12px;
