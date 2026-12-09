@@ -621,6 +621,31 @@ describe('ReviewMode behavior', () => {
     expect(video.currentTime).toBe(45);
   });
 
+  test('syncs video.loop on loopPlayback changes without rerendering the active player', async () => {
+    const alpha = makeVideo('alpha', { path: 'D:\\Media\\alpha.mp4' });
+    useStore.setState({
+      videos: [alpha],
+      filteredVideos: [alpha],
+      reviewMode: true,
+      reviewIndex: 0,
+      reviewScopeIds: ['alpha'],
+    });
+    const { container } = render(<ReviewMode />);
+    await userEvent.click(screen.getByRole('button', { name: /^Play/ }));
+    const video = container.querySelector('video')!;
+    const initialRenders = videoSkinRender.mock.calls.length;
+
+    expect(video.loop).toBe(false);
+    act(() => {
+      const current = useStore.getState();
+      useStore.setState({ settings: { ...current.settings, loopPlayback: true } });
+    });
+
+    expect(video.loop).toBe(true);
+    expect(container.querySelector('video')).toBe(video);
+    expect(videoSkinRender).toHaveBeenCalledTimes(initialRenders);
+  });
+
   test.each([
     ['keep', 'review-keep'],
     ['delete', 'review-delete'],

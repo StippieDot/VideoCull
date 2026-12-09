@@ -552,6 +552,7 @@ export interface AppSettings {
   seekStepSecs: number;
   wheelSeek: boolean;
   wheelSeekSensitivity: number;
+  loopPlayback: boolean;
   maxConcurrent: number | 'auto';
   cpuThreadsLimited: boolean;
   /** How to select several cards: Shift-click a range, drag over them, or both. */

@@ -99,7 +99,7 @@ Every video gets a strip of thumbnails pulled from different points in the file.
 Fullscreen, one at a time, keyboard first.
 
 - Thumbnail strip with dynamic aspect ratio
-- In-app player with mouse wheel and trackpad scrubbing, configurable skip length, pause and resume in place, playback speed, bookmarks, and global mute
+- In-app player with mouse wheel and trackpad scrubbing, configurable skip length, pause and resume in place, playback speed, loop playback (current video or all videos), bookmarks, and global mute
 - Ratings and favorites directly on the current video, with keys for both
 - Review summary with pending counts and delete totals
 - Next-undecided navigation for skipping videos you've already handled

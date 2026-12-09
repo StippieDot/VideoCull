@@ -288,6 +288,10 @@ export function migrateSettings(raw: Record<string, unknown>): Partial<AppSettin
     );
   }
 
+  if (typeof result.loopPlayback !== 'boolean') {
+    result.loopPlayback = false;
+  }
+
   if (!['centralised', 'per-drive', 'distributed'].includes(result.cacheLocation as string)) {
     result.cacheLocation = 'centralised';
   }

@@ -139,6 +139,15 @@ describe('migrateSettings', () => {
     expect(migrateSettings({}).wheelSeekSensitivity).toBe(1);
   });
 
+  test('preserves loopPlayback boolean and falls back to false for anything else', () => {
+    expect(migrateSettings({ loopPlayback: true }).loopPlayback).toBe(true);
+    expect(migrateSettings({ loopPlayback: false }).loopPlayback).toBe(false);
+    for (const invalid of ['yes', 1, null, undefined]) {
+      expect(migrateSettings({ loopPlayback: invalid }).loopPlayback).toBe(false);
+    }
+    expect(migrateSettings({}).loopPlayback).toBe(false);
+  });
+
   test('keeps a preset skip length and falls back to 5 seconds for anything else', () => {
     for (const secs of [2, 5, 10, 15, 30]) {
       expect(migrateSettings({ seekStepSecs: secs }).seekStepSecs).toBe(secs);

@@ -1243,6 +1243,7 @@ const useStore = create<VideoStore>((set, get) => ({
     seekStepSecs: 5,
     wheelSeek: true,
     wheelSeekSensitivity: DEFAULT_WHEEL_SEEK_SENSITIVITY,
+    loopPlayback: false,
     maxConcurrent: 'auto',
     cpuThreadsLimited: true,
     selectionGesture: 'both',
