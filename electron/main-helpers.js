@@ -295,10 +295,30 @@ function normalizeReviewStateChanges(changes) {
   return normalized;
 }
 
+const WIN_VIRTUAL_FS_REALPATH_ERRORS = new Set(['ENOENT', 'EINVAL', 'ENOSYS', 'ENOTSUP', 'UNKNOWN']);
+
+/**
+ * Resolves symlinks and junctions, falling back on Windows to `fs.realpath`'s JS segment walk
+ * when `fs.promises.realpath` (`GetFinalPathNameByHandleW`) fails on virtual drives such as
+ * Google Drive for Desktop, WinFsp, or Dokan.
+ */
+async function resolveRealPath(targetPath, platform = process.platform) {
+  try {
+    return await fs.promises.realpath(targetPath);
+  } catch (err) {
+    if (platform === 'win32' && WIN_VIRTUAL_FS_REALPATH_ERRORS.has(err?.code)) {
+      return await new Promise((resolve, reject) => {
+        fs.realpath(targetPath, (cbErr, resolved) => (cbErr ? reject(cbErr) : resolve(resolved)));
+      });
+    }
+    throw err;
+  }
+}
+
 /**
  * Returns true if `candidate` resolves to `baseDir` or a path inside it.
  * First does a fast path.resolve check (catches ../ traversal), then follows
- * symlinks with fs.realpath to prevent symlink-based directory traversal.
+ * symlinks with resolveRealPath to prevent symlink-based directory traversal.
  * `followedLinks` maps each link a scan followed (its path as shown) to its real target: a path that
  * goes through one of those links and resolves inside its target is accepted too. A link created
  * after the scan is not, even when it points at a trusted target.
@@ -319,7 +339,7 @@ async function isPathWithinDir(candidate, baseDir, followedLinks = null) {
     return false;
   }
 
-  const realBase = await fs.promises.realpath(baseDir).catch(() => resolvedBase);
+  const realBase = await resolveRealPath(baseDir).catch(() => resolvedBase);
   /** Whether `shownPath`, whose real location is `real`, stays inside the folder or a followed link. */
   const leadsInside = (shownPath, real) => {
     if (isSameOrInside(real, realBase)) return true;
@@ -331,7 +351,7 @@ async function isPathWithinDir(candidate, baseDir, followedLinks = null) {
 
   // Symlink check: follow real paths for files that exist
   try {
-    return leadsInside(resolved, await fs.promises.realpath(candidate));
+    return leadsInside(resolved, await resolveRealPath(candidate));
   } catch (err) {
     // Any failure other than "not there" (access denied) cannot prove where the path leads.
     if (err?.code !== 'ENOENT' && err?.code !== 'ENOTDIR') return false;
@@ -341,7 +361,7 @@ async function isPathWithinDir(candidate, baseDir, followedLinks = null) {
     for (let dir = resolved; isSameOrInside(dir, resolvedBase); dir = path.dirname(dir)) {
       if (!await fs.promises.lstat(dir).then(() => true, () => false)) continue;
       try {
-        return leadsInside(dir, await fs.promises.realpath(dir));
+        return leadsInside(dir, await resolveRealPath(dir));
       } catch {
         return false;
       }
@@ -673,6 +693,7 @@ module.exports = {
   normalizeReportRoots,
   normalizeReviewStateChanges,
   removeEmptyDeletedVideoFolders,
+  resolveRealPath,
   resolveRealPathViaLinks,
   selectFollowedLinksForFolder,
   summarizeMediaProbeError,

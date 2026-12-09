@@ -90,6 +90,7 @@ const {
   normalizeReportRoots,
   normalizeReviewStateChanges,
   removeEmptyDeletedVideoFolders,
+  resolveRealPath,
   resolveRealPathViaLinks,
   selectFollowedLinksForFolder,
   isPathWithinDir: isPathWithinDirHelper,
@@ -1517,7 +1518,7 @@ async function isPathWithinAnyDir(filePath, dirs, trustFollowedLinks = true) {
 async function stillLeadsToScannedFile(filePath) {
   const scannedRealPath = libraryRegistry.scannedRealPathFor(filePath);
   if (!scannedRealPath) return true;
-  const realPath = await fs.realpath(filePath).catch(() => null);
+  const realPath = await resolveRealPath(filePath).catch(() => null);
   return realPath !== null && pathKey(realPath) === pathKey(scannedRealPath);
 }
 

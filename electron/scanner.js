@@ -1,7 +1,7 @@
 const fs = require('fs/promises');
 const path = require('path');
 const crypto = require('crypto');
-const { createFileIdentity } = require('./main-helpers');
+const { createFileIdentity, resolveRealPath } = require('./main-helpers');
 const { pathKey } = require('./path-key');
 
 const VIDEO_EXTENSIONS = new Set([
@@ -233,7 +233,7 @@ async function scanDirectory(dirPath, includeSubfolders, onProgress, options = {
         if (!followLinks) continue;
         try {
           const stat = await statPath(fullPath);
-          realPath = await fs.realpath(fullPath);
+          realPath = await resolveRealPath(fullPath);
           isDirectory = stat.isDirectory();
           isFile = stat.isFile();
         } catch {
@@ -267,7 +267,7 @@ async function scanDirectory(dirPath, includeSubfolders, onProgress, options = {
   }
 
   assertNotCancelled();
-  const realRoot = await fs.realpath(dirPath).catch(() => path.resolve(dirPath));
+  const realRoot = await resolveRealPath(dirPath).catch(() => path.resolve(dirPath));
   await walk(dirPath, realRoot);
   assertNotCancelled();
   progressReporter.flush();

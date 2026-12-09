@@ -31,6 +31,7 @@ const {
   normalizeReportRoots,
   normalizeReviewStateChanges,
   removeEmptyDeletedVideoFolders,
+  resolveRealPath,
   resolveRealPathViaLinks,
   selectFollowedLinksForFolder,
   shouldRememberMediaProbeFailure,
@@ -780,10 +781,67 @@ describe('containment through links', () => {
   test('a path whose real location cannot be read is refused', async () => {
     const realpath = vi.spyOn(require('node:fs').promises, 'realpath')
       .mockRejectedValue(Object.assign(new Error('denied'), { code: 'EACCES' }));
+    const cbRealpath = vi.spyOn(require('node:fs'), 'realpath');
     try {
       assert.equal(await isPathWithinDir('D:\\Media\\clip.mp4', 'D:\\Media'), false);
+      assert.equal(cbRealpath.mock.calls.length, 0);
     } finally {
       realpath.mockRestore();
+      cbRealpath.mockRestore();
+    }
+  });
+
+  test('falls back to fs.realpath on Windows virtual-drive ENOENT/EINVAL without allowing escapes or dangling links', async () => {
+    const nodeFs = require('node:fs');
+    const promisesRealpath = vi.spyOn(nodeFs.promises, 'realpath')
+      .mockRejectedValue(Object.assign(new Error('virtual drive'), { code: 'ENOENT' }));
+    const cbRealpath = vi.spyOn(nodeFs, 'realpath')
+      .mockImplementation((target, cb) => cb(null, String(target)));
+    try {
+      assert.equal(await resolveRealPath('F:\\Needs Sorting\\clip.mp4', 'win32'), 'F:\\Needs Sorting\\clip.mp4');
+      assert.equal(cbRealpath.mock.calls.length, 1);
+
+      // Non-Windows platforms do not fall back on ENOENT.
+      await assert.rejects(() => resolveRealPath('/mnt/drive/clip.mp4', 'linux'), { code: 'ENOENT' });
+    } finally {
+      promisesRealpath.mockRestore();
+      cbRealpath.mockRestore();
+    }
+  });
+
+  test('allows Windows virtual-drive paths in isPathWithinDir and canRevealInExplorerPath when fs.promises.realpath throws ENOENT', windowsPaths, async () => {
+    const nodeFs = require('node:fs');
+    const promisesRealpath = vi.spyOn(nodeFs.promises, 'realpath')
+      .mockRejectedValue(Object.assign(new Error('virtual drive'), { code: 'EINVAL' }));
+    const cbRealpath = vi.spyOn(nodeFs, 'realpath').mockImplementation((target, cb) => {
+      const value = String(target);
+      if (value === 'F:\\escape.mp4') return cb(null, 'C:\\Outside\\escape.mp4');
+      if (value === 'F:\\dangling.mp4') return cb(Object.assign(new Error('missing'), { code: 'ENOENT' }));
+      return cb(null, value);
+    });
+    const lstat = vi.spyOn(nodeFs.promises, 'lstat').mockResolvedValue({ isSymbolicLink: () => true });
+
+    try {
+      assert.equal(await isPathWithinDir('F:\\Needs Sorting\\clip.mp4', 'F:\\'), true);
+      assert.equal(await canRevealInExplorerPath({
+        filePath: 'F:\\Needs Sorting\\clip.mp4',
+        knownVideoPaths: { has: () => true },
+        loadedDirectories: new Set(['F:\\']),
+        isPathWithinAnyDir: async (filePath, dirs) => {
+          for (const dir of dirs) {
+            if (await isPathWithinDir(filePath, dir)) return true;
+          }
+          return false;
+        },
+      }), true);
+
+      // Escapes and dangling links stay rejected even when the fallback runs.
+      assert.equal(await isPathWithinDir('F:\\escape.mp4', 'F:\\'), false);
+      assert.equal(await isPathWithinDir('F:\\dangling.mp4', 'F:\\'), false);
+    } finally {
+      promisesRealpath.mockRestore();
+      cbRealpath.mockRestore();
+      lstat.mockRestore();
     }
   });
 
