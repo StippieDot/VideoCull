@@ -1121,3 +1121,50 @@ test('loadCacheVideosReadOnly reads closed DBs without pooling, skips missing DB
     await fs.rm(tempRoot, { recursive: true, force: true });
   }
 });
+
+test('loadDuplicateFolderStateBatch and loadAudioFingerprintsBatch read closed DBs without pooling and return empty state for missing DBs', async (t) => {
+  const setup = await openTempCacheDb(t);
+  if (!setup) return;
+  const { tempRoot, folderPath, db } = setup;
+  const cacheOptions = { mode: 'centralised', defaultCentralRoot: tempRoot };
+  const { executeCacheOperation } = require('../../electron/cache-worker-operations');
+
+  try {
+    cache.saveCache(db, [buildCachedVideo('a', path.join(folderPath, 'a.mp4'))]);
+    cache.saveAudioFingerprint(db, 'a', 'audio-k1', 'noAudio', null);
+    cache.closeDb();
+
+    const openedBefore = cache.getDbConnectionStats().opened;
+    const missingFolder = path.join(tempRoot, 'missing-folder');
+
+    const dupStates = await executeCacheOperation('loadDuplicateFolderStateBatch', {
+      cacheOptions,
+      entries: [
+        { folderPath, videoIds: ['a'] },
+        { folderPath: missingFolder, videoIds: ['b'] },
+      ],
+      settings: { fingerprintKey: 'fp1', sampleCount: 3, comparisonMode: 'phash' },
+    });
+    assert.equal(dupStates.length, 2);
+    assert.equal(dupStates[0].signatureRows.length, 1);
+    assert.deepEqual(dupStates[1].signatureRows, []);
+
+    const audioResults = await executeCacheOperation('loadAudioFingerprintsBatch', {
+      cacheOptions,
+      entries: [
+        { folderPath, videoIds: ['a'] },
+        { folderPath: missingFolder, videoIds: ['b'] },
+      ],
+      audioKey: 'audio-k1',
+    });
+    assert.equal(audioResults.length, 2);
+    assert.equal(audioResults[0].rows.length, 1);
+    assert.equal(audioResults[0].rows[0].state, 'noAudio');
+    assert.deepEqual(audioResults[1].rows, []);
+
+    assert.equal(cache.getDbConnectionStats().opened, openedBefore);
+  } finally {
+    cache.closeDb();
+    await fs.rm(tempRoot, { recursive: true, force: true });
+  }
+});

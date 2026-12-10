@@ -146,6 +146,17 @@ function createCacheService({
     { scope: scopeKey(folderPath, cacheOptions) },
   );
 
+  const batchRequest = (operation, entries, cacheOptions, args = {}) => {
+    if (shuttingDown) return Promise.reject(cacheUnavailableError('Cache service is shutting down'));
+    if (transitionDepth > 0) return Promise.reject(cacheUnavailableError('Cache transition is in progress'));
+    const list = Array.isArray(entries) ? entries : [];
+    if (list.length === 0) return Promise.resolve([]);
+    if (list.some((entry) => blockedScopes.has(scopeKey(entry.folderPath, cacheOptions)))) {
+      return Promise.reject(cacheUnavailableError('Cache folder is unavailable during a destructive transition'));
+    }
+    return request(operation, { entries: list, cacheOptions, ...args }, 'foreground');
+  };
+
   return {
     allowFolder,
     beginTransition,
@@ -217,6 +228,9 @@ function createCacheService({
     loadDuplicateFolderState: (folderPath, cacheOptions, videoIds, settings) => scopedRequest(
       'loadDuplicateFolderState', folderPath, cacheOptions, { videoIds, settings },
     ),
+    loadDuplicateFolderStateBatch: (entries, cacheOptions, settings) => batchRequest(
+      'loadDuplicateFolderStateBatch', entries, cacheOptions, { settings },
+    ),
     updateVideoSignatures: (folderPath, cacheOptions, videoId, signatures) => scopedRequest(
       'updateVideoSignatures', folderPath, cacheOptions, { videoId, signatures },
     ),
@@ -228,6 +242,9 @@ function createCacheService({
     ),
     loadAudioFingerprints: (folderPath, cacheOptions, videoIds, audioKey) => scopedRequest(
       'loadAudioFingerprints', folderPath, cacheOptions, { videoIds, audioKey },
+    ),
+    loadAudioFingerprintsBatch: (entries, cacheOptions, audioKey) => batchRequest(
+      'loadAudioFingerprintsBatch', entries, cacheOptions, { audioKey },
     ),
     saveAudioFingerprint: (folderPath, cacheOptions, videoId, audioKey, state, words) => scopedRequest(
       'saveAudioFingerprint', folderPath, cacheOptions, { videoId, audioKey, state, words },

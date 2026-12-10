@@ -60,18 +60,20 @@ describe('linked folders and files', () => {
 
   const comparableVideosBody = () => mainSource.match(/async function comparableVideos[\s\S]*?\n\}/)?.[0] ?? '';
 
-  test('duplicate detection and partial clips take their videos through the same check', () => {
+  test('duplicate detection and partial clips take their videos through the same check and error on rejections', () => {
     for (const channel of ['find-duplicates', 'find-partial-clips']) {
-      assert.match(handlerBody(channel), /const safeVideos = await comparableVideos\(videos\);/);
+      const body = handlerBody(channel);
+      assert.match(body, /comparableVideos\(videos,/);
+      assert.match(body, /if \(inputCount >= 2 && rejectedCount > 0\) \{\s+return \{ status: 'error', error: buildComparableVideosRejectionError/);
     }
   });
 
-  test('duplicate detection skips a linked video whose link no longer leads to the scanned file', () => {
-    assert.match(comparableVideosBody(), /if \(!await stillLeadsToScannedFile\(video\.path\)\) continue;/);
-  });
-
-  test('duplicate detection compares each real file once', () => {
-    assert.match(comparableVideosBody(), /if \(seenRealPaths\.has\(realKey\)\) continue;/);
+  test('comparableVideos delegates to selectComparableVideos with link and real-path tracking', () => {
+    const body = comparableVideosBody();
+    assert.match(body, /\bselectComparableVideos\(/);
+    assert.match(body, /\bstillLeadsToScannedFile\b/);
+    assert.match(body, /\bscannedRealPathFor: libraryRegistry\.scannedRealPathFor\b/);
+    assert.match(body, /if \(result\.rejectedCount > 0\)/);
   });
 
   test('empty-folder cleanup stays inside the loaded folders and skips links', () => {

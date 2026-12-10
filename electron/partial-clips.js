@@ -41,6 +41,8 @@ const BLANK_FRAME_MAX_LUMA_RANGE = 12;
 // Check frames closer than this many bits to each other show a still, which proves nothing.
 const STILL_MAX_HASH_DISTANCE = 6;
 const HYPOTHESES = [[false, false], [true, false], [false, true], [true, true]];
+const CACHE_LOAD_BATCH_SIZE = 16;
+const CACHE_LOAD_PROGRESS_INTERVAL_MS = 100;
 
 function progress(sendProgress, stage, current, total) {
   sendProgress?.({ stage, current, total });
@@ -110,17 +112,54 @@ async function fingerprintSound(lane, video, run, executionOptions) {
 async function readSound(videos, settings, run, sendProgress, maxConcurrency, executionOptions, cacheAccess, cacheOptions) {
   const sound = new Map();
   const missing = [];
-  for (const [folder, folderVideos] of groupByFolder(videos)) {
+  const folderEntries = Array.from(groupByFolder(videos), ([folderPath, folderVideos]) => ({
+    folderPath,
+    folderVideos,
+    videoIds: folderVideos.map((video) => video.id),
+  }));
+  let loadedVideos = 0;
+  let lastProgressAt = 0;
+  const reportCacheProgress = (force = false) => {
+    if (!sendProgress) return;
+    const now = Date.now();
+    if (!force && now - lastProgressAt < CACHE_LOAD_PROGRESS_INTERVAL_MS) return;
+    lastProgressAt = now;
+    progress(sendProgress, 'Reading sound', loadedVideos, videos.length);
+  };
+  if (folderEntries.length > 0) reportCacheProgress(true);
+  for (let i = 0; i < folderEntries.length; i += CACHE_LOAD_BATCH_SIZE) {
     await duplicates.waitForDuplicateProcessing(run);
-    const rows = await cacheAccess.loadAudioFingerprints(folder, cacheOptions, folderVideos.map((video) => video.id), AUDIO_FINGERPRINT_KEY);
-    for (const row of rows) {
-      if (row.state === 'failed' && settings.retryFailedFingerprintExtraction) continue;
-      sound.set(row.video_id, { state: row.state, words: row.state === 'ok' ? wordsFromBuffer(row.words) : null });
+    const batch = folderEntries.slice(i, i + CACHE_LOAD_BATCH_SIZE);
+    let batchRows;
+    if (typeof cacheAccess.loadAudioFingerprintsBatch === 'function') {
+      const results = await cacheAccess.loadAudioFingerprintsBatch(
+        batch.map(({ folderPath, videoIds }) => ({ folderPath, videoIds })),
+        cacheOptions,
+        AUDIO_FINGERPRINT_KEY,
+      );
+      batchRows = results.map((entry) => entry.rows ?? []);
+    } else {
+      batchRows = [];
+      for (const { folderPath, videoIds } of batch) {
+        await duplicates.waitForDuplicateProcessing(run);
+        batchRows.push(await cacheAccess.loadAudioFingerprints(folderPath, cacheOptions, videoIds, AUDIO_FINGERPRINT_KEY));
+      }
     }
-    for (const video of folderVideos) if (!sound.has(video.id)) missing.push(video);
+    for (let j = 0; j < batch.length; j += 1) {
+      const { folderVideos } = batch[j];
+      const rows = batchRows[j] ?? [];
+      for (const row of rows) {
+        if (row.state === 'failed' && settings.retryFailedFingerprintExtraction) continue;
+        sound.set(row.video_id, { state: row.state, words: row.state === 'ok' ? wordsFromBuffer(row.words) : null });
+      }
+      for (const video of folderVideos) if (!sound.has(video.id)) missing.push(video);
+      loadedVideos += folderVideos.length;
+    }
+    reportCacheProgress(loadedVideos >= videos.length);
+    await new Promise((resolve) => setImmediate(resolve));
   }
 
-  progress(sendProgress, 'Reading sound', 0, missing.length);
+  if (missing.length > 0) progress(sendProgress, 'Reading sound', 0, missing.length);
   let current = 0;
   let next = 0;
   const laneCount = Math.max(1, Math.min(Math.floor(maxConcurrency) || 1, missing.length));

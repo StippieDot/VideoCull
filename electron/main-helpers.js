@@ -242,7 +242,11 @@ async function filterValidCacheSaveVideos({
   isPathWithinDir,
   onReject = () => {},
 }) {
-  if (!dirPath || typeof dirPath !== 'string' || !loadedDirectories?.has(dirPath)) {
+  const hasLoadedDir = typeof dirPath === 'string' && dirPath.length > 0 && (
+    loadedDirectories?.has(dirPath) ||
+    Array.from(loadedDirectories ?? []).some((root) => isSameFolderSync(root, dirPath))
+  );
+  if (!hasLoadedDir) {
     onReject('unloaded-directory', dirPath);
     return [];
   }
@@ -665,7 +669,85 @@ function isAllowedExternalUrl(url, exactUrls, allowedHttpsHosts) {
   }
 }
 
+/**
+ * Filters candidate videos for duplicate or partial-clip comparison without running per-video
+ * realpath checks on regular files, returning per-gate rejection counts and sample paths.
+ */
+async function selectComparableVideos({
+  videos,
+  loadedRoots,
+  isKnownVideoRecord,
+  scannedRealPathFor,
+  stillLeadsToScannedFile,
+}) {
+  const input = Array.isArray(videos) ? videos : [];
+  const roots = Array.from(loadedRoots ?? []).filter((dir) => typeof dir === 'string' && dir.length > 0);
+  const safeVideos = [];
+  // One file reached by two paths must never be paired with itself.
+  const seenRealPaths = new Set();
+  const counts = {
+    invalidId: 0,
+    unknownRecord: 0,
+    outsideLoadedRoots: 0,
+    linkTargetChanged: 0,
+    duplicateRealPath: 0,
+  };
+  const samples = [];
+  const recordReject = (gate, video) => {
+    counts[gate] += 1;
+    if (samples.length < 5) {
+      samples.push({ gate, id: video?.id ?? null, path: video?.path ?? null });
+    }
+  };
+
+  for (const video of input) {
+    if (!video || !VALID_VIDEO_ID.test(String(video.id || ''))) {
+      recordReject('invalidId', video);
+      continue;
+    }
+    if (!isKnownVideoRecord(video)) {
+      recordReject('unknownRecord', video);
+      continue;
+    }
+    if (typeof video.path !== 'string' || video.path.length === 0 || !roots.some((root) => isFolderInsideSync(video.path, root))) {
+      recordReject('outsideLoadedRoots', video);
+      continue;
+    }
+    // A link pointed elsewhere since the scan would fingerprint a file nobody reviewed.
+    if (!await stillLeadsToScannedFile(video.path)) {
+      recordReject('linkTargetChanged', video);
+      continue;
+    }
+    const realKey = pathKey(scannedRealPathFor?.(video.path) ?? video.path);
+    if (seenRealPaths.has(realKey)) {
+      counts.duplicateRealPath += 1;
+      continue;
+    }
+    seenRealPaths.add(realKey);
+    safeVideos.push(video);
+  }
+
+  const rejectedCount = counts.invalidId + counts.unknownRecord + counts.outsideLoadedRoots + counts.linkTargetChanged;
+  return {
+    videos: safeVideos,
+    inputCount: input.length,
+    rejectedCount,
+    counts,
+    samples,
+  };
+}
+
+function buildComparableVideosRejectionError(inputCount, acceptedCount, counts) {
+  const rejectedCount = counts.invalidId + counts.unknownRecord + counts.outsideLoadedRoots + counts.linkTargetChanged;
+  if (rejectedCount > 0 && counts.linkTargetChanged === rejectedCount) {
+    return 'Could not compare videos because linked files no longer match the scanned targets. Rescan the folder and try again.';
+  }
+  return `Could not compare videos: ${rejectedCount} of ${inputCount} videos did not pass session validation (${acceptedCount} accepted). Rescan the folder or check the log for details.`;
+}
+
 module.exports = {
+  buildComparableVideosRejectionError,
+  selectComparableVideos,
   shouldRememberMediaProbeFailure,
   canServeThumbPath,
   canServeVideoPath,

@@ -253,4 +253,35 @@ describe('finding partial clips', () => {
     run.cancel();
     await expect(partialClips.findPartialClips({ ...args, run })).rejects.toBeInstanceOf(duplicates.DuplicateCancelledError);
   });
+
+  test('batched audio cache reads load across folders and report Reading sound progress', async () => {
+    const { duplicates, partialClips } = loadModules((child) => child.emit('close', 0, null));
+    const batchCalls = [];
+    const progressEvents = [];
+    const videos = Array.from({ length: 18 }, (_, idx) => ({
+      id: `v${idx}`,
+      path: `P:\\Folder${idx}\\v${idx}.mp4`,
+      durationSecs: 20,
+    }));
+    const result = await partialClips.findPartialClips({
+      videos,
+      settings: {},
+      cacheAccess: {
+        loadAudioFingerprintsBatch: async (entries) => {
+          batchCalls.push(entries.map((entry) => entry.folderPath));
+          return entries.map((entry) => ({
+            folderPath: entry.folderPath,
+            rows: entry.videoIds.map((id) => ({ video_id: id, state: 'noAudio', words: null })),
+          }));
+        },
+      },
+      cacheOptions: {},
+      run: duplicates.createDuplicateRun(),
+      sendProgress: (payload) => progressEvents.push(payload),
+    });
+
+    expect(batchCalls.map((batch) => batch.length)).toEqual([16, 2]);
+    expect(result.stats.soundRead).toBe(0);
+    expect(progressEvents.some((event) => event.stage === 'Reading sound' && event.current === 18 && event.total === 18)).toBe(true);
+  });
 });

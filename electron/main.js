@@ -65,6 +65,7 @@ const {
   shouldInstallUpdateOnQuit,
 } = require('./update-policy');
 const {
+  buildComparableVideosRejectionError,
   cacheRelevantSettingsChanged,
   canServeThumbPath,
   canServeVideoPath,
@@ -92,6 +93,7 @@ const {
   removeEmptyDeletedVideoFolders,
   resolveRealPath,
   resolveRealPathViaLinks,
+  selectComparableVideos,
   selectFollowedLinksForFolder,
   isPathWithinDir: isPathWithinDirHelper,
   shouldRememberMediaProbeFailure,
@@ -2593,22 +2595,25 @@ async function generateThumbnailsRun(videos, dirPath, options) {
 }
 
 /** The renderer's videos that may be compared: scanned, inside the session, each file once. */
-async function comparableVideos(videos) {
-  const safeVideos = [];
-  // One file reached by two paths must never be paired with itself.
-  const seenRealPaths = new Set();
-  for (const video of videos) {
-    if (!video || !VALID_VIDEO_ID.test(String(video.id || ''))) continue;
-    if (!isKnownVideoRecord(video)) continue;
-    if (!await isPathWithinAnyDir(video.path, libraryRegistry.loadedRoots())) continue;
-    // A link pointed elsewhere since the scan would fingerprint a file nobody reviewed.
-    if (!await stillLeadsToScannedFile(video.path)) continue;
-    const realKey = pathKey(libraryRegistry.scannedRealPathFor(video.path) ?? video.path);
-    if (seenRealPaths.has(realKey)) continue;
-    seenRealPaths.add(realKey);
-    safeVideos.push(video);
+async function comparableVideos(videos, context = 'find-duplicates') {
+  const result = await selectComparableVideos({
+    videos,
+    loadedRoots: libraryRegistry.loadedRoots(),
+    isKnownVideoRecord,
+    scannedRealPathFor: libraryRegistry.scannedRealPathFor,
+    stillLeadsToScannedFile,
+  });
+  if (result.rejectedCount > 0) {
+    log.warn(`[${context}] Comparable videos rejected`, {
+      input: result.inputCount,
+      accepted: result.videos.length,
+      loadedRoots: libraryRegistry.rootCount(),
+      knownPaths: libraryRegistry.knownPathCount(),
+      dropped: result.counts,
+      samples: result.samples,
+    });
   }
-  return safeVideos;
+  return result;
 }
 
 ipcMain.handle('find-duplicates', (_event, videos, options = {}) => powerManager.trackWork(async () => {
@@ -2617,8 +2622,11 @@ ipcMain.handle('find-duplicates', (_event, videos, options = {}) => powerManager
     return { status: 'error', error: 'No loaded videos to compare.' };
   }
 
-  const safeVideos = await comparableVideos(videos);
+  const { videos: safeVideos, inputCount, rejectedCount, counts } = await comparableVideos(videos, 'find-duplicates');
   if (safeVideos.length < 2) {
+    if (inputCount >= 2 && rejectedCount > 0) {
+      return { status: 'error', error: buildComparableVideosRejectionError(inputCount, safeVideos.length, counts) };
+    }
     return { status: 'ok', groups: [], videos: [], stats: { groupCount: 0, duplicateVideoCount: 0, exactGroupCount: 0, similarityGroupCount: 0 } };
   }
 
@@ -2687,8 +2695,13 @@ ipcMain.handle('find-partial-clips', (_event, videos, options = {}) => powerMana
   if (!Array.isArray(videos) || libraryRegistry.rootCount() === 0) {
     return { status: 'error', error: 'No loaded videos to compare.' };
   }
-  const safeVideos = await comparableVideos(videos);
-  if (safeVideos.length < 2) return { status: 'ok', clips: [], stats: null };
+  const { videos: safeVideos, inputCount, rejectedCount, counts } = await comparableVideos(videos, 'find-partial-clips');
+  if (safeVideos.length < 2) {
+    if (inputCount >= 2 && rejectedCount > 0) {
+      return { status: 'error', error: buildComparableVideosRejectionError(inputCount, safeVideos.length, counts) };
+    }
+    return { status: 'ok', clips: [], stats: null };
+  }
 
   const cacheOptions = await getCacheOptions();
   const appConfig = await readJsonFile(CONFIG_FILE, {});

@@ -151,3 +151,30 @@ test('recordScanned releases old realPath ownership when a path target changes o
   const third = video(other, 'third.mp4', 'id3');
   assert.equal(registry.recordScanned([third], new Map([[third.path, real2]])).length, 1);
 });
+
+test('Windows path-case differences stay consistent across roots, cached scans, walks, and forget', { skip: process.platform !== 'win32' }, () => {
+  const registry = createLibraryRegistry();
+  const cachedRoot = 'F:\\Library\\Needs Sorting';
+  const walkRoot = 'f:\\library\\needs sorting';
+  const cachedVideo = { path: 'F:\\Library\\Needs Sorting\\Clip.mp4', id: '0123456789abcdef', fileIdentity: null };
+  const walkedVideo = { path: 'f:\\library\\needs sorting\\clip.mp4', id: '0123456789abcdef', fileIdentity: { sizeBytes: 100 } };
+
+  registry.addRoot(cachedRoot);
+  assert.equal(registry.isLoadedRoot(walkRoot), true);
+
+  assert.equal(registry.recordScanned([cachedVideo], new Map()).length, 1);
+  assert.equal(registry.isKnownPath(walkedVideo.path), true);
+  assert.equal(registry.idFor(walkedVideo.path), '0123456789abcdef');
+
+  // Re-recording the same file with a different casing from a walk must keep it and not treat it as a link.
+  const keptWalk = registry.recordScanned([walkedVideo], new Map([[walkedVideo.path, walkedVideo.path]]));
+  assert.equal(keptWalk.length, 1);
+  assert.equal(registry.scannedRealPathFor(cachedVideo.path), undefined);
+  assert.deepEqual(registry.identityFor(cachedVideo.path), { sizeBytes: 100 });
+
+  registry.forgetUnlisted(cachedRoot, true, new Set([cachedVideo.path]));
+  assert.equal(registry.isKnownPath(walkedVideo.path), true);
+
+  registry.forget(cachedVideo.path);
+  assert.equal(registry.isKnownPath(walkedVideo.path), false);
+});

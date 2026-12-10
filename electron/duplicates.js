@@ -58,6 +58,8 @@ const SAMPLE_RETRY_OFFSETS_SECS = [0, 0.25, -0.25, 0.75, -0.75];
 // SYNC NOTE: same literal as CACHE_UNAVAILABLE_CODE in cache-service.js, which is not required here
 // because the cache is injected.
 const CACHE_UNAVAILABLE_CODE = 'CACHE_UNAVAILABLE';
+const CACHE_LOAD_BATCH_SIZE = 16;
+const CACHE_LOAD_PROGRESS_INTERVAL_MS = 100;
 const duplicateSessionCache = createDuplicateSessionCache();
 
 function duplicateLog(message, detail) {
@@ -279,7 +281,7 @@ function splitExactCandidatesByDuration(videos, settings) {
   return groups;
 }
 
-async function loadDuplicateCacheState(videos, settings, run, cacheAccess, cacheOptions) {
+async function loadDuplicateCacheState(videos, settings, run, cacheAccess, cacheOptions, sendProgress = null) {
   const fingerprintKey = getDuplicateFingerprintKey(settings);
   const mode = settings.comparisonMode;
   duplicateSessionCache.beginFingerprintSettings(fingerprintKey);
@@ -289,32 +291,68 @@ async function loadDuplicateCacheState(videos, settings, run, cacheAccess, cache
   const failedIds = new Set();
   const comparisonRows = [];
 
+  const applySnapshot = (snapshot) => {
+    for (const row of snapshot.signatureRows) signatureById.set(row.id, row);
+    for (const [videoId, complete] of snapshot.completeById) completeById.set(videoId, complete);
+    for (const videoId of snapshot.failedIds) failedIds.add(videoId);
+    comparisonRows.push(...snapshot.comparisonRows);
+  };
+
+  let loadedVideos = 0;
+  let lastProgressAt = 0;
+  const reportPreparing = (force = false) => {
+    if (!sendProgress) return;
+    const now = Date.now();
+    if (!force && now - lastProgressAt < CACHE_LOAD_PROGRESS_INTERVAL_MS) return;
+    lastProgressAt = now;
+    progress(sendProgress, 'Preparing', { current: loadedVideos, total: videos.length });
+  };
+
+  const uncachedEntries = [];
   for (const [folderPath, folderVideos] of groupVideosByFolder(videos)) {
-    await waitForDuplicateProcessing(run);
     const videoIds = folderVideos.map((video) => video.id);
-    let snapshot;
-    if (!duplicateSessionCache.hasFolder(videoIds, mode)) {
-      const workerState = await cacheAccess.loadDuplicateFolderState(folderPath, cacheOptions, videoIds, {
-        fingerprintKey,
-        sampleCount: settings.sampleCount,
-        comparisonMode: mode,
-      });
+    if (duplicateSessionCache.hasFolder(videoIds, mode)) {
+      applySnapshot(duplicateSessionCache.folderSnapshot(videoIds, mode));
+      loadedVideos += videoIds.length;
+    } else {
+      uncachedEntries.push({ folderPath, videoIds });
+    }
+  }
+
+  const batchSettings = {
+    fingerprintKey,
+    sampleCount: settings.sampleCount,
+    comparisonMode: mode,
+  };
+  for (let i = 0; i < uncachedEntries.length; i += CACHE_LOAD_BATCH_SIZE) {
+    await waitForDuplicateProcessing(run);
+    const batch = uncachedEntries.slice(i, i + CACHE_LOAD_BATCH_SIZE);
+    let workerStates;
+    if (typeof cacheAccess.loadDuplicateFolderStateBatch === 'function') {
+      workerStates = await cacheAccess.loadDuplicateFolderStateBatch(batch, cacheOptions, batchSettings);
+    } else {
+      workerStates = [];
+      for (const { folderPath, videoIds } of batch) {
+        await waitForDuplicateProcessing(run);
+        workerStates.push(await cacheAccess.loadDuplicateFolderState(folderPath, cacheOptions, videoIds, batchSettings));
+      }
+    }
+    for (let j = 0; j < batch.length; j += 1) {
+      const workerState = workerStates[j];
       const loaded = {
         ...workerState,
         completeById: new Map(workerState.completeEntries),
         failedIds: new Set(workerState.failedIds),
       };
-      snapshot = duplicateSessionCache.rememberFolder(loaded);
+      const snapshot = duplicateSessionCache.rememberFolder(loaded);
+      applySnapshot(snapshot);
+      loadedVideos += batch[j].videoIds.length;
     }
-
-    snapshot ??= duplicateSessionCache.folderSnapshot(videoIds, mode);
-    for (const row of snapshot.signatureRows) signatureById.set(row.id, row);
-    for (const [videoId, complete] of snapshot.completeById) completeById.set(videoId, complete);
-    for (const videoId of snapshot.failedIds) failedIds.add(videoId);
-    comparisonRows.push(...snapshot.comparisonRows);
+    reportPreparing(loadedVideos >= videos.length);
     await new Promise((resolve) => setImmediate(resolve));
   }
 
+  if (loadedVideos > 0) reportPreparing(true);
   return { fingerprintKey, signatureById, completeById, failedIds, comparisonRows };
 }
 
@@ -1653,7 +1691,7 @@ async function findDuplicates({ videos, settings: rawSettings, cacheAccess, cach
   });
   progress(sendProgress, 'Preparing', { current: 0, total: safeVideos.length });
 
-  const duplicateState = await loadDuplicateCacheState(safeVideos, settings, run, cacheAccess, cacheOptions);
+  const duplicateState = await loadDuplicateCacheState(safeVideos, settings, run, cacheAccess, cacheOptions, sendProgress);
   duplicateLog('Cache data ready', { folders: groupVideosByFolder(safeVideos).size });
 
   const exactGroups = await findExactGroups(safeVideos, duplicateState, settings, run, sendProgress, cacheAccess, cacheOptions);

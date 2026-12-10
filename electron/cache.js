@@ -610,18 +610,18 @@ function loadCacheMap(db, videoIds = null) {
   return map;
 }
 
-async function loadCacheVideosReadOnly(folderPath, cacheOptions) {
+async function withReadOnlyDb(folderPath, cacheOptions, reader, emptyValue) {
   const dbPath = resolveCachePath(folderPath, cacheOptions);
   const existingDb = getConnectionManager().peek(dbPath);
-  if (existingDb) return loadCacheVideos(existingDb);
-  if (!fsSync.existsSync(dbPath)) return [];
+  if (existingDb) return await reader(existingDb);
+  if (!fsSync.existsSync(dbPath)) return typeof emptyValue === 'function' ? emptyValue() : emptyValue;
 
   const DatabaseConstructor = getDatabaseConstructor();
   let db = null;
   let readError = null;
   try {
     db = new DatabaseConstructor(dbPath, { readonly: true, fileMustExist: true, timeout: 5000 });
-    return loadCacheVideos(db);
+    return await reader(db);
   } catch (err) {
     readError = err;
   } finally {
@@ -634,10 +634,14 @@ async function loadCacheVideosReadOnly(folderPath, cacheOptions) {
   // need the normal read-write open once so schema/WAL recovery runs.
   const fallbackDb = await acquireDb(folderPath, cacheOptions);
   try {
-    return loadCacheVideos(fallbackDb);
+    return await reader(fallbackDb);
   } finally {
     releaseDb(folderPath, cacheOptions);
   }
+}
+
+async function loadCacheVideosReadOnly(folderPath, cacheOptions) {
+  return withReadOnlyDb(folderPath, cacheOptions, (db) => loadCacheVideos(db), () => []);
 }
 
 function deleteVideoArtifactsById(db, videoId) {
@@ -1449,6 +1453,7 @@ module.exports = {
   openDb,
   acquireDb,
   releaseDb,
+  withReadOnlyDb,
   closeDbForFolder,
   closeDb,
   getDbConnectionStats,

@@ -258,3 +258,33 @@ test('loadVideosBatch sends one batch request, omits blocked folders, and refuse
   await shutdown;
   await assert.rejects(service.loadVideosBatch(['D:\\One'], cacheOptions), { code: CACHE_UNAVAILABLE_CODE });
 });
+
+test('batch duplicate and audio cache reads send foreground batch requests and refuse blocked scopes', async () => {
+  const service = createService();
+  const entries = [
+    { folderPath: 'D:\\One', videoIds: ['a'] },
+    { folderPath: 'D:\\Two', videoIds: ['b'] },
+  ];
+
+  const dupPending = service.loadDuplicateFolderStateBatch(entries, cacheOptions, { fingerprintKey: 'fp', sampleCount: 3, comparisonMode: 'phash' });
+  const worker = FakeWorker.instances[0];
+  assert.equal(worker.messages[0].operation, 'loadDuplicateFolderStateBatch');
+  assert.equal(worker.messages[0].priority, 'foreground');
+  assert.deepEqual(worker.messages[0].args.entries, entries);
+  worker.emit('message', { id: worker.messages[0].id, result: [{ videoIds: ['a'] }, { videoIds: ['b'] }] });
+  assert.equal((await dupPending).length, 2);
+
+  const audioPending = service.loadAudioFingerprintsBatch(entries, cacheOptions, 'audio-key');
+  assert.equal(worker.messages[1].operation, 'loadAudioFingerprintsBatch');
+  assert.equal(worker.messages[1].priority, 'foreground');
+  assert.equal(worker.messages[1].args.audioKey, 'audio-key');
+  worker.emit('message', { id: worker.messages[1].id, result: [{ folderPath: 'D:\\One', rows: [] }, { folderPath: 'D:\\Two', rows: [] }] });
+  assert.equal((await audioPending).length, 2);
+
+  assert.deepEqual(await service.loadDuplicateFolderStateBatch([], cacheOptions, {}), []);
+  assert.deepEqual(await service.loadAudioFingerprintsBatch([], cacheOptions, 'audio-key'), []);
+
+  service.blockFolder('D:\\Two', cacheOptions);
+  await assert.rejects(service.loadDuplicateFolderStateBatch(entries, cacheOptions, {}), { code: CACHE_UNAVAILABLE_CODE });
+  await assert.rejects(service.loadAudioFingerprintsBatch(entries, cacheOptions, 'audio-key'), { code: CACHE_UNAVAILABLE_CODE });
+});

@@ -588,3 +588,45 @@ test('exact duplicate pass stops before cache writes after cancellation', async 
     await fs.rm(tempRoot, { recursive: true, force: true });
   }
 });
+
+test('loadDuplicateCacheState batches uncached folder reads and reports Preparing progress', async () => {
+  const folderVideos = Array.from({ length: 18 }, (_, idx) => ({
+    ...video(`v${idx}`),
+    path: `P:\\Folder${idx}\\v${idx}.mp4`,
+  }));
+  const settings = normalizeDuplicateSettings({ comparisonMode: 'phash', sampleCount: 1 });
+  const batchCalls = [];
+  const progressEvents = [];
+  const cacheAccess = {
+    loadDuplicateFolderStateBatch: async (entries) => {
+      batchCalls.push(entries.map((entry) => entry.folderPath));
+      return entries.map((entry) => ({
+        videoIds: entry.videoIds,
+        signatureRows: entry.videoIds.map((id) => ({ id, file_signature_quick: `q-${id}` })),
+        completeEntries: entry.videoIds.map((id) => [id, true]),
+        failedIds: [],
+        mode: 'phash',
+        comparisonRows: entry.videoIds.map((id) => ({ video_id: id, sample_index: 0, phash_hex: 'abc' })),
+      }));
+    },
+  };
+
+  try {
+    clearDuplicateSessionCache();
+    const state = await __test__.loadDuplicateCacheState(
+      folderVideos,
+      settings,
+      { cancelled: false },
+      cacheAccess,
+      {},
+      (payload) => progressEvents.push(payload),
+    );
+    assert.deepEqual(batchCalls.map((b) => b.length), [16, 2]);
+    assert.equal(state.signatureById.size, 18);
+    assert.equal(state.comparisonRows.length, 18);
+    assert.ok(progressEvents.length >= 1);
+    assert.deepEqual(progressEvents.at(-1), { stage: 'Preparing', current: 18, total: 18 });
+  } finally {
+    clearDuplicateSessionCache();
+  }
+});

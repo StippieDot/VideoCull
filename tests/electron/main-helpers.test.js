@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const windowsPaths = { skip: process.platform !== 'win32' };
 
 const {
+  buildComparableVideosRejectionError,
   canRevealInExplorerPath,
   canServeThumbPath,
   canServeVideoPath,
@@ -11,6 +12,7 @@ const {
   filterValidCacheSaveVideos,
   isKnownLoadedFilePath,
   isPathWithinDir,
+  selectComparableVideos,
   cacheRelevantSettingsChanged,
   detectCompatibility,
   escapeHtml,
@@ -916,5 +918,87 @@ describe('containment through links', () => {
         { link: 'D:\\Media\\linked', target: 'E:\\Shared2' },
       ],
     );
+  });
+
+  test('selectComparableVideos skips per-video realpath on regular files, counts rejection gates, and builds actionable errors', windowsPaths, async () => {
+    const nodeFs = require('node:fs');
+    const promisesRealpath = vi.spyOn(nodeFs.promises, 'realpath');
+    const cbRealpath = vi.spyOn(nodeFs, 'realpath');
+    const loadedRoots = new Set(['F:\\Cloud', 'P:\\']);
+    const known = new Map([
+      ['f:\\cloud\\a.mp4', '0123456789abcdef'],
+      ['p:\\b.mp4', 'fedcba9876543210'],
+      ['f:\\cloud\\changed-link.mp4', '1111111111111111'],
+      ['f:\\cloud\\dup-link.mp4', '2222222222222222'],
+    ]);
+    const linkedTargets = new Map([
+      ['f:\\cloud\\changed-link.mp4', 'E:\\Elsewhere\\changed.mp4'],
+      ['f:\\cloud\\dup-link.mp4', 'f:\\cloud\\a.mp4'],
+    ]);
+
+    try {
+      const result = await selectComparableVideos({
+        videos: [
+          { id: 'bad-id', path: 'F:\\Cloud\\bad.mp4' },
+          { id: 'aaaaaaaaaaaaaaaa', path: 'F:\\Cloud\\unknown.mp4' },
+          { id: '0123456789abcdef', path: 'F:\\Cloud\\a.mp4' },
+          { id: 'fedcba9876543210', path: 'P:\\b.mp4' },
+          { id: '1111111111111111', path: 'F:\\Cloud\\changed-link.mp4' },
+          { id: '2222222222222222', path: 'F:\\Cloud\\dup-link.mp4' },
+        ],
+        loadedRoots,
+        isKnownVideoRecord: (v) => known.get(v.path.toLowerCase()) === v.id,
+        scannedRealPathFor: (filePath) => linkedTargets.get(filePath.toLowerCase()),
+        stillLeadsToScannedFile: async (filePath) => !filePath.toLowerCase().endsWith('changed-link.mp4'),
+      });
+
+      assert.equal(promisesRealpath.mock.calls.length, 0);
+      assert.equal(cbRealpath.mock.calls.length, 0);
+      assert.deepEqual(result.videos.map((v) => v.id), ['0123456789abcdef', 'fedcba9876543210']);
+      assert.equal(result.inputCount, 6);
+      assert.equal(result.rejectedCount, 3);
+      assert.deepEqual(result.counts, {
+        invalidId: 1,
+        unknownRecord: 1,
+        outsideLoadedRoots: 0,
+        linkTargetChanged: 1,
+        duplicateRealPath: 1,
+      });
+      assert.equal(result.samples.length, 3);
+
+      const outsideResult = await selectComparableVideos({
+        videos: [{ id: '0123456789abcdef', path: 'C:\\Outside\\clip.mp4' }],
+        loadedRoots,
+        isKnownVideoRecord: () => true,
+        scannedRealPathFor: () => undefined,
+        stillLeadsToScannedFile: async () => true,
+      });
+      assert.equal(outsideResult.counts.outsideLoadedRoots, 1);
+
+      const dedupOnly = await selectComparableVideos({
+        videos: [
+          { id: '0123456789abcdef', path: 'F:\\Cloud\\a.mp4' },
+          { id: '2222222222222222', path: 'F:\\Cloud\\dup-link.mp4' },
+        ],
+        loadedRoots,
+        isKnownVideoRecord: (v) => known.get(v.path.toLowerCase()) === v.id,
+        scannedRealPathFor: (filePath) => linkedTargets.get(filePath.toLowerCase()),
+        stillLeadsToScannedFile: async () => true,
+      });
+      assert.equal(dedupOnly.videos.length, 1);
+      assert.equal(dedupOnly.rejectedCount, 0);
+
+      assert.match(
+        buildComparableVideosRejectionError(5, 0, { invalidId: 0, unknownRecord: 0, outsideLoadedRoots: 0, linkTargetChanged: 5, duplicateRealPath: 0 }),
+        /linked files no longer match/i,
+      );
+      assert.match(
+        buildComparableVideosRejectionError(10, 1, { invalidId: 0, unknownRecord: 9, outsideLoadedRoots: 0, linkTargetChanged: 0, duplicateRealPath: 0 }),
+        /9 of 10 videos did not pass session validation/,
+      );
+    } finally {
+      promisesRealpath.mockRestore();
+      cbRealpath.mockRestore();
+    }
   });
 });
