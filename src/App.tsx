@@ -621,10 +621,26 @@ export default function App() {
       kind: 'info',
       ...(previousMode && previousMode !== comparisonMode ? {
         actionLabel: 'Undo',
-        action: () => applyMethod(previousMode),
+        action: () => {
+          const current = useStore.getState();
+          if (current.isGenerating || isPartialClipsRunning(current.isFindingDuplicates, current.duplicateProgress?.stage)) {
+            const activeLabel = describeActiveProcessing({
+              isGenerating: current.isGenerating,
+              genPhase: current.genProgress.phase,
+              isFindingDuplicates: current.isFindingDuplicates,
+              duplicateStage: current.duplicateProgress?.stage,
+              isVerifying: current.isVerifying,
+            });
+            if (activeLabel) {
+              requestQueueAction({ kind: 'switch-duplicate-method', comparisonMode: previousMode }, activeLabel);
+              return;
+            }
+          }
+          applyMethod(previousMode);
+        },
       } : {}),
     });
-  }, [pushToast]);
+  }, [pushToast, requestQueueAction]);
 
   const runSwitchDuplicateMethodRef = useRef(runSwitchDuplicateMethod);
   runSwitchDuplicateMethodRef.current = runSwitchDuplicateMethod;

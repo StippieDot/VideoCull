@@ -107,5 +107,10 @@ describe('actionQueue helpers', () => {
     const first = createQueuedAction({ kind: 'find-partial-clips' });
     const second = createQueuedAction({ kind: 'find-partial-clips' });
     expect(first.id).not.toBe(second.id);
+
+    const regenIds = ['b', 'a'];
+    const queuedRegen = createQueuedAction({ kind: 'regenerate-thumbnails', videoIds: regenIds, waitForVerify: true });
+    regenIds.push('c');
+    expect(queuedRegen).toMatchObject({ kind: 'regenerate-thumbnails', videoIds: ['b', 'a'], waitForVerify: true });
   });
 });

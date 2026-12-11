@@ -27,7 +27,7 @@ let nextQueuedActionId = 1;
 export function createQueuedAction(input: QueuedActionInput): QueuedAction {
   const id = `q-${nextQueuedActionId++}`;
   if (input.kind === 'regenerate-thumbnails') {
-    return { id, kind: 'regenerate-thumbnails', videoIds: [...input.videoIds] };
+    return { id, ...input, videoIds: [...input.videoIds] };
   }
   return { id, ...input };
 }

@@ -416,7 +416,7 @@ function SidebarDuplicateSection({
           </label>
         </div>
 
-        {!partialClipsMode && <UncheckedNearMisses run={duplicateRun} disabled={duplicateDisabled} onCheck={onCheckNearMisses} />}
+        {!partialClipsMode && <UncheckedNearMisses run={duplicateRun} disabled={duplicateDisabled} queued={queuedNearMisses} onCheck={onCheckNearMisses} />}
         {/* Skipped sound can hide a clip reused in many videos, so the list says it is not everything. */}
         {partialClipsMode && partialClipsCommonSound > 0 && (
           <p className="sidebar-duplicate-note">

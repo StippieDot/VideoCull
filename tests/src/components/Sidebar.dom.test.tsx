@@ -374,7 +374,17 @@ describe('Sidebar recent folder behavior', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Check remaining near misses' }));
     expect(onCheckNearMisses).toHaveBeenCalledTimes(1);
 
-    useStore.setState({ duplicateRun: { ...useStore.getState().duplicateRun!, verification: { ...verification, pending: 0, complete: true } } });
+    act(() => {
+      useStore.setState({ queuedActions: [{ id: 'q-near', kind: 'find-duplicates', checkAllNearMisses: true }] });
+    });
+    expect(screen.getByRole('button', { name: 'Queued: Check remaining near misses' })).toBeTruthy();
+
+    act(() => {
+      useStore.setState({
+        queuedActions: [],
+        duplicateRun: { ...useStore.getState().duplicateRun!, verification: { ...verification, pending: 0, complete: true } },
+      });
+    });
     rerender(<></>);
     renderSidebar();
     expect(screen.queryByText(/not yet checked/)).toBeNull();
