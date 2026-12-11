@@ -22,6 +22,16 @@ import CommandPalette from './components/CommandPalette';
 import ToastStack from './components/ToastStack';
 import { copyTextToClipboard } from './components/ContextMenu';
 import useAppMenuState from './hooks/useAppMenuState';
+import {
+  createQueuedAction,
+  describeActiveProcessing,
+  describeQueuedAction,
+  isPartialClipsRunning,
+  pruneDuplicateResultToActiveVideos,
+  queuedActionKey,
+  SMALL_REGENERATE_PARALLEL_LIMIT,
+  type QueuedActionInput,
+} from './actionQueue';
 import privacyScreenDashboardCover from './assets/privacy-screen-dashboard-cover.png';
 import type { DeleteResult, DuplicateComparisonMode, FolderFilter, MediaProbeVideoInput, MenuAction, ScanDirectoryResult, ScanSummary, SortField, UpdateInfo, Video } from './types';
 import { describeThumbnailWork, detectVideoCompatibility, formatDeleteConfirmation, formatRecentPath, isFolderInside, normalizeFolder, trashName } from './utils';
@@ -95,10 +105,6 @@ function sameStrings(a: string[], b: string[]): boolean {
 
 const SORT_FIELDS = ['name', 'size', 'duration', 'date', 'rating', 'resolution', 'fps'] as const satisfies readonly SortField[];
 
-function isMetadataRunning(isGenerating: boolean, phase: string | undefined): boolean {
-  return isGenerating && phase === 'metadata';
-}
-
 function blurPointerActivatedButton(event: MouseEvent) {
   if (event.detail === 0) return;
   if (!(event.target instanceof Element)) return;
@@ -115,6 +121,7 @@ export default function App() {
   const videoCount = useStore((s) => s.videos.length);
   const reviewMode = useStore((s) => s.reviewMode);
   const isScanning = useStore((s) => s.isScanning);
+  const isVerifying = useStore((s) => s.isVerifying);
   const globalMute = useStore((s) => s.settings.globalMute);
   const theme = useStore((s) => s.settings.theme);
   const globalMuteEnabled = useStore((s) => s.settings.features.globalMute);
@@ -178,6 +185,11 @@ export default function App() {
   const [isPrivate, setIsPrivate] = useState(false);
   const [isDragOver, setIsDragOver] = useState(false);
   const [dropModalPath, setDropModalPath] = useState<string | null>(null);
+  const [pendingQueueConfirm, setPendingQueueConfirm] = useState<{
+    action: QueuedActionInput;
+    activeLabel: string;
+    runNow?: () => void;
+  } | null>(null);
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('general');
   const [settingsTabRequestId, setSettingsTabRequestId] = useState(0);
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo>({ status: 'idle' });
@@ -402,21 +414,27 @@ export default function App() {
     }
   }, [pushToast]);
 
-  /** `restart` starts over while a run is going; the main process cancels the earlier run. */
-  const handleFindDuplicates = useCallback(async ({ restart = false, checkAllNearMisses = false }: { restart?: boolean; checkAllNearMisses?: boolean } = {}) => {
-    const state = useStore.getState();
-    // Read at call time: a method switch updates the settings just before calling this.
-    const duplicateSettings = state.settings.duplicates;
-    if (!window.electronAPI || state.videos.length < 2 || (isFindingDuplicates && !restart) || !duplicateSettings.enabled) return;
-    if (isMetadataRunning(isGenerating, genProgress.phase)) {
+  const requestQueueAction = useCallback((action: QueuedActionInput, activeLabel: string, runNow?: () => void) => {
+    const key = queuedActionKey(action);
+    const alreadyQueued = useStore.getState().queuedActions.some((entry) => queuedActionKey(entry) === key);
+    if (alreadyQueued) {
       pushToast({
-        title: 'Metadata still updating',
-        detail: 'Duplicate detection becomes available when metadata is done.',
+        title: 'Already queued',
+        detail: `${describeQueuedAction(action)} is already waiting in the queue.`,
         kind: 'info',
-        dedupeKey: 'duplicates-wait-metadata',
+        dedupeKey: `queue-already:${key}`,
       });
       return;
     }
+    setPendingQueueConfirm({ action, activeLabel, runNow });
+  }, [pushToast]);
+
+  /** `restart` starts over while a run is going; the main process cancels the earlier run. */
+  const runFindDuplicates = useCallback(async ({ restart = false, checkAllNearMisses = false }: { restart?: boolean; checkAllNearMisses?: boolean } = {}) => {
+    const state = useStore.getState();
+    // Read at call time: a method switch updates the settings just before calling this.
+    const duplicateSettings = state.settings.duplicates;
+    if (!window.electronAPI || state.videos.length < 2 || (state.isFindingDuplicates && !restart) || !duplicateSettings.enabled) return;
     const scopeVideos = duplicateSettings.defaultScope === 'filtered' ? state.filteredVideos : state.videos;
     if (scopeVideos.length < 2) {
       pushToast({
@@ -434,19 +452,23 @@ export default function App() {
       if (duplicateRunId !== duplicateRunIdRef.current) return;
       if (result.status === 'ok') {
         const activeIds = new Set(useStore.getState().videos.map((video) => video.id));
-        const resultIds = result.videos?.map((video) => video.id) ?? [];
-        if (resultIds.some((id) => !activeIds.has(id))) return;
-        applyDuplicateResult(result, { videos: scopeVideos, scope: duplicateSettings.defaultScope === 'filtered' ? 'filtered' : 'all' });
+        if (activeIds.size === 0) return;
+        const pruned = pruneDuplicateResultToActiveVideos(result, activeIds);
+        applyDuplicateResult(pruned, {
+          videos: scopeVideos.filter((video) => activeIds.has(video.id)),
+          scope: duplicateSettings.defaultScope === 'filtered' ? 'filtered' : 'all',
+        });
         useStore.getState().setLastDuplicateMethod(duplicateSettings.comparisonMode);
-        const count = result.stats?.duplicateVideoCount ?? 0;
-        const pending = result.stats?.verification?.pending ?? 0;
+        const count = pruned.stats?.duplicateVideoCount ?? 0;
+        const pending = pruned.stats?.verification?.pending ?? 0;
         pushToast({
           title: count > 0 ? 'Duplicates found' : 'No duplicates found',
-          detail: `${count > 0 ? `${result.stats?.groupCount ?? 0} duplicate groups detected.` : 'No mostly identical videos matched.'}${pending > 0 ? ` ${describeUncheckedNearMisses(pending)}.` : ''}`,
+          detail: `${count > 0 ? `${pruned.stats?.groupCount ?? 0} duplicate groups detected.` : 'No mostly identical videos matched.'}${pending > 0 ? ` ${describeUncheckedNearMisses(pending)}.` : ''}`,
           kind: count > 0 ? 'success' : 'info',
           ...(pending > 0 ? { actionLabel: 'Check them', action: () => void findDuplicatesRef.current({ restart: true, checkAllNearMisses: true }) } : {}),
         });
       } else if (result.status === 'cancelled') {
+        useStore.getState().clearQueuedActions();
         pushToast({ title: 'Duplicate detection cancelled', kind: 'info' });
       } else {
         pushToast({ title: 'Duplicate detection failed', detail: result.error ?? 'Unexpected error.', kind: 'error' });
@@ -456,16 +478,52 @@ export default function App() {
         setIsFindingDuplicates(false);
       }
     }
-  }, [applyDuplicateResult, genProgress.phase, isFindingDuplicates, isGenerating, pushToast, setDuplicateProgress, setIsFindingDuplicates]);
-  /** Find partial clips: same scope, progress and cancel as a duplicate run; pairs already grouped are skipped. */
-  const handleFindPartialClips = useCallback(async () => {
+  }, [applyDuplicateResult, pushToast, setDuplicateProgress, setIsFindingDuplicates]);
+
+  const handleFindDuplicates = useCallback(async ({ restart = false, checkAllNearMisses = false }: { restart?: boolean; checkAllNearMisses?: boolean } = {}) => {
     const state = useStore.getState();
     const duplicateSettings = state.settings.duplicates;
-    if (!window.electronAPI?.findPartialClips || state.videos.length < 2 || isFindingDuplicates || duplicateSettings.partialClips === 'off') return;
-    if (isMetadataRunning(isGenerating, genProgress.phase)) {
-      pushToast({ title: 'Metadata still updating', detail: 'Partial clips can be found when metadata is done.', kind: 'info', dedupeKey: 'duplicates-wait-metadata' });
+    if (!window.electronAPI || state.videos.length < 2 || !duplicateSettings.enabled) return;
+    if (restart && !state.isGenerating) {
+      await runFindDuplicates({ restart: true, checkAllNearMisses });
       return;
     }
+    const activeLabel = describeActiveProcessing({
+      isGenerating: state.isGenerating,
+      genPhase: state.genProgress.phase,
+      isFindingDuplicates: state.isFindingDuplicates,
+      duplicateStage: state.duplicateProgress?.stage,
+      isVerifying: state.isVerifying,
+    });
+    if (activeLabel) {
+      if (!checkAllNearMisses && state.isFindingDuplicates && !isPartialClipsRunning(state.isFindingDuplicates, state.duplicateProgress?.stage)) {
+        pushToast({
+          title: 'Duplicate detection is already running',
+          kind: 'info',
+          dedupeKey: 'duplicates-already-running',
+        });
+        return;
+      }
+      const verifyingOnly = !state.isGenerating && !state.isFindingDuplicates && state.isVerifying;
+      requestQueueAction(
+        {
+          kind: 'find-duplicates',
+          ...(checkAllNearMisses ? { checkAllNearMisses: true } : {}),
+          ...(verifyingOnly ? { waitForVerify: true } : {}),
+        },
+        activeLabel,
+        verifyingOnly ? () => void runFindDuplicatesRef.current({ restart, checkAllNearMisses }) : undefined,
+      );
+      return;
+    }
+    await runFindDuplicates({ restart, checkAllNearMisses });
+  }, [pushToast, requestQueueAction, runFindDuplicates]);
+
+  /** Find partial clips: same scope, progress and cancel as a duplicate run; pairs already grouped are skipped. */
+  const runFindPartialClips = useCallback(async () => {
+    const state = useStore.getState();
+    const duplicateSettings = state.settings.duplicates;
+    if (!window.electronAPI?.findPartialClips || state.videos.length < 2 || state.isFindingDuplicates || duplicateSettings.partialClips === 'off') return;
     const scope = duplicateSettings.defaultScope === 'filtered' ? 'filtered' : 'all';
     const scopeVideos = scope === 'filtered' ? state.filteredVideos : state.videos;
     if (scopeVideos.length < 2) {
@@ -482,8 +540,14 @@ export default function App() {
       const result = await window.electronAPI.findPartialClips(scopeVideos, { settings: duplicateSettings, skipPairKeys, skipPairsSettingsKey: state.duplicateRun?.settingsKey });
       if (runId !== duplicateRunIdRef.current) return;
       if (result.status === 'ok') {
-        const clips = result.clips ?? [];
-        useStore.getState().applyPartialClips(clips, { videos: scopeVideos, scope, settingsKey: result.settingsKey }, result.stats?.commonSoundVideos ?? 0);
+        const activeIds = new Set(useStore.getState().videos.map((video) => video.id));
+        if (activeIds.size === 0) return;
+        const clips = (result.clips ?? []).filter((clip) => activeIds.has(clip.aId) && activeIds.has(clip.bId));
+        useStore.getState().applyPartialClips(
+          clips,
+          { videos: scopeVideos.filter((video) => activeIds.has(video.id)), scope, settingsKey: result.settingsKey },
+          result.stats?.commonSoundVideos ?? 0,
+        );
         // Counted as the list shows them: copies of the same videos are one entry.
         const entries = mergeClipsByDuplicateGroup(clips, useStore.getState().duplicateGroups);
         const partial = entries.filter((entry) => entry.primary.relation === 'partial').length;
@@ -494,6 +558,7 @@ export default function App() {
           kind: partial > 0 ? 'success' : 'info',
         });
       } else if (result.status === 'cancelled') {
+        useStore.getState().clearQueuedActions();
         pushToast({ title: 'Finding partial clips cancelled', detail: 'The sound read so far is kept for the next time.', kind: 'info' });
       } else {
         pushToast({ title: 'Finding partial clips failed', detail: result.error ?? 'Unexpected error.', kind: 'error' });
@@ -501,26 +566,89 @@ export default function App() {
     } finally {
       if (runId === duplicateRunIdRef.current) setIsFindingDuplicates(false);
     }
-  }, [genProgress.phase, isFindingDuplicates, isGenerating, pushToast, setDuplicateProgress, setIsFindingDuplicates]);
+  }, [pushToast, setDuplicateProgress, setIsFindingDuplicates]);
+
+  const handleFindPartialClips = useCallback(async () => {
+    const state = useStore.getState();
+    const duplicateSettings = state.settings.duplicates;
+    if (!window.electronAPI?.findPartialClips || state.videos.length < 2 || duplicateSettings.partialClips === 'off') return;
+    const activeLabel = describeActiveProcessing({
+      isGenerating: state.isGenerating,
+      genPhase: state.genProgress.phase,
+      isFindingDuplicates: state.isFindingDuplicates,
+      duplicateStage: state.duplicateProgress?.stage,
+      isVerifying: state.isVerifying,
+    });
+    if (activeLabel) {
+      if (isPartialClipsRunning(state.isFindingDuplicates, state.duplicateProgress?.stage)) return;
+      const verifyingOnly = !state.isGenerating && !state.isFindingDuplicates && state.isVerifying;
+      requestQueueAction(
+        {
+          kind: 'find-partial-clips',
+          ...(verifyingOnly ? { waitForVerify: true } : {}),
+        },
+        activeLabel,
+        verifyingOnly ? () => void runFindPartialClipsRef.current() : undefined,
+      );
+      return;
+    }
+    await runFindPartialClips();
+  }, [requestQueueAction, runFindPartialClips]);
 
   const findDuplicatesRef = useRef(handleFindDuplicates);
   findDuplicatesRef.current = handleFindDuplicates;
+  const runFindDuplicatesRef = useRef(runFindDuplicates);
+  runFindDuplicatesRef.current = runFindDuplicates;
+  const runFindPartialClipsRef = useRef(runFindPartialClips);
+  runFindPartialClipsRef.current = runFindPartialClips;
 
   /** Saves the other comparison method and finds duplicates again with it; the toast can switch back. */
-  const handleSwitchDuplicateMethod = useCallback(() => {
-    const useMethod = (comparisonMode: DuplicateComparisonMode) => {
-      const state = useStore.getState();
-      state.updateSettings({ duplicates: { ...state.settings.duplicates, comparisonMode } });
-      state.saveSettings().catch(() => pushToast({
+  const runSwitchDuplicateMethod = useCallback((comparisonMode: DuplicateComparisonMode, previousMode?: DuplicateComparisonMode) => {
+    const applyMethod = (nextMode: DuplicateComparisonMode) => {
+      const current = useStore.getState();
+      current.updateSettings({ duplicates: { ...current.settings.duplicates, comparisonMode: nextMode } });
+      current.saveSettings().catch(() => pushToast({
         title: 'Duplicate method not saved',
         detail: 'It applies until VideoCull closes.',
         kind: 'warning',
       }));
-      void findDuplicatesRef.current({ restart: true });
+      void runFindDuplicatesRef.current({ restart: true });
     };
+    applyMethod(comparisonMode);
+    pushToast({
+      title: `Finding duplicates with ${DUPLICATE_METHOD_NAMES[comparisonMode]}`,
+      detail: 'Saved as the method in Duplicate Settings.',
+      kind: 'info',
+      ...(previousMode && previousMode !== comparisonMode ? {
+        actionLabel: 'Undo',
+        action: () => {
+          const current = useStore.getState();
+          if (current.isGenerating || isPartialClipsRunning(current.isFindingDuplicates, current.duplicateProgress?.stage)) {
+            const activeLabel = describeActiveProcessing({
+              isGenerating: current.isGenerating,
+              genPhase: current.genProgress.phase,
+              isFindingDuplicates: current.isFindingDuplicates,
+              duplicateStage: current.duplicateProgress?.stage,
+              isVerifying: current.isVerifying,
+            });
+            if (activeLabel) {
+              requestQueueAction({ kind: 'switch-duplicate-method', comparisonMode: previousMode }, activeLabel);
+              return;
+            }
+          }
+          applyMethod(previousMode);
+        },
+      } : {}),
+    });
+  }, [pushToast, requestQueueAction]);
+
+  const runSwitchDuplicateMethodRef = useRef(runSwitchDuplicateMethod);
+  runSwitchDuplicateMethodRef.current = runSwitchDuplicateMethod;
+
+  const handleSwitchDuplicateMethod = useCallback(() => {
     const state = useStore.getState();
     // Switching saves a setting; do not claim a scan that the run itself would refuse to start.
-    if (state.videos.length < 2 || !state.settings.duplicates.enabled || isMetadataRunning(state.isGenerating, state.genProgress.phase)) {
+    if (state.videos.length < 2 || !state.settings.duplicates.enabled) {
       pushToast({
         title: 'Duplicate detection unavailable',
         detail: 'It needs at least two videos, duplicate detection enabled and finished metadata.',
@@ -531,15 +659,30 @@ export default function App() {
     }
     const previous = state.lastDuplicateMethod ?? state.settings.duplicates.comparisonMode;
     const next = otherDuplicateMethod(state);
-    useMethod(next);
-    pushToast({
-      title: `Finding duplicates with ${DUPLICATE_METHOD_NAMES[next]}`,
-      detail: 'Saved as the method in Duplicate Settings.',
-      kind: 'info',
-      actionLabel: 'Undo',
-      action: () => useMethod(previous),
-    });
-  }, [pushToast]);
+    if (state.isGenerating || isPartialClipsRunning(state.isFindingDuplicates, state.duplicateProgress?.stage) || (!state.isFindingDuplicates && state.isVerifying)) {
+      const activeLabel = describeActiveProcessing({
+        isGenerating: state.isGenerating,
+        genPhase: state.genProgress.phase,
+        isFindingDuplicates: state.isFindingDuplicates,
+        duplicateStage: state.duplicateProgress?.stage,
+        isVerifying: state.isVerifying,
+      });
+      if (activeLabel) {
+        const verifyingOnly = !state.isGenerating && !state.isFindingDuplicates && state.isVerifying;
+        requestQueueAction(
+          {
+            kind: 'switch-duplicate-method',
+            comparisonMode: next,
+            ...(verifyingOnly ? { waitForVerify: true } : {}),
+          },
+          activeLabel,
+          verifyingOnly ? () => runSwitchDuplicateMethodRef.current(next, previous) : undefined,
+        );
+        return;
+      }
+    }
+    runSwitchDuplicateMethod(next, previous);
+  }, [pushToast, requestQueueAction, runSwitchDuplicateMethod]);
 
   // Scan directory when selected
   const handleScan = useCallback(async (
@@ -551,6 +694,8 @@ export default function App() {
     await window.electronAPI.cancelGeneration();
     duplicateRunIdRef.current += 1;
     await window.electronAPI.cancelDuplicateDetection();
+    useStore.getState().clearQueuedActions();
+    setPendingQueueConfirm(null);
     if (!preserveExisting) {
       await window.electronAPI.resetLoadedDirectories();
     }
@@ -603,9 +748,6 @@ export default function App() {
           setGenProgress({ current: completedTasks, total: metadataTasks.length, phase: 'metadata' });
         }
       }
-      if (scanId === scanIdRef.current) {
-        setIsGenerating(false);
-      }
     }
     const scannedVideoIds = new Set(groupVideos.map((video) => video.id));
     const videosAfterMetadata = useStore.getState().videos;
@@ -622,6 +764,9 @@ export default function App() {
     const thumbnailTasks = videosAfterMetadata.filter((video) => (
       scannedVideoIds.has(video.id) && needsThumbnails(video)
     ));
+    if (metadataTasks.length > 0 && thumbnailTasks.length === 0 && scanId === scanIdRef.current) {
+      setIsGenerating(false);
+    }
     if (thumbnailTasks.length > 0) {
       const thumbnailTaskIds = new Set(thumbnailTasks.map((v) => v.id));
       // Videos that already had some frames are rebuilt; the rest are getting their first set.
@@ -748,7 +893,6 @@ export default function App() {
       if (cachedCount > 0) {
         const verified = mergeVerifiedScan(useStore.getState().videos, normalizedVideos, dirPaths, offlineFolders, incompleteFolders);
         setVideos(verified.videos, { keepView: true });
-        useStore.getState().setIsVerifying(false);
         const freshIds = new Set(verified.fresh.map((video) => video.id));
         groupsToProcess = normalizedGroups.map((group) => ({ ...group, videos: group.videos.filter((video) => freshIds.has(video.id)) }));
         if (verified.fresh.length > 0 || verified.removedCount > 0) {
@@ -827,10 +971,14 @@ export default function App() {
       }
       await cachedProcessing;
       if (scanId !== scanIdRef.current) return;
+      if (cachedCount > 0) useStore.getState().setIsVerifying(false);
       await processLoadedVideos(groupsToProcess);
       if (scanId === scanIdRef.current) {
         const duplicateConfig = useStore.getState().settings.duplicates;
-        if (duplicateConfig.enabled && duplicateConfig.runAfterScan && window.electronAPI && offlineFolders.length === 0) {
+        const hasQueuedDuplicateRun = useStore.getState().queuedActions.some((action) => (
+          action.kind === 'find-duplicates' || action.kind === 'switch-duplicate-method'
+        ));
+        if (duplicateConfig.enabled && duplicateConfig.runAfterScan && window.electronAPI && offlineFolders.length === 0 && !useStore.getState().isFindingDuplicates && !hasQueuedDuplicateRun) {
           const currentVideos = useStore.getState().videos;
           if (currentVideos.length >= 2) {
             const duplicateRunId = ++duplicateRunIdRef.current;
@@ -862,16 +1010,18 @@ export default function App() {
     }
   }, [applyDuplicateResult, includeSubfolders, thumbsPerVideo, skipIntroDelaySecs, singleThumbnailBelowSecs, setVideos, setIsScanning, setScanProgress, setIsGenerating, setGenProgress, setDuplicateProgress, setIsFindingDuplicates, pushToast]);
 
-  const handleRegenerateThumbnails = useCallback(async (selectedVideos: Video[]) => {
-    if (!window.electronAPI || !directory || selectedVideos.length === 0) return;
+  const runRegenerateThumbnails = useCallback(async (selectedVideos: Video[]) => {
+    const state = useStore.getState();
+    const activeDirectory = state.directory;
+    if (!window.electronAPI || !activeDirectory || selectedVideos.length === 0) return;
 
     const uniqueSelected = Array.from(new Map(selectedVideos.map((video) => [video.id, video])).values());
     const selectedIds = new Set(uniqueSelected.map((video) => video.id));
     // The old frames stay on screen until the rebuilt ones arrive; main swaps them in only once saved.
     const selectedGroups = groupVideosByLoadedRoot(
-      useStore.getState().videos.filter((video) => selectedIds.has(video.id)),
-      directories,
-      directory,
+      state.videos.filter((video) => selectedIds.has(video.id)),
+      state.directories,
+      activeDirectory,
     );
 
     const expectedThumbCount = (video: Video) => expectedThumbnailCountForDuration(video.durationSecs, thumbsPerVideo, skipIntroDelaySecs, singleThumbnailBelowSecs);
@@ -933,7 +1083,52 @@ export default function App() {
       genProgressBaseRef.current = 0;
       genProgressTotalRef.current = 0;
     }
-  }, [directory, directories, setVideos, setIsGenerating, setGenProgress, pushToast, skipIntroDelaySecs, singleThumbnailBelowSecs, thumbsPerVideo]);
+  }, [setIsGenerating, setGenProgress, pushToast, skipIntroDelaySecs, singleThumbnailBelowSecs, thumbsPerVideo]);
+
+  const runRegenerateThumbnailsRef = useRef(runRegenerateThumbnails);
+  runRegenerateThumbnailsRef.current = runRegenerateThumbnails;
+
+  const handleRegenerateThumbnails = useCallback(async (selectedVideos: Video[]) => {
+    const state = useStore.getState();
+    const uniqueSelected = Array.from(new Map(selectedVideos.map((video) => [video.id, video])).values());
+    if (!window.electronAPI || !state.directory || uniqueSelected.length === 0) return;
+
+    const activeLabel = describeActiveProcessing({
+      isGenerating: state.isGenerating,
+      genPhase: state.genProgress.phase,
+      isFindingDuplicates: state.isFindingDuplicates,
+      duplicateStage: state.duplicateProgress?.stage,
+      isVerifying: state.isVerifying,
+    });
+
+    if (!state.isGenerating && (state.isFindingDuplicates || state.isVerifying)) {
+      if (uniqueSelected.length <= SMALL_REGENERATE_PARALLEL_LIMIT) {
+        await runRegenerateThumbnails(uniqueSelected);
+        return;
+      }
+      const verifyingOnly = !state.isFindingDuplicates && state.isVerifying;
+      requestQueueAction(
+        {
+          kind: 'regenerate-thumbnails',
+          videoIds: uniqueSelected.map((video) => video.id),
+          ...(verifyingOnly ? { waitForVerify: true } : {}),
+        },
+        activeLabel ?? 'Duplicate detection',
+        () => void runRegenerateThumbnailsRef.current(uniqueSelected),
+      );
+      return;
+    }
+
+    if (state.isGenerating && activeLabel) {
+      requestQueueAction(
+        { kind: 'regenerate-thumbnails', videoIds: uniqueSelected.map((video) => video.id) },
+        activeLabel,
+      );
+      return;
+    }
+
+    await runRegenerateThumbnails(uniqueSelected);
+  }, [requestQueueAction, runRegenerateThumbnails]);
 
   useEffect(() => {
     void (async () => {
@@ -1257,6 +1452,43 @@ export default function App() {
     document.documentElement.classList.toggle('mica', micaTitleBar);
   }, [micaTitleBar]);
 
+  const queuedActionsCount = useStore((s) => s.queuedActions.length);
+  const drainingQueueRef = useRef(false);
+
+  useEffect(() => {
+    if (isGenerating || isFindingDuplicates || isScanning || queuedActionsCount === 0 || drainingQueueRef.current) return;
+    drainingQueueRef.current = true;
+    try {
+      while (true) {
+        const current = useStore.getState();
+        if (current.isGenerating || current.isFindingDuplicates || current.isScanning) break;
+        const head = current.queuedActions[0];
+        if (!head) break;
+        if (head.waitForVerify && current.isVerifying) break;
+        const next = current.shiftQueuedAction();
+        if (!next) break;
+        if (next.kind === 'find-duplicates') {
+          void runFindDuplicatesRef.current({ checkAllNearMisses: next.checkAllNearMisses });
+        } else if (next.kind === 'switch-duplicate-method') {
+          const prev = current.lastDuplicateMethod ?? current.settings.duplicates.comparisonMode;
+          runSwitchDuplicateMethodRef.current(next.comparisonMode, prev);
+        } else if (next.kind === 'find-partial-clips') {
+          void runFindPartialClipsRef.current();
+        } else if (next.kind === 'regenerate-thumbnails') {
+          const byId = new Map(current.videos.map((video) => [video.id, video]));
+          const resolved = next.videoIds.map((id) => byId.get(id)).filter((video): video is Video => Boolean(video));
+          if (resolved.length > 0) {
+            void runRegenerateThumbnailsRef.current(resolved);
+          }
+        }
+        const after = useStore.getState();
+        if (after.isGenerating || after.isFindingDuplicates) break;
+      }
+    } finally {
+      drainingQueueRef.current = false;
+    }
+  }, [isFindingDuplicates, isGenerating, isScanning, isVerifying, queuedActionsCount]);
+
   useEffect(() => {
     if (!isGenerating && !isFindingDuplicates) {
       void window.electronAPI?.setProcessingPaused(false);
@@ -1406,6 +1638,38 @@ export default function App() {
     addFolderToSession(dropModalPath);
   }, [dropModalPath, addFolderToSession]);
 
+  const handleConfirmQueueAction = useCallback(() => {
+    if (!pendingQueueConfirm) return;
+    const queued = createQueuedAction(pendingQueueConfirm.action);
+    const added = useStore.getState().enqueueAction(queued);
+    setPendingQueueConfirm(null);
+    if (added) {
+      pushToast({
+        title: 'Action queued',
+        detail: `${describeQueuedAction(queued)} will start automatically when current processing finishes.`,
+        kind: 'info',
+        dedupeKey: `queued:${queuedActionKey(queued)}`,
+      });
+    }
+  }, [pendingQueueConfirm, pushToast]);
+
+  const handleQueueModalKeyDown = useCallback((e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === 'Escape') {
+      setPendingQueueConfirm(null);
+      return;
+    }
+    if (e.key === 'Tab') {
+      e.preventDefault();
+      const buttons = (e.currentTarget as HTMLDivElement).querySelectorAll<HTMLButtonElement>('button');
+      if (buttons.length === 0) return;
+      const focused = document.activeElement;
+      const focusedIndex = focused instanceof HTMLButtonElement ? Array.from(buttons).indexOf(focused) : -1;
+      const nextIndex = e.shiftKey ? focusedIndex - 1 : focusedIndex + 1;
+      const wrappedIndex = (nextIndex + buttons.length) % buttons.length;
+      (buttons[wrappedIndex] as HTMLButtonElement).focus();
+    }
+  }, []);
+
   const handleDropModalKeyDown = useCallback((e: React.KeyboardEvent<HTMLDivElement>) => {
     if (e.key === 'Escape') {
       setDropModalPath(null);
@@ -1439,6 +1703,8 @@ export default function App() {
   const handleCloseSession = useCallback(() => {
     scanIdRef.current += 1;
     duplicateRunIdRef.current += 1;
+    useStore.getState().clearQueuedActions();
+    setPendingQueueConfirm(null);
     setIsScanning(false);
     useStore.getState().setIsVerifying(false);
     setIsGenerating(false);
@@ -1601,7 +1867,7 @@ export default function App() {
           )}
           {reviewMode && (
             <Profiler id="ReviewMode" onRender={handleMainProfiler}>
-              <ReviewMode keyboardBlocked={showShortcutsHelp || showShortVideos || showDocumentation || whatsNewVisible || isPrivate || dropModalPath !== null || permanentDeletePaths.length > 0} />
+              <ReviewMode keyboardBlocked={showShortcutsHelp || showShortVideos || showDocumentation || whatsNewVisible || isPrivate || dropModalPath !== null || pendingQueueConfirm !== null || permanentDeletePaths.length > 0} />
             </Profiler>
           )}
           {isScanning && videoCount === 0 && (
@@ -1649,6 +1915,58 @@ export default function App() {
               <button className="btn btn-primary" autoFocus onClick={handleDropModalOpenNew}>Open as new</button>
               <button className="btn btn-ghost" onClick={handleDropModalAddSession}>Add to session</button>
               <button className="btn btn-ghost" onClick={() => setDropModalPath(null)}>Cancel</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {pendingQueueConfirm && (
+        <div className="drop-modal-backdrop" onClick={() => setPendingQueueConfirm(null)}>
+          <div
+            className="drop-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="queue-confirm-title"
+            aria-describedby="queue-confirm-detail"
+            onClick={(event) => event.stopPropagation()}
+            onKeyDown={handleQueueModalKeyDown}
+          >
+            <p className="drop-modal-title" id="queue-confirm-title">
+              {pendingQueueConfirm.runNow ? 'Queue or run now?' : 'Queue action?'}
+            </p>
+            <p className="permanent-delete-warning" id="queue-confirm-detail">
+              <strong>{pendingQueueConfirm.activeLabel}</strong> is currently running.{' '}
+              {pendingQueueConfirm.runNow
+                ? pendingQueueConfirm.action.waitForVerify
+                  ? `Queue "${describeQueuedAction(pendingQueueConfirm.action)}" to start automatically when it finishes, or run it now using the cached list.`
+                  : `Queue "${describeQueuedAction(pendingQueueConfirm.action)}" to start automatically when it finishes, or run it now in parallel.`
+                : `Queue "${describeQueuedAction(pendingQueueConfirm.action)}" to start automatically when it finishes?`}
+            </p>
+            <div className="drop-modal-actions">
+              <button type="button" className="btn btn-ghost" onClick={() => setPendingQueueConfirm(null)}>
+                Cancel
+              </button>
+              {pendingQueueConfirm.runNow && (
+                <button
+                  type="button"
+                  className="btn btn-outline"
+                  onClick={() => {
+                    const runNow = pendingQueueConfirm.runNow;
+                    setPendingQueueConfirm(null);
+                    runNow?.();
+                  }}
+                >
+                  Run now
+                </button>
+              )}
+              <button
+                type="button"
+                className="btn btn-primary"
+                autoFocus
+                onClick={handleConfirmQueueAction}
+              >
+                Queue after
+              </button>
             </div>
           </div>
         </div>

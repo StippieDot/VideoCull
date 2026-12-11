@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ComponentProps } from 'react';
 import { vi } from 'vitest';
@@ -331,7 +331,8 @@ describe('Sidebar recent folder behavior', () => {
     expect(onSwitchDuplicateMethod).toHaveBeenCalledTimes(1);
   });
 
-  test('while partial clips are searched, only their button says so', () => {
+  test('while partial clips are searched, Run Again stays enabled to queue and queued actions show their queued state', async () => {
+    const onFindDuplicates = vi.fn();
     const videos = [makeVideo('a'), makeVideo('b')];
     useStore.setState({
       directory: 'D:\Media',
@@ -344,10 +345,14 @@ describe('Sidebar recent folder behavior', () => {
       duplicateGroupsMode: true,
       isFindingDuplicates: true,
       duplicateProgress: { stage: 'Reading sound', current: 1, total: 2 } as never,
+      queuedActions: [{ id: 'q-1', kind: 'find-duplicates' }],
     });
-    renderSidebar();
+    renderSidebar({ onFindDuplicates });
     expect(screen.getAllByText('Finding partial clips...')).toHaveLength(1);
-    expect(screen.getByRole('button', { name: 'Run Again' })).toHaveProperty('disabled', true);
+    const runAgain = screen.getByRole('button', { name: 'Queued: Run Again' }) as HTMLButtonElement;
+    expect(runAgain.disabled).toBe(false);
+    await userEvent.click(runAgain);
+    expect(onFindDuplicates).toHaveBeenCalledTimes(1);
   });
 
   test('unchecked near misses are named, with the action that checks them', async () => {
@@ -369,7 +374,17 @@ describe('Sidebar recent folder behavior', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Check remaining near misses' }));
     expect(onCheckNearMisses).toHaveBeenCalledTimes(1);
 
-    useStore.setState({ duplicateRun: { ...useStore.getState().duplicateRun!, verification: { ...verification, pending: 0, complete: true } } });
+    act(() => {
+      useStore.setState({ queuedActions: [{ id: 'q-near', kind: 'find-duplicates', checkAllNearMisses: true }] });
+    });
+    expect(screen.getByRole('button', { name: 'Queued: Check remaining near misses' })).toBeTruthy();
+
+    act(() => {
+      useStore.setState({
+        queuedActions: [],
+        duplicateRun: { ...useStore.getState().duplicateRun!, verification: { ...verification, pending: 0, complete: true } },
+      });
+    });
     rerender(<></>);
     renderSidebar();
     expect(screen.queryByText(/not yet checked/)).toBeNull();
@@ -478,5 +493,29 @@ describe('Sidebar recent folder behavior', () => {
     renderSidebar();
 
     expect((screen.getByRole('button', { name: /scanning/i }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  test('renders duplicate section cleanly when videos transition from 0 to 2', () => {
+    const videos = [makeVideo('a'), makeVideo('b')];
+    useStore.setState({
+      directory: 'D:\\Media',
+      directories: ['D:\\Media'],
+      videos: [],
+      filteredVideos: [],
+      stats: { ...useStore.getState().stats, total: 0, pending: 0 },
+    });
+
+    renderSidebar();
+    expect(screen.queryByRole('button', { name: 'Find Duplicates' })).toBeNull();
+
+    act(() => {
+      useStore.setState({
+        videos,
+        filteredVideos: videos,
+        stats: { ...useStore.getState().stats, total: 2, pending: 2 },
+      });
+    });
+
+    expect(screen.getByRole('button', { name: 'Find Duplicates' })).toBeTruthy();
   });
 });

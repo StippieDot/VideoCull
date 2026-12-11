@@ -795,7 +795,7 @@ export default function GridMode({ onReviewFolder, onRegenerateThumbnails }: Gri
 
   const handleBatchRegenerateThumbnails = useCallback(async () => {
     const ids = new Set(selectedIds);
-    if (ids.size === 0 || isScanning || isGenerating) return;
+    if (ids.size === 0 || isScanning) return;
 
     const selectedVideos = Array.from(ids)
       .map((id) => videosById.get(id))
@@ -804,7 +804,7 @@ export default function GridMode({ onReviewFolder, onRegenerateThumbnails }: Gri
 
     await onRegenerateThumbnails(selectedVideos);
     clearGridSelection();
-  }, [clearGridSelection, isGenerating, isScanning, onRegenerateThumbnails, selectedIds, videosById]);
+  }, [clearGridSelection, isScanning, onRegenerateThumbnails, selectedIds, videosById]);
 
   const handleClearSelection = useCallback(() => {
     clearGridSelection();
@@ -1080,7 +1080,7 @@ export default function GridMode({ onReviewFolder, onRegenerateThumbnails }: Gri
             <button
               className="btn btn-ghost grid-batch-btn grid-batch-regenerate"
               onClick={handleBatchRegenerateThumbnails}
-              disabled={isScanning || isGenerating}
+              disabled={isScanning}
               title="Regenerate thumbnails and metadata for selected videos"
             >
               <RefreshCw size={14} />
