@@ -164,4 +164,32 @@ describe('TitleBar', () => {
     expect(screen.getByText('VideoCull')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /When processing finishes/ })).toBeNull();
   });
+
+  test('lists queued actions in the status badge and Processing panel and allows removing or clearing them', () => {
+    installElectronApiMock({ processing: true, finishAction: 'none', countdown: null });
+    useStore.setState({
+      queuedActions: [
+        { id: 'q-1', kind: 'find-duplicates' },
+        { id: 'q-2', kind: 'find-partial-clips' },
+      ],
+    });
+    render(<TitleBar isPrivate={false} onOpenCommandPalette={() => {}} locationActions={LOCATION_ACTIONS} />);
+
+    const status = screen.getByRole('button', { name: /Thumbnails/ });
+    expect(status.textContent).toContain('+2');
+    act(() => status.click());
+
+    const panel = screen.getByRole('menu', { name: 'Processing' });
+    expect(panel.textContent).toContain('Queued next');
+    expect(panel.textContent).toContain('1. Find Duplicates');
+    expect(panel.textContent).toContain('2. Find Partial Clips');
+
+    act(() => screen.getByRole('menuitem', { name: /1\. Find Duplicates/ }).click());
+    expect(useStore.getState().queuedActions).toEqual([{ id: 'q-2', kind: 'find-partial-clips' }]);
+    expect(screen.getByRole('menu', { name: 'Processing' })).toBeTruthy();
+
+    act(() => useStore.getState().enqueueAction({ id: 'q-3', kind: 'regenerate-thumbnails', videoIds: ['a', 'b'] }));
+    act(() => screen.getByRole('menuitem', { name: 'Clear Queue' }).click());
+    expect(useStore.getState().queuedActions).toEqual([]);
+  });
 });

@@ -6,8 +6,9 @@ import type {
   Video, VideoReviewChanges, VideoReviewUpdate, VideoStatus, VideoStats, SidebarAggregates, VideoStore, ThumbReadyEvent,
   ScanProgress, ThumbProgress, UndoEntry,
   StatusFilter, SortField, SortOrder, FolderSortField, FolderFilter, RatingFilter,
-  ToastInput, ToastKind, SavedSession, PartialClipKind,
+  ToastInput, ToastKind, SavedSession, PartialClipKind, QueuedAction,
 } from './types';
+import { queuedActionKey } from './actionQueue';
 import { DEFAULT_DUPLICATE_SETTINGS, DEFAULT_FEATURES, DEFAULT_KEYBINDS, DEFAULT_WHEEL_SEEK_SENSITIVITY, migrateSettings, normalizeFeatureSettings } from './keybind-defaults';
 import { checkSessionFolders, folderKey, pruneRecentSessions, rememberSession, sameSessionFolders, sessionKey } from './sessions';
 import { recordDevPerf } from './perf-dev';
@@ -1164,6 +1165,9 @@ const useStore = create<VideoStore>((set, get) => ({
   isGenerating: false,
   genProgress: { current: 0, total: 0 },
 
+  // ── Queued long-running actions ──
+  queuedActions: [],
+
   // ── Filters & Sort ──
   searchQuery: '',
   statusFilter: 'all',
@@ -1314,6 +1318,7 @@ const useStore = create<VideoStore>((set, get) => ({
       partialClipKeepers: {},
       undoStack: [],
       redoStack: [],
+      queuedActions: [],
       gridSelectionIds: new Set(),
       gridSelectionAnchorId: null,
     });
@@ -1359,6 +1364,7 @@ const useStore = create<VideoStore>((set, get) => ({
       partialClipKeepers: {},
       undoStack: [],
       redoStack: [],
+      queuedActions: [],
       gridSelectionIds: new Set(),
       gridSelectionAnchorId: null,
     });
@@ -1876,7 +1882,13 @@ const useStore = create<VideoStore>((set, get) => ({
   },
   restoreDuplicateResults: async () => {
     const before = get();
-    if (!window.electronAPI?.loadDuplicateResults || before.directories.length === 0 || before.duplicateGroups.length > 0) {
+    if (
+      !window.electronAPI?.loadDuplicateResults
+      || before.directories.length === 0
+      || before.duplicateGroups.length > 0
+      || before.duplicateRun !== null
+      || before.partialClips !== null
+    ) {
       return 'skipped';
     }
     const session = {
@@ -2000,6 +2012,24 @@ const useStore = create<VideoStore>((set, get) => ({
   },
   setDuplicateProgress: (duplicateProgress) => set({ duplicateProgress }),
   setIsFindingDuplicates: (isFindingDuplicates) => set({ isFindingDuplicates }),
+  enqueueAction: (action: QueuedAction) => {
+    const key = queuedActionKey(action);
+    const current = get().queuedActions;
+    if (current.some((existing) => queuedActionKey(existing) === key)) return false;
+    set({ queuedActions: [...current, action] });
+    return true;
+  },
+  removeQueuedAction: (id: string) => set((state) => ({
+    queuedActions: state.queuedActions.filter((action) => action.id !== id),
+  })),
+  shiftQueuedAction: () => {
+    const current = get().queuedActions;
+    if (current.length === 0) return null;
+    const [next, ...rest] = current;
+    set({ queuedActions: rest });
+    return next;
+  },
+  clearQueuedActions: () => set((state) => (state.queuedActions.length === 0 ? state : { queuedActions: [] })),
   setDuplicateViewMode: (duplicateViewMode) => set({ duplicateViewMode }),
   setDuplicatePathFilter: (duplicatePathFilter) => set({ duplicatePathFilter }),
   setDuplicateMinSimilarity: (duplicateMinSimilarity) => set({ duplicateMinSimilarity: Math.max(0, Math.min(100, duplicateMinSimilarity)) }),

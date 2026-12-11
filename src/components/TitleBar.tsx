@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Moon, Pause, Play, Power, Search, Trash2 } from 'lucide-react';
+import { Clock, Moon, Pause, Play, Power, Search, Trash2, X } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import useStore from '../store';
 import usePowerState from '../hooks/usePowerState';
 import useProcessingPauseState from '../hooks/useProcessingPauseState';
-import type { PowerState, ProcessingPauseState, TaskbarProgress } from '../types';
+import type { PowerState, ProcessingPauseState, QueuedAction, TaskbarProgress } from '../types';
+import { describeQueuedAction } from '../actionQueue';
 import videoCullIcon from '../assets/videocull-icon.png';
 import { openAppMenuAt, runAppCommand } from '../appCommands';
 import { formatRecentPath, formatSize, modKeyName, plural } from '../utils';
@@ -193,6 +194,7 @@ function AppMenuButtons() {
 interface ProcessingStatusProps {
   status: ProcessingJob;
   jobs: ProcessingJob[];
+  queuedActions: QueuedAction[];
   paused: boolean;
   pauseStatus: ProcessingPauseState['status'];
   canPause: boolean;
@@ -201,7 +203,7 @@ interface ProcessingStatusProps {
 }
 
 /** The status button with its pause button, and the panel listing every running job. */
-function ProcessingStatus({ status, jobs, paused, pauseStatus, canPause, power, timeLeft }: ProcessingStatusProps) {
+function ProcessingStatus({ status, jobs, queuedActions, paused, pauseStatus, canPause, power, timeLeft }: ProcessingStatusProps) {
   const pillRef = useRef<HTMLButtonElement>(null);
   const [panelAt, setPanelAt] = useState<{ x: number; y: number } | null>(null);
   const togglePanel = () => {
@@ -214,6 +216,13 @@ function ProcessingStatus({ status, jobs, paused, pauseStatus, canPause, power, 
   }, []);
   const FinishGlyph = FINISH_ACTION_GLYPHS[power.finishAction];
   const statusDetail = status.detail ?? '';
+  const extraJobs = Math.max(0, jobs.length - 1);
+  const extraCount = extraJobs + queuedActions.length;
+  const extraAriaLabel = extraJobs > 0 && queuedActions.length > 0
+    ? `and ${extraJobs} more, ${queuedActions.length} queued`
+    : extraJobs > 0
+      ? `and ${extraJobs} more`
+      : `${queuedActions.length} queued`;
   const panelItems: AppMenuItem[] = [
     ...(canPause ? [{
       key: 'pause',
@@ -222,6 +231,30 @@ function ProcessingStatus({ status, jobs, paused, pauseStatus, canPause, power, 
       disabled: pauseStatus === 'pausing',
       onSelect: () => void window.electronAPI?.setProcessingPaused(!paused),
     }] : []),
+    ...(queuedActions.length > 0 ? [
+      { type: 'separator' as const, key: 'sep-queue' },
+      { type: 'heading' as const, key: 'queued-heading', label: 'Queued next' },
+      ...queuedActions.map((action, index): AppMenuItem => {
+        const actionLabel = describeQueuedAction(action);
+        return {
+          key: `queued-${action.id}`,
+          label: `${index + 1}. ${actionLabel}`,
+          icon: Clock,
+          detail: 'Remove',
+          title: `Remove ${actionLabel} from queue`,
+          keepOpen: true,
+          onSelect: () => useStore.getState().removeQueuedAction(action.id),
+        };
+      }),
+      ...(queuedActions.length > 1 ? [{
+        key: 'clear-queue',
+        label: 'Clear Queue',
+        icon: X,
+        tone: 'secondary' as const,
+        keepOpen: true,
+        onSelect: () => useStore.getState().clearQueuedActions(),
+      }] : []),
+    ] : []),
     ...(power.processing ? [
       { type: 'separator' as const, key: 'sep-finish' },
       { type: 'heading' as const, key: 'finish', label: 'When processing finishes' },
@@ -242,7 +275,7 @@ function ProcessingStatus({ status, jobs, paused, pauseStatus, canPause, power, 
           ref={pillRef}
           type="button"
           className="title-bar-status-button"
-          title={[status.label, statusDetail, paused ? 'Paused' : ''].filter(Boolean).join(' · ')}
+          title={[status.label, statusDetail, paused ? 'Paused' : '', queuedActions.length > 0 ? `${queuedActions.length} queued` : ''].filter(Boolean).join(' · ')}
           aria-haspopup="menu"
           aria-expanded={panelAt !== null}
           onMouseDown={(event) => event.preventDefault()}
@@ -254,7 +287,7 @@ function ProcessingStatus({ status, jobs, paused, pauseStatus, canPause, power, 
             {statusDetail && <span className="title-bar-status-detail">{statusDetail}</span>}
             {paused && <span className="title-bar-status-paused">Paused</span>}
           </span>
-          {jobs.length > 1 && <span className="title-bar-status-more" aria-label={`and ${jobs.length - 1} more`}>+{jobs.length - 1}</span>}
+          {extraCount > 0 && <span className="title-bar-status-more" aria-label={extraAriaLabel}>+{extraCount}</span>}
           {FinishGlyph && (
             <FinishGlyph size={12} className="title-bar-status-finish" aria-label={power.finishAction === 'sleep' ? 'Then sleep' : 'Then shut down'} />
           )}
@@ -309,6 +342,7 @@ export default function TitleBar({ isPrivate, onOpenCommandPalette, locationActi
     scanProgress: s.scanProgress,
   })));
   const jobs = useMemo(() => listProcessingJobs(processingInputs), [processingInputs]);
+  const queuedActions = useStore((s) => s.queuedActions);
   const power = usePowerState();
   const pauseStatus = useProcessingPauseState().status;
   const canPause = processingInputs.isGenerating || processingInputs.isFindingDuplicates;
@@ -348,7 +382,7 @@ export default function TitleBar({ isPrivate, onOpenCommandPalette, locationActi
       )}
       <div className="title-bar-actions">
         {status && !isPrivate && (
-          <ProcessingStatus status={status} jobs={jobs} paused={paused} pauseStatus={pauseStatus} canPause={canPause} power={power} timeLeft={timeLeft} />
+          <ProcessingStatus status={status} jobs={jobs} queuedActions={queuedActions} paused={paused} pauseStatus={pauseStatus} canPause={canPause} power={power} timeLeft={timeLeft} />
         )}
         {marked.count > 0 && !isPrivate && (
           <button
