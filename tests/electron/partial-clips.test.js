@@ -260,7 +260,7 @@ describe('finding partial clips', () => {
     const progressEvents = [];
     const videos = Array.from({ length: 18 }, (_, idx) => ({
       id: `v${idx}`,
-      path: `P:\\Folder${idx}\\v${idx}.mp4`,
+      path: path.resolve('/library', `folder-${idx}`, `v${idx}.mp4`),
       durationSecs: 20,
     }));
     const result = await partialClips.findPartialClips({
