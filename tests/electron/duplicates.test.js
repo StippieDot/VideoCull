@@ -592,7 +592,7 @@ test('exact duplicate pass stops before cache writes after cancellation', async 
 test('loadDuplicateCacheState batches uncached folder reads and reports Preparing progress', async () => {
   const folderVideos = Array.from({ length: 18 }, (_, idx) => ({
     ...video(`v${idx}`),
-    path: `P:\\Folder${idx}\\v${idx}.mp4`,
+    path: path.resolve('/library', `folder-${idx}`, `v${idx}.mp4`),
   }));
   const settings = normalizeDuplicateSettings({ comparisonMode: 'phash', sampleCount: 1 });
   const batchCalls = [];
