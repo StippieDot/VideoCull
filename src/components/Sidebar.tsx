@@ -5,6 +5,7 @@ import { reclaimableBytes } from './locationMenus';
 import type { ColorTheme, DuplicateSortField, PartialClipKind, PartialClipSortField, RecentSession, StatusFilter, ToastInput, ToastKind } from '../types';
 import type { SortField } from '../types';
 import useStore, { DEFAULT_PARTIAL_CLIP_KINDS, DUPLICATE_METHOD_NAMES, otherDuplicateMethod } from '../store';
+import { isPartialClipsRunning, queuedActionKey } from '../actionQueue';
 import { beginDevInteraction } from '../perf-dev';
 import { usePersistedFlag } from '../hooks/usePersistedFlag';
 import useRecentSessions from '../hooks/useRecentSessions';
@@ -111,9 +112,6 @@ function getRangeTrackStyle(min: number, max: number, selectedMin: number, selec
   return { '--range-start': start, '--range-end': end, '--range-fill-visible': end > start ? 1 : 0 } as CSSProperties;
 }
 
-// SYNC NOTE: the progress stages of electron/partial-clips.js.
-const PARTIAL_CLIP_STAGES = new Set(['Reading sound', 'Searching partial clips', 'Checking pictures']);
-
 /** The partial clip kinds, named as the cards' badges name them. */
 const PARTIAL_KIND_PILLS: { kind: PartialClipKind; label: string; title: string }[] = [
   { kind: 'sameVideo', label: 'Same video', title: 'Show only copies of one video over its whole length' },
@@ -159,10 +157,10 @@ function SidebarDuplicateSection({
   const setPartialClipSortOrder = useStore((s) => s.setPartialClipSortOrder);
   const clearDuplicateListFilters = useStore((s) => s.clearDuplicateListFilters);
   const isFindingDuplicates = useStore((s) => s.isFindingDuplicates);
-  const isGenerating = useStore((s) => s.isGenerating);
-  const generationPhase = useStore((s) => s.genProgress.phase);
   const duplicateGroups = useStore((s) => s.duplicateGroups);
-  const findingPartialClips = useStore((s) => s.isFindingDuplicates && PARTIAL_CLIP_STAGES.has(s.duplicateProgress?.stage ?? ''));
+  const duplicateStage = useStore((s) => s.duplicateProgress?.stage ?? null);
+  const findingPartialClips = isPartialClipsRunning(isFindingDuplicates, duplicateStage);
+  const queuedActions = useStore((s) => s.queuedActions);
   const videos = useStore((s) => s.videos);
   const partialClipKinds = useStore((s) => s.partialClipKinds);
   const togglePartialClipKind = useStore((s) => s.togglePartialClipKind);
@@ -191,16 +189,20 @@ function SidebarDuplicateSection({
 
   if (statsTotal <= 0) return null;
 
-  // Each run button shows only its own search; the other stays disabled under its usual name.
+  // Each run button stays clickable while another job runs so the user can queue it; only its own active run disables it.
   const findingDuplicates = isFindingDuplicates && !findingPartialClips;
-  const partialClipsLabel = findingPartialClips ? 'Finding partial clips...' : 'Find Partial Clips';
-  const metadataRunning = isGenerating && generationPhase === 'metadata';
-  const duplicateDisabled = isFindingDuplicates || metadataRunning || videoCount < 2;
-  const duplicateDisabledTitle = metadataRunning
-    ? 'Available after metadata has finished updating'
-    : videoCount < 2
-      ? 'Duplicate detection needs at least two videos'
-      : 'Find mostly identical whole-video duplicates';
+  const queuedKeys = new Set(queuedActions.map((action) => queuedActionKey(action)));
+  const queuedDuplicates = queuedKeys.has('find-duplicates');
+  const queuedNearMisses = queuedKeys.has('find-duplicates:near-misses');
+  const queuedPartialClips = queuedKeys.has('find-partial-clips');
+  const queuedOtherMethod = queuedKeys.has(`switch-duplicate-method:${otherMethod}`);
+  const partialClipsLabel = findingPartialClips ? 'Finding partial clips...' : queuedPartialClips ? 'Queued: Find Partial Clips' : 'Find Partial Clips';
+  const tooFewVideos = videoCount < 2;
+  const duplicateDisabled = tooFewVideos || findingDuplicates;
+  const partialClipsDisabled = tooFewVideos || findingPartialClips;
+  const duplicateDisabledTitle = tooFewVideos
+    ? 'Duplicate detection needs at least two videos'
+    : 'Find mostly identical whole-video duplicates';
   const duplicateListFiltersActive = duplicatePathFilter.trim() !== '' || (partialClipsMode
     ? partialClipSortBy !== 'sharedLength' || partialClipSortOrder !== 'desc'
       || (Object.keys(DEFAULT_PARTIAL_CLIP_KINDS) as PartialClipKind[]).some((kind) => partialClipKinds[kind] !== DEFAULT_PARTIAL_CLIP_KINDS[kind])
@@ -414,7 +416,7 @@ function SidebarDuplicateSection({
           </label>
         </div>
 
-        {!partialClipsMode && <UncheckedNearMisses run={duplicateRun} disabled={duplicateDisabled} onCheck={onCheckNearMisses} />}
+        {!partialClipsMode && <UncheckedNearMisses run={duplicateRun} disabled={duplicateDisabled} queued={queuedNearMisses} onCheck={onCheckNearMisses} />}
         {/* Skipped sound can hide a clip reused in many videos, so the list says it is not everything. */}
         {partialClipsMode && partialClipsCommonSound > 0 && (
           <p className="sidebar-duplicate-note">
@@ -431,8 +433,8 @@ function SidebarDuplicateSection({
               <button
                 className="btn btn-primary sidebar-wide-action"
                 onClick={onFindPartialClips}
-                disabled={duplicateDisabled}
-                title={duplicateDisabled && !isFindingDuplicates ? duplicateDisabledTitle : 'Reads the sound of every video once'}
+                disabled={partialClipsDisabled}
+                title={tooFewVideos ? 'Duplicate detection needs at least two videos' : 'Reads the sound of every video once'}
               >
                 <RefreshCw size={14} />
                 {partialClipsLabel}
@@ -444,20 +446,19 @@ function SidebarDuplicateSection({
                 className="btn btn-primary sidebar-wide-action"
                 onClick={onFindDuplicates}
                 disabled={duplicateDisabled}
-                title={metadataRunning ? duplicateDisabledTitle : 'Run duplicate detection again'}
+                title={tooFewVideos ? duplicateDisabledTitle : 'Run duplicate detection again'}
               >
                 <RefreshCw size={14} />
-                {findingDuplicates ? 'Finding duplicates...' : metadataRunning ? 'Waiting for metadata...' : 'Run Again'}
+                {findingDuplicates ? 'Finding duplicates...' : queuedDuplicates ? 'Queued: Run Again' : 'Run Again'}
               </button>
 
-              {/* Switching the method restarts a duplicate run; it must not end a partial clip search unasked. */}
               <button
                 className="btn btn-outline sidebar-wide-action"
                 onClick={onSwitchDuplicateMethod}
-                disabled={duplicateDisabled && (!isFindingDuplicates || findingPartialClips)}
+                disabled={tooFewVideos}
                 title={`Switch the duplicate method to ${DUPLICATE_METHOD_NAMES[otherMethod]} and run again`}
               >
-                Run Again with {DUPLICATE_METHOD_NAMES[otherMethod]}
+                {queuedOtherMethod ? `Queued: ${DUPLICATE_METHOD_NAMES[otherMethod]}` : `Run Again with ${DUPLICATE_METHOD_NAMES[otherMethod]}`}
               </button>
 
               {/* Once a search ran, it is started again from its own list. */}
@@ -465,8 +466,8 @@ function SidebarDuplicateSection({
                 <button
                   className="btn btn-outline sidebar-wide-action"
                   onClick={onFindPartialClips}
-                  disabled={duplicateDisabled}
-                  title={duplicateDisabled && !isFindingDuplicates ? duplicateDisabledTitle : 'Reads the sound of every video once'}
+                  disabled={partialClipsDisabled}
+                  title={tooFewVideos ? duplicateDisabledTitle : 'Reads the sound of every video once'}
                 >
                   {partialClipsLabel}
                 </button>
@@ -487,7 +488,7 @@ function SidebarDuplicateSection({
         title={duplicateDisabledTitle}
       >
         <CopyCheck size={14} />
-        {findingDuplicates ? 'Finding duplicates...' : metadataRunning ? 'Waiting for metadata...' : 'Find Duplicates'}
+        {findingDuplicates ? 'Finding duplicates...' : queuedDuplicates ? 'Queued: Find Duplicates' : 'Find Duplicates'}
       </button>
       {duplicateGroupCount > 0 && (
         <button
@@ -500,7 +501,7 @@ function SidebarDuplicateSection({
       {duplicateGroupCount > 0 && duplicateRun?.restored && (
         <p className="sidebar-duplicate-note">{describeRestoredRun(duplicateRun, videoCount)}</p>
       )}
-      <UncheckedNearMisses run={duplicateRun} disabled={duplicateDisabled} onCheck={onCheckNearMisses} />
+      <UncheckedNearMisses run={duplicateRun} disabled={duplicateDisabled} queued={queuedNearMisses} onCheck={onCheckNearMisses} />
       {partialClips && (
         <button
           className="btn btn-outline sidebar-wide-action"
@@ -517,8 +518,8 @@ function SidebarDuplicateSection({
         <button
           className="btn btn-outline sidebar-wide-action"
           onClick={onFindPartialClips}
-          disabled={duplicateDisabled}
-          title={duplicateDisabled && !isFindingDuplicates ? duplicateDisabledTitle : 'Reads the sound of every video once'}
+          disabled={partialClipsDisabled}
+          title={tooFewVideos ? duplicateDisabledTitle : 'Reads the sound of every video once'}
         >
           {partialClipsLabel}
         </button>
@@ -528,7 +529,7 @@ function SidebarDuplicateSection({
 }
 
 /** While near misses of the last run are unchecked, the result is not complete; says so, with the action. */
-function UncheckedNearMisses({ run, disabled, onCheck }: { run: DuplicateRunInfo | null; disabled: boolean; onCheck: () => void }) {
+function UncheckedNearMisses({ run, disabled, queued, onCheck }: { run: DuplicateRunInfo | null; disabled: boolean; queued?: boolean; onCheck: () => void }) {
   const verification = run?.verification;
   const unlisted = verification?.unlisted ?? 0;
   if (!verification || (verification.pending === 0 && unlisted === 0)) return null;
@@ -541,7 +542,7 @@ function UncheckedNearMisses({ run, disabled, onCheck }: { run: DuplicateRunInfo
             {verification.manyNearMisses ? '. Many videos in this library look alike, so checking them all takes a while' : ''}
           </p>
           <button className="btn btn-outline sidebar-wide-action" onClick={onCheck} disabled={disabled}>
-            Check remaining near misses
+            {queued ? 'Queued: Check remaining near misses' : 'Check remaining near misses'}
           </button>
         </>
       )}

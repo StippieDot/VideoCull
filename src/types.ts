@@ -531,6 +531,9 @@ export interface RecentSession extends SavedSession {
 }
 
 import type { Keybind } from './keybinds';
+import type { QueuedAction } from './actionQueue';
+
+export type { QueuedAction };
 
 export type ColorTheme = 'dark' | 'light';
 
@@ -625,6 +628,9 @@ export interface VideoStore {
   // Thumbnail generation
   isGenerating: boolean;
   genProgress: ThumbProgress;
+
+  // Queued long-running actions
+  queuedActions: QueuedAction[];
 
   // Filters & Sort
   searchQuery: string;
@@ -787,6 +793,10 @@ export interface VideoStore {
   clearIgnoredDuplicatePairs: () => void;
   setDuplicateProgress: (progress: DuplicateProgress | null) => void;
   setIsFindingDuplicates: (val: boolean) => void;
+  enqueueAction: (action: QueuedAction) => boolean;
+  removeQueuedAction: (id: string) => void;
+  shiftQueuedAction: () => QueuedAction | null;
+  clearQueuedActions: () => void;
   setDuplicateViewMode: (mode: DuplicateViewMode) => void;
   setDuplicatePathFilter: (pathFilter: string) => void;
   setDuplicateMinSimilarity: (similarity: number) => void;
