@@ -287,7 +287,7 @@ function ProcessingStatus({ status, jobs, queuedActions, paused, pauseStatus, ca
             {statusDetail && <span className="title-bar-status-detail">{statusDetail}</span>}
             {paused && <span className="title-bar-status-paused">Paused</span>}
           </span>
-          {extraCount > 0 && <span className="title-bar-status-more" aria-label={extraAriaLabel}>+{extraCount}</span>}
+          {extraCount > 0 && <span className="title-bar-status-more" role="img" aria-label={extraAriaLabel}>+{extraCount}</span>}
           {FinishGlyph && (
             <FinishGlyph size={12} className="title-bar-status-finish" aria-label={power.finishAction === 'sleep' ? 'Then sleep' : 'Then shut down'} />
           )}

@@ -177,6 +177,8 @@ describe('TitleBar', () => {
 
     const status = screen.getByRole('button', { name: /Thumbnails/ });
     expect(status.textContent).toContain('+2');
+    const badge = screen.getByRole('img', { name: '2 queued' });
+    expect(badge.textContent).toBe('+2');
     act(() => status.click());
 
     const panel = screen.getByRole('menu', { name: 'Processing' });

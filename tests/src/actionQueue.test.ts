@@ -88,6 +88,43 @@ describe('actionQueue helpers', () => {
     });
   });
 
+  test('drops disconnected survivors when a bridge video is removed during pruning', () => {
+    const result: DuplicateResult = {
+      status: 'ok',
+      settingsKey: 'k2',
+      groups: [
+        {
+          id: 'g-chain',
+          videoIds: ['a', 'b', 'c', 'd'],
+          similarity: 95,
+          matchType: 'phash',
+          suggestedKeeperId: 'b',
+          reason: 'Same content at 3 of 3 sampled moments',
+          pairs: [
+            { aId: 'a', bId: 'b', similarity: 95, matchType: 'phash' },
+            { aId: 'b', bId: 'c', similarity: 96, matchType: 'phash' },
+            { aId: 'c', bId: 'd', similarity: 97, matchType: 'phash' },
+          ],
+        },
+      ],
+      videos: [
+        { id: 'a', duplicateGroupId: 'g-chain', duplicateSimilarity: 95, duplicateMatchType: 'phash', duplicateSuggestedKeeper: false, duplicateExact: false, duplicateGroupSize: 4, duplicateMatchReason: 'Same content' },
+        { id: 'b', duplicateGroupId: 'g-chain', duplicateSimilarity: 95, duplicateMatchType: 'phash', duplicateSuggestedKeeper: true, duplicateExact: false, duplicateGroupSize: 4, duplicateMatchReason: 'Same content' },
+        { id: 'c', duplicateGroupId: 'g-chain', duplicateSimilarity: 95, duplicateMatchType: 'phash', duplicateSuggestedKeeper: false, duplicateExact: false, duplicateGroupSize: 4, duplicateMatchReason: 'Same content' },
+        { id: 'd', duplicateGroupId: 'g-chain', duplicateSimilarity: 95, duplicateMatchType: 'phash', duplicateSuggestedKeeper: false, duplicateExact: false, duplicateGroupSize: 4, duplicateMatchReason: 'Same content' },
+      ],
+      stats: { groupCount: 1, duplicateVideoCount: 4, exactGroupCount: 0, similarityGroupCount: 1 },
+    };
+
+    const pruned = pruneDuplicateResultToActiveVideos(result, new Set(['a', 'c', 'd']));
+    expect(pruned.groups).toHaveLength(1);
+    expect(pruned.groups?.[0].videoIds).toEqual(['c', 'd']);
+    expect(pruned.groups?.[0].pairs).toEqual([{ aId: 'c', bId: 'd', similarity: 97, matchType: 'phash' }]);
+    expect(pruned.groups?.[0].suggestedKeeperId).toBe('c');
+    expect(pruned.videos?.map((video) => video.id)).toEqual(['c', 'd']);
+    expect(pruned.stats).toMatchObject({ groupCount: 1, duplicateVideoCount: 2 });
+  });
+
   test('builds stable deduplication keys and user-facing labels', () => {
     expect(queuedActionKey({ kind: 'find-duplicates' })).toBe('find-duplicates');
     expect(queuedActionKey({ kind: 'find-duplicates', checkAllNearMisses: true })).toBe('find-duplicates:near-misses');

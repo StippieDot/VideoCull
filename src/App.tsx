@@ -451,9 +451,14 @@ export default function App() {
       const result = await window.electronAPI.findDuplicates(scopeVideos, { settings: duplicateSettings, checkAllNearMisses });
       if (duplicateRunId !== duplicateRunIdRef.current) return;
       if (result.status === 'ok') {
-        const activeIds = new Set(useStore.getState().videos.map((video) => video.id));
+        const activeVideos = useStore.getState().videos;
+        const activeIds = new Set(activeVideos.map((video) => video.id));
         if (activeIds.size === 0) return;
-        const pruned = pruneDuplicateResultToActiveVideos(result, activeIds);
+        const pruned = pruneDuplicateResultToActiveVideos(
+          result,
+          activeIds,
+          new Map(activeVideos.map((video) => [video.id, video])),
+        );
         applyDuplicateResult(pruned, {
           videos: scopeVideos.filter((video) => activeIds.has(video.id)),
           scope: duplicateSettings.defaultScope === 'filtered' ? 'filtered' : 'all',
@@ -623,7 +628,8 @@ export default function App() {
         actionLabel: 'Undo',
         action: () => {
           const current = useStore.getState();
-          if (current.isGenerating || isPartialClipsRunning(current.isFindingDuplicates, current.duplicateProgress?.stage)) {
+          const verifyingOnly = !current.isGenerating && !current.isFindingDuplicates && current.isVerifying;
+          if (current.isGenerating || isPartialClipsRunning(current.isFindingDuplicates, current.duplicateProgress?.stage) || verifyingOnly) {
             const activeLabel = describeActiveProcessing({
               isGenerating: current.isGenerating,
               genPhase: current.genProgress.phase,
@@ -632,7 +638,15 @@ export default function App() {
               isVerifying: current.isVerifying,
             });
             if (activeLabel) {
-              requestQueueAction({ kind: 'switch-duplicate-method', comparisonMode: previousMode }, activeLabel);
+              requestQueueAction(
+                {
+                  kind: 'switch-duplicate-method',
+                  comparisonMode: previousMode,
+                  ...(verifyingOnly ? { waitForVerify: true } : {}),
+                },
+                activeLabel,
+                verifyingOnly ? () => applyMethod(previousMode) : undefined,
+              );
               return;
             }
           }
@@ -694,15 +708,25 @@ export default function App() {
     await window.electronAPI.cancelGeneration();
     duplicateRunIdRef.current += 1;
     await window.electronAPI.cancelDuplicateDetection();
-    useStore.getState().clearQueuedActions();
-    setPendingQueueConfirm(null);
     if (!preserveExisting) {
+      const clearedCount = useStore.getState().queuedActions.length;
+      useStore.getState().clearQueuedActions();
+      setPendingQueueConfirm(null);
+      if (clearedCount > 0) {
+        pushToast({
+          title: 'Queue cleared',
+          detail: `Cleared ${clearedCount} queued ${clearedCount === 1 ? 'action' : 'actions'} because a new scan started.`,
+          kind: 'info',
+          dedupeKey: 'queue-cleared-scan',
+        });
+      }
       await window.electronAPI.resetLoadedDirectories();
     }
     const scanId = ++scanIdRef.current;
     setIsScanning(true);
     useStore.getState().setIsVerifying(false);
     setIsGenerating(false);
+    setIsFindingDuplicates(false);
     setScanProgress({ found: 0, currentFile: '', opening: true });
     const folderLabel = dirPaths.length === 1 ? formatRecentPath(dirPaths[0]) : `${dirPaths.length} folders`;
     const expectedThumbCount = (v: Video) => expectedThumbnailCountForDuration(v.durationSecs, thumbsPerVideo, skipIntroDelaySecs, singleThumbnailBelowSecs);

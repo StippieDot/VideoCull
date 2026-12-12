@@ -369,7 +369,7 @@ describe('Sidebar recent folder behavior', () => {
       duplicateGroupsMode: true,
       duplicateRun: { createdAt: 1, settingsKey: 'k', scope: 'all', videos: [], restored: false, addedSince: 0, verification },
     });
-    const { rerender } = renderSidebar({ onCheckNearMisses });
+    renderSidebar({ onCheckNearMisses });
     expect(screen.getByText('3 near misses not yet checked')).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Check remaining near misses' }));
     expect(onCheckNearMisses).toHaveBeenCalledTimes(1);
@@ -385,8 +385,6 @@ describe('Sidebar recent folder behavior', () => {
         duplicateRun: { ...useStore.getState().duplicateRun!, verification: { ...verification, pending: 0, complete: true } },
       });
     });
-    rerender(<></>);
-    renderSidebar();
     expect(screen.queryByText(/not yet checked/)).toBeNull();
   });
 

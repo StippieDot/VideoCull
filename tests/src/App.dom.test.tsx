@@ -661,6 +661,41 @@ describe('App renderer behavior', () => {
     expect((electron.api.findDuplicates.mock.calls[1][1] as { settings: { comparisonMode: string } }).settings.comparisonMode).toBe('phash');
   });
 
+  test('offers Queue after or Run now on duplicate-method Undo while verifying folders', async () => {
+    const store = getStoreApi();
+    const initialState = store.getInitialState();
+    const videos = [makeVideo('a'), makeVideo('b', { path: 'D:\\Media\\b.mp4' })];
+    store.setState({
+      ...initialState,
+      directory: 'D:\\Media',
+      videos,
+      filteredVideos: videos,
+      lastDuplicateMethod: 'phash',
+      settings: { ...initialState.settings, duplicates: { ...initialState.settings.duplicates, comparisonMode: 'phash' } },
+    }, true);
+
+    render(<App />);
+    await userEvent.click(screen.getByTestId('sidebar-switch-duplicate-method'));
+    await waitFor(() => expect(store.getState().isFindingDuplicates).toBe(false));
+
+    act(() => {
+      store.setState({ isVerifying: true });
+    });
+    await userEvent.click(await screen.findByRole('button', { name: 'Undo' }));
+    expect(electron.api.findDuplicates).toHaveBeenCalledTimes(1);
+    expect(await screen.findByRole('dialog')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Run now' })).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Queue after' }));
+    expect(store.getState().queuedActions).toMatchObject([{ kind: 'switch-duplicate-method', comparisonMode: 'phash', waitForVerify: true }]);
+    expect(electron.api.findDuplicates).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      store.setState({ isVerifying: false });
+    });
+    await waitFor(() => expect(electron.api.findDuplicates).toHaveBeenCalledTimes(2));
+    expect((electron.api.findDuplicates.mock.calls[1][1] as { settings: { comparisonMode: string } }).settings.comparisonMode).toBe('phash');
+  });
+
   test.each([
     { previous: 'phash', method: 'visual', otherLabel: 'pHash' },
     { previous: 'visual', method: 'phash', otherLabel: 'Visual Similarity' },
@@ -1063,6 +1098,67 @@ describe('App renderer behavior', () => {
       store.setState({ isVerifying: false });
     });
     await waitFor(() => expect(electron.api.generateThumbnails).toHaveBeenCalledTimes(1));
+  });
+
+  test('preserves queued actions when adding a folder and clears them with a toast on full rescan', async () => {
+    const store = getStoreApi();
+    const initialState = store.getInitialState();
+    const readyThumbs = Array.from({ length: 6 }, (_, idx) => `thumb_${idx + 1}.jpg`);
+    const initialVideos = [
+      makeVideo('a', { path: 'D:\\Media\\a.mp4', metadataVersion: 2, thumbnails: readyThumbs }),
+      makeVideo('b', { path: 'D:\\Media\\b.mp4', metadataVersion: 2, thumbnails: readyThumbs }),
+    ];
+    const addedVideo = makeVideo('c', { path: 'E:\\Added\\c.mp4', metadataVersion: 2, thumbnails: readyThumbs });
+    let finishAddedScan!: (videos: Video[]) => void;
+    electron.api.scanDirectory.mockImplementation((dirPath: string) => (
+      dirPath === 'E:\\Added'
+        ? new Promise((resolve) => { finishAddedScan = resolve; })
+        : Promise.resolve(initialVideos)
+    ));
+    electron.api.findDuplicates.mockImplementation(() => new Promise(() => {}));
+    electron.api.getConfig.mockResolvedValue({ duplicates: { partialClips: 'sound' } });
+    store.setState({
+      ...initialState,
+      directory: 'D:\\Media',
+      directories: ['D:\\Media'],
+      settings: {
+        ...initialState.settings,
+        duplicates: { ...initialState.settings.duplicates, partialClips: 'sound' },
+      },
+    }, true);
+
+    render(<App />);
+    await waitFor(() => expect(store.getState().videos).toHaveLength(2));
+    await waitFor(() => expect(store.getState().isScanning).toBe(false));
+
+    await userEvent.click(screen.getByTestId('sidebar-find-duplicates'));
+    await waitFor(() => expect(store.getState().isFindingDuplicates).toBe(true));
+
+    await userEvent.click(screen.getByTestId('sidebar-find-partial-clips'));
+    await userEvent.click(await screen.findByRole('button', { name: 'Queue after' }));
+    expect(store.getState().queuedActions).toMatchObject([{ kind: 'find-partial-clips' }]);
+
+    act(() => {
+      store.getState().addDirectory('E:\\Added');
+    });
+    await waitFor(() => expect(store.getState().isScanning).toBe(true));
+    expect(store.getState().queuedActions).toMatchObject([{ kind: 'find-partial-clips' }]);
+    expect(electron.api.findPartialClips).not.toHaveBeenCalled();
+
+    await act(async () => {
+      finishAddedScan([addedVideo]);
+    });
+    await waitFor(() => expect(electron.api.findPartialClips).toHaveBeenCalledTimes(1));
+
+    await userEvent.click(screen.getByTestId('sidebar-find-duplicates'));
+    await waitFor(() => expect(store.getState().isFindingDuplicates).toBe(true));
+    await userEvent.click(screen.getByTestId('sidebar-find-partial-clips'));
+    await userEvent.click(await screen.findByRole('button', { name: 'Queue after' }));
+    expect(store.getState().queuedActions).toHaveLength(1);
+
+    await electron.emitMenuAction('rescan-directory');
+    expect(store.getState().queuedActions).toEqual([]);
+    expect(store.getState().toasts).toContainEqual(expect.objectContaining({ title: 'Queue cleared' }));
   });
 
   test('prunes removed videos from duplicate results instead of discarding the whole run', async () => {

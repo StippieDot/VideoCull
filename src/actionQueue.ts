@@ -1,4 +1,5 @@
-import type { DuplicateComparisonMode, DuplicateResult } from './types';
+import type { DuplicateComparisonMode, DuplicateResult, Video } from './types';
+import { rebuildDuplicateGroups } from './duplicateGroupRebuild';
 import { plural } from './utils';
 
 // SYNC NOTE: the progress stages of electron/partial-clips.js.
@@ -80,6 +81,7 @@ export function describeActiveProcessing(state: {
 export function pruneDuplicateResultToActiveVideos(
   result: DuplicateResult,
   activeIds: ReadonlySet<string>,
+  videosById: Map<string, Video> = new Map(),
 ): DuplicateResult {
   if (!result.groups) {
     return result.videos
@@ -87,28 +89,25 @@ export function pruneDuplicateResultToActiveVideos(
       : result;
   }
 
-  const groups = result.groups.flatMap((group) => {
-    const videoIds = group.videoIds.filter((id) => activeIds.has(id));
-    if (videoIds.length < 2) return [];
-    return [{
-      ...group,
-      videoIds,
-      ...(group.exactVideoIds ? { exactVideoIds: group.exactVideoIds.filter((id) => activeIds.has(id)) } : {}),
-      ...(group.pairs ? { pairs: group.pairs.filter((pair) => activeIds.has(pair.aId) && activeIds.has(pair.bId)) } : {}),
-      ...(group.manualSuggestedKeeperId !== undefined
-        ? {
-          manualSuggestedKeeperId:
-            group.manualSuggestedKeeperId && activeIds.has(group.manualSuggestedKeeperId)
-              ? group.manualSuggestedKeeperId
-              : null,
-        }
-        : {}),
-      suggestedKeeperId:
-        group.suggestedKeeperId && activeIds.has(group.suggestedKeeperId)
-          ? group.suggestedKeeperId
-          : (videoIds[0] ?? null),
-    }];
-  });
+  const removedVideoIds = new Set<string>();
+  for (const group of result.groups) {
+    for (const id of group.videoIds) {
+      if (!activeIds.has(id)) removedVideoIds.add(id);
+    }
+    for (const pair of group.pairs ?? []) {
+      if (!activeIds.has(pair.aId)) removedVideoIds.add(pair.aId);
+      if (!activeIds.has(pair.bId)) removedVideoIds.add(pair.bId);
+    }
+  }
+
+  const rebuilt = removedVideoIds.size > 0
+    ? rebuildDuplicateGroups(result.groups, { removedVideoIds }, videosById)
+    : result.groups;
+  const groups = rebuilt.map((group) => (
+    group.suggestedKeeperId && group.videoIds.includes(group.suggestedKeeperId)
+      ? group
+      : { ...group, suggestedKeeperId: group.videoIds[0] ?? null }
+  ));
 
   const survivingIds = new Set(groups.flatMap((group) => group.videoIds));
   const videos = result.videos?.filter((video) => survivingIds.has(video.id));
