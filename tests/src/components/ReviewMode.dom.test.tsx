@@ -567,6 +567,24 @@ describe('ReviewMode behavior', () => {
     skin.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: 100 }));
     expect(video.currentTime).toBe(35);
 
+    // Alt speeds up 4x (+20s at 2x sensitivity) and Shift slows to 0.1x (+/-0.5s, including deltaX)
+    const fastWheel = new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: 100, altKey: true });
+    skin.dispatchEvent(fastWheel);
+    expect(fastWheel.defaultPrevented).toBe(true);
+    expect(video.currentTime).toBe(55);
+
+    const fineWheel = new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: 100, shiftKey: true });
+    skin.dispatchEvent(fineWheel);
+    expect(fineWheel.defaultPrevented).toBe(true);
+    expect(video.currentTime).toBeCloseTo(55.5);
+
+    const fineHorizontalWheel = new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaX: -100, deltaY: 0, shiftKey: true });
+    skin.dispatchEvent(fineHorizontalWheel);
+    expect(fineHorizontalWheel.defaultPrevented).toBe(true);
+    expect(video.currentTime).toBeCloseTo(55);
+
+    video.currentTime = 35;
+
     // Coalesces multiple wheel events while seeking is in flight and applies latest on seeked
     seeking = true;
     skin.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: 100 })); // +5 -> 40 queued

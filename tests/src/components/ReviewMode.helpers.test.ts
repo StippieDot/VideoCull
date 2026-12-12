@@ -58,6 +58,14 @@ describe('ReviewMode helpers', () => {
     // Zero or non-finite deltas produce 0
     expect(__test__.wheelDeltaToSeekSeconds({ deltaX: 0, deltaY: 0, deltaMode: 0 }, 1)).toBe(0);
     expect(__test__.wheelDeltaToSeekSeconds({ deltaX: Number.NaN, deltaY: 0, deltaMode: 0 }, 1)).toBe(0);
+    // Modifier scaling: Alt = 4x faster, Shift = 0.1x finer (including Shift-converted horizontal deltaX)
+    expect(__test__.wheelDeltaToSeekSeconds({ deltaX: 0, deltaY: 100, deltaMode: 0, altKey: true }, 1)).toBe(10);
+    expect(__test__.wheelDeltaToSeekSeconds({ deltaX: 0, deltaY: 100, deltaMode: 0, shiftKey: true }, 1)).toBeCloseTo(0.25);
+    expect(__test__.wheelDeltaToSeekSeconds({ deltaX: 100, deltaY: 0, deltaMode: 0, shiftKey: true }, 1)).toBeCloseTo(0.25);
+    // Modifier scaling compounds with sensitivity; holding both cancels out to 1x
+    expect(__test__.wheelDeltaToSeekSeconds({ deltaX: 0, deltaY: 100, deltaMode: 0, altKey: true }, 2)).toBe(20);
+    expect(__test__.wheelDeltaToSeekSeconds({ deltaX: 0, deltaY: 100, deltaMode: 0, shiftKey: true }, 2)).toBeCloseTo(0.5);
+    expect(__test__.wheelDeltaToSeekSeconds({ deltaX: 0, deltaY: 100, deltaMode: 0, altKey: true, shiftKey: true }, 1)).toBe(2.5);
   });
 
   test('clamps wheel seek target times to valid duration bounds', () => {

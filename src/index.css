@@ -54,6 +54,7 @@
   --accent-hover: #a596f7;
   --accent-glow: 0 0 16px rgba(139, 122, 240, 0.4);
   --accent-dim: rgba(139, 122, 240, 0.15);
+  --selection-bg: rgba(139, 122, 240, 0.55);
   --accent-gradient: linear-gradient(135deg, #7c6df0 0%, #b35df2 100%);
 
   /* Status Badging */
@@ -131,6 +132,7 @@
   --accent-hover: #5847c2;
   --accent-glow: 0 0 14px rgba(103, 86, 209, 0.22);
   --accent-dim: rgba(103, 86, 209, 0.12);
+  --selection-bg: rgba(103, 86, 209, 0.30);
   --accent-gradient: linear-gradient(135deg, #6756d1 0%, #9748c0 100%);
 
   --color-keep: #087f57;
@@ -189,7 +191,7 @@ body {
 
 /* ── Selection ──────────────────────────────────────────────────────── */
 ::selection {
-  background: var(--accent-dim);
+  background: var(--selection-bg);
   color: var(--text-primary);
 }
 

@@ -1,4 +1,4 @@
-import { fileManagerName, isModKeyDown, modKeyName } from './utils';
+import { altKeyName, fileManagerName, isModKeyDown, modKeyName } from './utils';
 
 // ── Keybind data type ──────────────────────────────────────────────
 export interface Keybind {
@@ -70,6 +70,7 @@ export interface FixedShortcut {
 }
 
 const MOD = modKeyName();
+const ALT = altKeyName();
 
 export const FIXED_SHORTCUTS: FixedShortcut[] = [
   { keys: ['Esc'], description: 'Stop playing / Exit review', group: 'Review mode', section: 'Playback' },
@@ -79,6 +80,9 @@ export const FIXED_SHORTCUTS: FixedShortcut[] = [
   { keys: ['↑', '↓'], description: 'Volume up / down', group: 'Review mode', section: 'While playing', playerKey: true },
   { keys: ['F'], description: 'Player fullscreen', group: 'Review mode', section: 'While playing', playerKey: true },
   { keys: ['I'], description: 'Picture-in-picture', group: 'Review mode', section: 'While playing', playerKey: true },
+  { keys: ['Scroll'], description: 'Scrub timeline over video', group: 'Review mode', section: 'While playing', playerKey: true },
+  { keys: [`${ALT}+Scroll`], description: 'Scrub timeline 4x faster', group: 'Review mode', section: 'While playing', playerKey: true },
+  { keys: ['Shift+Scroll'], description: 'Scrub timeline 0.1x (fine)', group: 'Review mode', section: 'While playing', playerKey: true },
   { keys: [`${MOD}+,`],          description: 'Open settings',         group: 'Global', section: 'App' },
   { keys: [`${MOD}+O`],          description: 'Open folder',           group: 'Global', section: 'Folders & search' },
   { keys: ['F5'],              description: 'Rescan',                group: 'Global', section: 'Folders & search' },

@@ -28,13 +28,15 @@ const REVIEW_MAX_MEDIA_WIDTH = 1950;
 const REVIEW_ASPECT_RATIO = 16 / 9;
 // 24 notches (~2400 px on a standard mouse wheel) = 60 s at 1x sensitivity.
 const WHEEL_SEEK_SECS_PER_PX = 60 / 2400;
+const WHEEL_SEEK_FAST_MULTIPLIER = 4;
+const WHEEL_SEEK_FINE_MULTIPLIER = 0.1;
 const WHEEL_LINE_PX = 100 / 3;
 const WHEEL_PAGE_PX = 300;
 const DOM_DELTA_LINE = 1;
 const DOM_DELTA_PAGE = 2;
 
 function wheelDeltaToSeekSeconds(
-  event: Pick<WheelEvent, 'deltaX' | 'deltaY' | 'deltaMode'>,
+  event: Pick<WheelEvent, 'deltaX' | 'deltaY' | 'deltaMode'> & Partial<Pick<WheelEvent, 'altKey' | 'shiftKey'>>,
   sensitivity: number,
 ): number {
   const rawDelta = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
@@ -44,7 +46,12 @@ function wheelDeltaToSeekSeconds(
     : event.deltaMode === DOM_DELTA_PAGE
       ? WHEEL_PAGE_PX
       : 1;
-  return rawDelta * scale * WHEEL_SEEK_SECS_PER_PX * sensitivity;
+  const modifierScale = event.altKey && !event.shiftKey
+    ? WHEEL_SEEK_FAST_MULTIPLIER
+    : event.shiftKey && !event.altKey
+      ? WHEEL_SEEK_FINE_MULTIPLIER
+      : 1;
+  return rawDelta * scale * WHEEL_SEEK_SECS_PER_PX * sensitivity * modifierScale;
 }
 
 function clampSeekTime(targetSecs: number, durationSecs: number): number {

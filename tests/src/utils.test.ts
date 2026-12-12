@@ -1,5 +1,6 @@
 import { expect, test, vi } from 'vitest';
 import {
+  altKeyName,
   fileManagerName,
   foldPathCase,
   modKeyName,
@@ -121,11 +122,11 @@ test('names, shortcuts and path case follow the platform', () => {
   const on = (platform: string) => vi.stubGlobal('window', { electronAPI: { platform } });
   try {
     on('win32');
-    expect([fileManagerName(), modKeyName(), foldPathCase('D:\\Media')]).toEqual(['Explorer', 'Ctrl', 'd:\\media']);
+    expect([fileManagerName(), modKeyName(), altKeyName(), foldPathCase('D:\\Media')]).toEqual(['Explorer', 'Ctrl', 'Alt', 'd:\\media']);
     on('darwin');
-    expect([fileManagerName(), modKeyName(), foldPathCase('/Users/Media')]).toEqual(['Finder', 'Cmd', '/Users/Media']);
+    expect([fileManagerName(), modKeyName(), altKeyName(), foldPathCase('/Users/Media')]).toEqual(['Finder', 'Cmd', 'Option', '/Users/Media']);
     on('linux');
-    expect([fileManagerName(), modKeyName(), foldPathCase('/media/Clips')]).toEqual(['File Manager', 'Ctrl', '/media/Clips']);
+    expect([fileManagerName(), modKeyName(), altKeyName(), foldPathCase('/media/Clips')]).toEqual(['File Manager', 'Ctrl', 'Alt', '/media/Clips']);
   } finally {
     vi.unstubAllGlobals();
   }

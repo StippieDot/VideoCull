@@ -180,6 +180,9 @@ describe('fixed shortcut metadata', () => {
       expect.arrayContaining([
         { keys: ['Esc'], description: 'Stop playing / Exit review', group: 'Review mode', section: 'Playback' },
         { keys: ['Ctrl+Backspace'], description: 'Delete marked videos', group: 'Global', section: 'Videos' },
+        { keys: ['Scroll'], description: 'Scrub timeline over video', group: 'Review mode', section: 'While playing', playerKey: true },
+        { keys: ['Alt+Scroll'], description: 'Scrub timeline 4x faster', group: 'Review mode', section: 'While playing', playerKey: true },
+        { keys: ['Shift+Scroll'], description: 'Scrub timeline 0.1x (fine)', group: 'Review mode', section: 'While playing', playerKey: true },
       ])
     );
   });

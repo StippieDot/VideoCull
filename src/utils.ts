@@ -45,6 +45,11 @@ export function modKeyName(): string {
   return currentPlatform() === 'darwin' ? 'Cmd' : 'Ctrl';
 }
 
+/** The Alt modifier label: Option on macOS, Alt elsewhere. */
+export function altKeyName(): string {
+  return currentPlatform() === 'darwin' ? 'Option' : 'Alt';
+}
+
 /** Ctrl is held, or Cmd on macOS. Elsewhere Meta is the Windows or Super key and must not act as Ctrl. */
 export function isModKeyDown(event: { ctrlKey: boolean; metaKey: boolean }): boolean {
   return event.ctrlKey || (event.metaKey && currentPlatform() === 'darwin');

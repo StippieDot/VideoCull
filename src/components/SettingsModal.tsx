@@ -5,7 +5,7 @@ import type { AppSettings, CacheLocationInfo, DistributionInfo, LegacyInstallSta
 import { ALL_SHORTCUTS, describeShortcut, findConflict, type KeybindSettingKey, type ShortcutGroup } from '../keybinds';
 import { DEFAULT_DUPLICATE_SETTINGS, DEFAULT_KEYBINDS, KEEPER_RULE_LABELS, OPTIONAL_FEATURE_KEYS, SEEK_STEP_PRESETS, WHEEL_SEEK_SENSITIVITY_MAX, WHEEL_SEEK_SENSITIVITY_MIN } from '../keybind-defaults';
 import type { Keybind } from '../keybinds';
-import { isWindows as isWindowsPlatform, modKeyName } from '../utils';
+import { altKeyName, isWindows as isWindowsPlatform, modKeyName } from '../utils';
 import videoCullIcon from '../assets/videocull-icon.png';
 import KeybindInput from './KeybindInput';
 import { PRODUCT } from '../product';
@@ -676,11 +676,11 @@ export default function SettingsModal({ initialTab = 'general', tabRequestId = 0
                     </SettingRow>
                     <SwitchRow
                       label="Scrub video with mouse wheel"
-                      help="Scroll over the playing video in Review with a mouse wheel or trackpad to move through the timeline."
+                      help={`Scroll over the playing video in Review with a mouse wheel or trackpad to move through the timeline. Hold ${altKeyName()} to scrub 4x faster, or Shift for 0.1x fine scrubbing.`}
                       checked={localSettings.wheelSeek}
                       onChange={(checked) => handleChange('wheelSeek', checked)}
                     />
-                    <SettingRow label="Wheel scrubbing sensitivity" help="How far scrolling over the video moves through the timeline. Default is about 1 minute per full wheel turn.">
+                    <SettingRow label="Wheel scrubbing sensitivity" help="How far scrolling over the video moves through the timeline. Default is about 1 minute per full wheel turn; modifier speeds scale from this setting.">
                       {(id) => (
                         <div className="flex-row">
                           <input
