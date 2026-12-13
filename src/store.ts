@@ -3,7 +3,7 @@ import { describeDuplicateRun, restoreStoredResults, toStoredResults } from './d
 import { create } from 'zustand';
 import type {
   AppSettings, DuplicateComparisonMode, DuplicateGroup,
-  Video, VideoReviewChanges, VideoReviewUpdate, VideoStatus, VideoStats, SidebarAggregates, VideoStore, ThumbReadyEvent,
+  Video, VideoStatus, VideoStats, SidebarAggregates, VideoStore, ThumbReadyEvent,
   ScanProgress, ThumbProgress, UndoEntry,
   StatusFilter, SortField, SortOrder, FolderSortField, FolderFilter, RatingFilter,
   ToastInput, ToastKind, SavedSession, PartialClipKind, QueuedAction,
@@ -13,9 +13,35 @@ import { DEFAULT_DUPLICATE_SETTINGS, DEFAULT_FEATURES, DEFAULT_KEYBINDS, DEFAULT
 import { checkSessionFolders, folderKey, pruneRecentSessions, rememberSession, sameSessionFolders, sessionKey } from './sessions';
 import { recordDevPerf } from './perf-dev';
 import { changeAffectsCurrentView, patchFilteredVideosPreservingOrder, type InvalidationField } from './store-invalidation';
-import { resolutionTier, detectVideoCompatibility, folderInsideTest, formatRecentPath, isFolderInside, normalizeFolder } from './utils';
+import { detectVideoCompatibility, folderInsideTest, formatRecentPath, isFolderInside, normalizeFolder } from './utils';
 import { getPreloadedColorTheme } from './theme';
 import { buildUndoEntry, editsFor, reviewFieldsOf, STATUS_LABELS, type ReviewEdit } from './undo-history';
+import {
+  applyKeeperOrderToGroups,
+  chooseSuggestedKeeperId,
+  KEEPER_RESOLUTION_MARGIN_SHARE,
+  rankKeeperCandidates,
+  resolutionSortValue,
+} from './keeperRanking';
+import {
+  findRootForVideo,
+  folderLabel,
+  hasPendingReviewSaves,
+  isPathInsideRoot,
+  persistReviewState,
+  plural,
+  resetAllRetryQueues,
+  setReviewPersistenceNotifier,
+} from './reviewPersistence';
+
+export { KEEPER_RESOLUTION_MARGIN_SHARE, chooseSuggestedKeeperId };
+export const flushPendingReviewSaves = resetAllRetryQueues;
+
+function indexVideosById(videos: Video[]): Record<string, Video> {
+  const byId: Record<string, Video> = {};
+  for (const video of videos) byId[video.id] = video;
+  return byId;
+}
 
 export const DUPLICATE_METHOD_NAMES: Record<DuplicateComparisonMode, string> = { phash: 'pHash', visual: 'Visual Similarity' };
 
@@ -338,8 +364,11 @@ function buildVideoStateUpdate(
     ? computeSidebarAggregates(videos)
     : currentState.sidebarAggregates;
 
+  const videosById = indexVideosById(videos);
+
   return {
     videos,
+    videosById,
     filteredVideos,
     sidebarAggregates,
     ...(options.duplicateFilter !== undefined ? { duplicateFilter: options.duplicateFilter } : {}),
@@ -406,168 +435,6 @@ function applyDuplicateGroupsToVideos(videos: Video[], groups: DuplicateGroup[])
   });
 }
 
-function finiteNumber(value: unknown): number {
-  const parsed = Number(value);
-  return Number.isFinite(parsed) ? parsed : 0;
-}
-
-function resolutionDisplayTier(video: Pick<Video, 'width' | 'height'>): number {
-  return resolutionTier(video.width, video.height);
-}
-
-function resolutionSortValue(video: Video) {
-  const width = finiteNumber(video.width);
-  const height = finiteNumber(video.height);
-  return {
-    tier: resolutionDisplayTier(video),
-    pixels: width * height,
-    longestEdge: Math.max(width, height),
-    shortestEdge: Math.min(width, height),
-  };
-}
-
-// The renderer copy of the keeper ranking exists for instant re-computation when settings change.
-// ffprobe names other than the family keys in codecOrder. SYNC NOTE: mirrors electron/duplicate-utils.js.
-const CODEC_ALIASES: Record<string, string> = { h265: 'hevc', wmv1: 'vc1', wmv2: 'vc1', wmv3: 'vc1' };
-
-function codecPreferenceScore(video: Video, codecOrder: string[]): number {
-  const name = (video.videoCodec ?? '').toLowerCase();
-  const index = codecOrder.indexOf(CODEC_ALIASES[name] ?? name);
-  return index === -1 ? 0 : codecOrder.length - index;
-}
-
-type UnreadableSamples = Record<string, Array<{ index: number; percent: number | null }>>;
-type PictureSizes = Record<string, { width: number; height: number }>;
-
-function hasProbedMetadata(video: Video): boolean {
-  return video.metadataVersion != null && !video.metadataFailedAt;
-}
-
-function confirmedUnreadablePositions(videos: Video[], unreadableSamples: UnreadableSamples = {}) {
-  const result = new Map<string, Array<{ index: number; percent: number | null }>>();
-  for (const video of videos) {
-    const own = unreadableSamples[video.id];
-    if (!own) continue;
-    const confirmed = own.filter((sample) => videos.some((other) => {
-      const otherUnreadable = unreadableSamples[other.id];
-      return other.id !== video.id && otherUnreadable && !otherUnreadable.some((item) => item.index === sample.index);
-    }));
-    if (confirmed.length > 0) result.set(video.id, confirmed);
-  }
-  return result;
-}
-
-function formatPositions(samples: Array<{ index: number; percent: number | null }>): string {
-  const labels = samples.map((sample) => (sample.percent == null ? `sample ${sample.index + 1}` : `${sample.percent} %`));
-  return labels.length > 1 ? `${labels.slice(0, -1).join(', ')} and ${labels[labels.length - 1]}` : labels[0] ?? '';
-}
-
-type KeeperRanking = { keeper: Video; rule: string; tieBreak: boolean; reasons: Record<string, string> };
-
-// Higher is better for every rule.
-function keeperRuleScore(video: Video, rule: string, codecOrder: string[], health: Map<string, unknown[]>, pictureSizes: PictureSizes = {}): number {
-  if (rule === 'health') return -(health.get(video.id)?.length ?? 0);
-  // Unknown metadata ties with the best, so an unprobed video is never demoted for missing sound.
-  if (rule === 'audio') return !hasProbedMetadata(video) || video.audioCodec ? 1 : 0;
-  // Extra black around a picture is not more picture: a member with bars counts with the picture inside them.
-  if (rule === 'resolution') return resolutionDisplayTier({ ...video, ...pictureSizes[video.id] });
-  if (rule === 'videoBitrate') return finiteNumber(video.videoBitrate ?? video.totalBitrate);
-  if (rule === 'duration') return finiteNumber(video.durationSecs);
-  if (rule === 'fps') return finiteNumber(video.fps);
-  if (rule === 'size') return finiteNumber(video.sizeBytes);
-  if (rule === 'codec') return codecPreferenceScore(video, codecOrder);
-  return 0;
-}
-
-const KEEPER_DURATION_MARGIN_SECS = 2;
-const KEEPER_DURATION_MARGIN_SHARE = 0.01;
-
-// SYNC NOTE: KEEPER_RESOLUTION_MARGIN_SHARE in electron/duplicate-utils.js.
-export const KEEPER_RESOLUTION_MARGIN_SHARE = 0.04;
-
-function keeperRuleMargin(rule: string, videos: Video[], best = 0): number {
-  if (rule === 'resolution') return best * KEEPER_RESOLUTION_MARGIN_SHARE;
-  if (rule !== 'duration') return 0;
-  const longest = Math.max(0, ...videos.map((video) => finiteNumber(video.durationSecs)));
-  return Math.max(KEEPER_DURATION_MARGIN_SECS, longest * KEEPER_DURATION_MARGIN_SHARE);
-}
-
-const KEEPER_TIE_BREAK_RULES = new Set(['size', 'codec', 'path']);
-
-function formatSeconds(seconds: number): string {
-  return seconds >= 10 ? String(Math.round(seconds)) : String(Math.round(seconds * 10) / 10);
-}
-
-function keeperReason(rule: string, video: Video, best: number, codecOrder: string[], health: Map<string, Array<{ index: number; percent: number | null }>>, pictureSizes: PictureSizes = {}): string {
-  const score = keeperRuleScore(video, rule, codecOrder, health, pictureSizes);
-  if (rule === 'health') return `could not be read at ${formatPositions(health.get(video.id) ?? [])}`;
-  if (rule === 'audio') return 'has no audio track';
-  if (rule === 'resolution') return pictureSizes[video.id] ? 'smaller picture inside black bars' : 'lower resolution';
-  if (rule === 'videoBitrate') return 'lower bitrate';
-  if (rule === 'duration') return `shorter by ${formatSeconds(best - score)} s`;
-  if (rule === 'fps') return score > 0 ? `${score} fps instead of ${best}` : 'unknown frame rate';
-  if (rule === 'size') return 'smaller file';
-  if (rule === 'codec') return 'less preferred codec';
-  return 'no difference found; chosen by file name';
-}
-
-// SYNC NOTE: This function mirrors rankKeeperCandidates in electron/duplicate-utils.js; the parity
-// test in tests/src/store.test.ts runs both on the same groups.
-function rankKeeperCandidates(videos: Video[], order: string[], codecOrder: string[], unreadableSamples: UnreadableSamples = {}, pictureSizes: PictureSizes = {}): KeeperRanking | null {
-  if (videos.length === 0) return null;
-  const health = confirmedUnreadablePositions(videos, unreadableSamples);
-  let candidates = [...videos];
-  const reasons: Record<string, string> = {};
-  let rule = 'path';
-  for (const current of order) {
-    if (candidates.length < 2) break;
-    const scores = new Map(candidates.map((video) => [video.id, keeperRuleScore(video, current, codecOrder, health, pictureSizes)]));
-    const best = Math.max(...scores.values());
-    const margin = keeperRuleMargin(current, videos, best);
-    const kept = candidates.filter((video) => (scores.get(video.id) ?? 0) >= best - margin);
-    for (const video of candidates) {
-      if (!kept.includes(video)) reasons[video.id] = keeperReason(current, video, best, codecOrder, health, pictureSizes);
-    }
-    if (kept.length === 1) rule = current;
-    candidates = kept;
-  }
-  candidates.sort((a, b) => String(a.path ?? '').localeCompare(String(b.path ?? '')));
-  for (const video of candidates.slice(1)) reasons[video.id] = keeperReason('path', video, 0, codecOrder, health);
-  return { keeper: candidates[0]!, rule, tieBreak: KEEPER_TIE_BREAK_RULES.has(rule), reasons };
-}
-
-export function chooseSuggestedKeeperId(
-  videos: Video[],
-  order: string[],
-  codecOrder: string[] = DEFAULT_DUPLICATE_SETTINGS.codecOrder,
-  unreadableSamples: UnreadableSamples = {},
-  pictureSizes: PictureSizes = {},
-): string | null {
-  return rankKeeperCandidates(videos, order, codecOrder, unreadableSamples, pictureSizes)?.keeper.id ?? null;
-}
-
-function applyKeeperOrderToGroups(groups: DuplicateGroup[], videos: Video[], order: string[], codecOrder: string[] = DEFAULT_DUPLICATE_SETTINGS.codecOrder): DuplicateGroup[] {
-  if (groups.length === 0) return groups;
-  const videosById = new Map(videos.map((video) => [video.id, video]));
-  return groups.map((group) => {
-    const groupVideos = group.videoIds
-      .map((videoId) => videosById.get(videoId))
-      .filter((video): video is Video => Boolean(video));
-    const manualSuggestedKeeperId = group.manualSuggestedKeeperId && group.videoIds.includes(group.manualSuggestedKeeperId)
-      ? group.manualSuggestedKeeperId
-      : null;
-    const ranking = rankKeeperCandidates(groupVideos, order, codecOrder, group.unreadableSamples, group.pictureSizes);
-    return {
-      ...group,
-      manualSuggestedKeeperId,
-      suggestedKeeperId: manualSuggestedKeeperId ?? ranking?.keeper.id ?? null,
-      keeperRule: ranking?.rule,
-      keeperTieBreak: ranking?.tieBreak,
-      keeperReasons: ranking?.reasons,
-    };
-  });
-}
-
 function uniqueVideoIds(ids: string[]): string[] {
   return Array.from(new Set(ids.filter(Boolean)));
 }
@@ -619,15 +486,6 @@ function saveSettingsQuietly(settings: AppSettings) {
   });
 }
 
-function isPathInsideRoot(filePath: string, rootPath: string): boolean {
-  return isFolderInside(filePath, rootPath);
-}
-
-function findRootForVideo(video: Video, directories: string[], fallback: string | null): string | null {
-  const root = directories.find((dir) => isPathInsideRoot(video.path, dir));
-  return root ?? fallback;
-}
-
 function uniqueDirectories(dirs: string[]): string[] {
   const result: string[] = [];
   for (const dir of dirs) {
@@ -642,23 +500,6 @@ function uniqueDirectories(dirs: string[]): string[] {
     result.push(dir);
   }
   return result;
-}
-
-function folderLabel(pathValue: string | null | undefined): string {
-  if (!pathValue) return 'folder';
-  const parts = pathValue.split(/[/\\]/).filter(Boolean);
-  return parts.slice(-1)[0] || pathValue;
-}
-
-function plural(count: number, one: string, many = `${one}s`): string {
-  return `${count} ${count === 1 ? one : many}`;
-}
-
-type NotifyFn = (toast: ToastInput | string, kind?: ToastKind) => void;
-let notifyToast: NotifyFn | null = null;
-
-function notify(toast: ToastInput | string, kind?: ToastKind) {
-  notifyToast?.(toast, kind);
 }
 
 const DEFAULT_TOAST_DURATION_MS = 4200;
@@ -684,373 +525,6 @@ function pruneRecentToastKeys(now: number) {
     if (now - lastShownAt >= TOAST_DEDUPE_WINDOW_MS) {
       recentToastByKey.delete(key);
     }
-  }
-}
-
-const SAVE_RETRY_DELAY_MS = 750;
-const MAX_SAVE_RETRY_ATTEMPTS = 3;
-
-type ReviewStateField = keyof VideoReviewChanges;
-
-type RetryQueueEntry = {
-  update: VideoReviewUpdate;
-  field: ReviewStateField;
-  token: number;
-};
-
-type RetryState = {
-  attempts: number;
-  queueByField: Map<string, RetryQueueEntry>;
-  timer: ReturnType<typeof setTimeout> | null;
-  flushInFlight: boolean;
-};
-
-const retryStatesByDirectory = new Map<string, RetryState>();
-const reviewSavesByDirectory = new Map<string, Promise<boolean>>();
-// Highest request token already saved per `${directory}\0${videoId}:${field}`; older retries must not overwrite it.
-const savedTokenByDirectoryKey = new Map<string, number>();
-// Whole request chains (save plus its failure handling), so a quit flush sees retries queued by late failures.
-const pendingReviewRequests = new Set<Promise<unknown>>();
-let retryTokenCounter = 0;
-let finalReviewSave: Promise<number> | null = null;
-
-function saveReviewStateInOrder(directory: string, updates: VideoReviewUpdate[]): Promise<boolean> {
-  const previous = reviewSavesByDirectory.get(directory);
-  const write = () => window.electronAPI?.saveReviewState(directory, updates) ?? Promise.resolve(false);
-  // A slow retry must finish before a newer decision for the same folder can be written.
-  const save = previous ? previous.catch(() => {}).then(write) : write();
-  reviewSavesByDirectory.set(directory, save);
-  const remove = () => {
-    if (reviewSavesByDirectory.get(directory) === save) reviewSavesByDirectory.delete(directory);
-  };
-  void save.then(remove, remove);
-  return save;
-}
-
-function nextRetryToken() {
-  retryTokenCounter += 1;
-  return retryTokenCounter;
-}
-
-function getRetryState(directory: string) {
-  let state = retryStatesByDirectory.get(directory);
-  if (!state) {
-    state = {
-      attempts: 0,
-      queueByField: new Map<string, RetryQueueEntry>(),
-      timer: null,
-      flushInFlight: false,
-    };
-    retryStatesByDirectory.set(directory, state);
-  }
-  return state;
-}
-
-function resetRetryQueue(directory: string) {
-  const state = retryStatesByDirectory.get(directory);
-  if (state?.timer) clearTimeout(state.timer);
-  retryStatesByDirectory.delete(directory);
-}
-
-function mergeQueuedUpdates(state: RetryState): VideoReviewUpdate[] {
-  const updatesByVideoId = new Map<string, VideoReviewUpdate>();
-  for (const { update } of state.queueByField.values()) {
-    const existing = updatesByVideoId.get(update.id);
-    updatesByVideoId.set(update.id, existing
-      ? { ...existing, changes: { ...existing.changes, ...update.changes } }
-      : update);
-  }
-  return Array.from(updatesByVideoId.values());
-}
-
-async function saveQueuedUpdatesOnce(directory: string, updates: VideoReviewUpdate[]): Promise<number> {
-  let saved = false;
-  try {
-    saved = await saveReviewStateInOrder(directory, updates);
-  } catch (err) {
-    console.error('[store] Final saveReviewState before dropping the retry queue failed', err);
-  }
-  if (saved) return 0;
-  notify({
-    title: 'Decisions not saved',
-    detail: `${plural(updates.length, 'change')} could be lost for "${folderLabel(directory)}".`,
-    kind: 'error',
-    dedupeKey: `save-exhausted:${directory}`,
-  });
-  return updates.length;
-}
-
-/**
- * Drops every retry queue, but only after one last save of what it still holds, so a folder switch
- * or a quit does not lose decisions silently. Resolves with the number of changes left unsaved.
- */
-function resetAllRetryQueues(): Promise<number> {
-  if (finalReviewSave) return finalReviewSave;
-  for (const state of retryStatesByDirectory.values()) {
-    if (state.timer) clearTimeout(state.timer);
-    state.timer = null;
-  }
-  finalReviewSave = (async () => {
-    let unsaved = 0;
-    do {
-      // Include initial writes (and their failure handling) and retries in flight before taking the final snapshot.
-      while (reviewSavesByDirectory.size > 0 || pendingReviewRequests.size > 0) {
-        await Promise.allSettled([...reviewSavesByDirectory.values(), ...pendingReviewRequests]);
-      }
-      const saves = Array.from(retryStatesByDirectory, ([directory, state]) => {
-        const updates = mergeQueuedUpdates(state);
-        resetRetryQueue(directory);
-        return updates.length > 0 ? saveQueuedUpdatesOnce(directory, updates) : Promise.resolve(0);
-      });
-      const counts = await Promise.all(saves);
-      unsaved += counts.reduce((sum, count) => sum + count, 0);
-    } while (reviewSavesByDirectory.size > 0 || pendingReviewRequests.size > 0 || retryStatesByDirectory.size > 0);
-    savedTokenByDirectoryKey.clear();
-    return unsaved;
-  })().finally(() => { finalReviewSave = null; });
-  return finalReviewSave;
-}
-
-export const flushPendingReviewSaves = resetAllRetryQueues;
-
-function retryKey(videoId: string, field: ReviewStateField) {
-  return `${videoId}:${field}`;
-}
-
-function acknowledgeSavedTokens(directory: string, savedTokenByKey: Map<string, number>) {
-  for (const [key, token] of savedTokenByKey) {
-    const savedKey = `${directory}\0${key}`;
-    if ((savedTokenByDirectoryKey.get(savedKey) ?? 0) < token) savedTokenByDirectoryKey.set(savedKey, token);
-  }
-  const state = retryStatesByDirectory.get(directory);
-  if (!state || savedTokenByKey.size === 0 || state.queueByField.size === 0) return;
-
-  const nextQueue = new Map(state.queueByField);
-  for (const [key, savedToken] of savedTokenByKey) {
-    const queued = nextQueue.get(key);
-    if (!queued) continue;
-
-    // Only clear the queue entry if the queued version is not newer.
-    if (queued.token <= savedToken) {
-      nextQueue.delete(key);
-    }
-  }
-  state.queueByField = nextQueue;
-
-  if (state.queueByField.size === 0 && !state.flushInFlight) {
-    resetRetryQueue(directory);
-  }
-}
-
-function scheduleRetryFlush(directory: string) {
-  if (finalReviewSave) return;
-  const state = retryStatesByDirectory.get(directory);
-  if (!state || state.queueByField.size === 0 || state.timer || state.flushInFlight) return;
-  state.timer = setTimeout(() => {
-    state.timer = null;
-    flushRetryQueue(directory);
-  }, SAVE_RETRY_DELAY_MS);
-}
-
-function enqueueRetryUpdates(directory: string, updates: VideoReviewUpdate[], token: number) {
-  if (updates.length === 0) return;
-
-  const state = getRetryState(directory);
-  const nextQueue = new Map(state.queueByField);
-  for (const update of updates) {
-    for (const field of Object.keys(update.changes) as ReviewStateField[]) {
-      const key = retryKey(update.id, field);
-      if ((savedTokenByDirectoryKey.get(`${directory}\0${key}`) ?? 0) > token) continue;
-      const existing = nextQueue.get(key);
-      if (!existing || existing.token <= token) {
-        nextQueue.set(key, {
-          update: { id: update.id, path: update.path, changes: { [field]: update.changes[field] } },
-          field,
-          token,
-        });
-      }
-    }
-  }
-  state.queueByField = nextQueue;
-  scheduleRetryFlush(directory);
-}
-
-function flushRetryQueue(directory: string) {
-  const state = retryStatesByDirectory.get(directory);
-  if (!state || state.queueByField.size === 0 || !window.electronAPI || state.flushInFlight) return;
-  const pendingSave = reviewSavesByDirectory.get(directory);
-  if (pendingSave) {
-    // Wait for acknowledgements before choosing which queued fields still need a retry.
-    void pendingSave.then(() => scheduleRetryFlush(directory), () => scheduleRetryFlush(directory));
-    return;
-  }
-
-  const retryEntries = Array.from(state.queueByField.entries());
-  const updatesByVideoId = new Map<string, VideoReviewUpdate>();
-  const sentTokenByKey = new Map<string, number>();
-  for (const [key, entry] of retryEntries) {
-    const existing = updatesByVideoId.get(entry.update.id);
-    updatesByVideoId.set(entry.update.id, existing
-      ? { ...existing, changes: { ...existing.changes, ...entry.update.changes } }
-      : entry.update);
-    sentTokenByKey.set(key, entry.token);
-  }
-  const retryPayload = Array.from(updatesByVideoId.values());
-  state.flushInFlight = true;
-
-  void saveReviewStateInOrder(directory, retryPayload)
-    .then((ok) => {
-      if (retryStatesByDirectory.get(directory) !== state) return;
-      state.flushInFlight = false;
-
-      if (state.queueByField.size === 0) {
-        resetRetryQueue(directory);
-        return;
-      }
-
-      if (ok) {
-        state.attempts = 0;
-        // Remove only queue entries that match the successful payload version.
-        acknowledgeSavedTokens(directory, sentTokenByKey);
-        if (retryStatesByDirectory.get(directory)?.queueByField.size) {
-          scheduleRetryFlush(directory);
-        }
-        return;
-      }
-
-      state.attempts += 1;
-      if (state.attempts >= MAX_SAVE_RETRY_ATTEMPTS) {
-        console.error('[store] saveReviewState retry exhausted', {
-          attempts: state.attempts,
-          count: retryPayload.length,
-        });
-        notify({
-          title: 'Decisions not saved',
-          detail: `${plural(retryPayload.length, 'change')} could be lost for "${folderLabel(directory)}".`,
-          kind: 'error',
-          dedupeKey: `save-exhausted:${directory}`,
-        });
-        resetRetryQueue(directory);
-        return;
-      }
-
-      console.warn('[store] saveReviewState retry scheduled after false result', {
-        attempt: state.attempts,
-        count: retryPayload.length,
-      });
-      if (state.attempts === 1) {
-        notify({
-          title: 'Saving decisions delayed',
-          detail: `Retrying ${plural(retryPayload.length, 'change')} for "${folderLabel(directory)}".`,
-          kind: 'warning',
-          dedupeKey: `save-delayed:${directory}`,
-        });
-      }
-      scheduleRetryFlush(directory);
-    })
-    .catch((err) => {
-      if (retryStatesByDirectory.get(directory) !== state) return;
-      state.flushInFlight = false;
-
-      if (state.queueByField.size === 0) {
-        resetRetryQueue(directory);
-        return;
-      }
-
-      state.attempts += 1;
-      if (state.attempts >= MAX_SAVE_RETRY_ATTEMPTS) {
-        console.error('[store] saveReviewState retry failed permanently', err);
-        notify({
-          title: 'Decisions not saved',
-          detail: `${plural(retryPayload.length, 'change')} could be lost for "${folderLabel(directory)}".`,
-          kind: 'error',
-          dedupeKey: `save-exhausted:${directory}`,
-        });
-        resetRetryQueue(directory);
-        return;
-      }
-
-      console.warn('[store] saveReviewState retry scheduled after error', {
-        attempt: state.attempts,
-        count: retryPayload.length,
-      });
-      if (state.attempts === 1) {
-        notify({
-          title: 'Saving decisions delayed',
-          detail: `Retrying ${plural(retryPayload.length, 'change')} for "${folderLabel(directory)}".`,
-          kind: 'warning',
-          dedupeKey: `save-delayed:${directory}`,
-        });
-      }
-      scheduleRetryFlush(directory);
-    });
-}
-
-function persistReviewState(
-  directory: string | null,
-  directories: string[],
-  videos: Video[],
-  fields: ReviewStateField[],
-) {
-  if (!window.electronAPI || videos.length === 0) return;
-
-  const updatesByRoot = new Map<string, VideoReviewUpdate[]>();
-  for (const video of videos) {
-    const root = findRootForVideo(video, directories, directory);
-    if (!root) continue;
-    const list = updatesByRoot.get(root) ?? [];
-    list.push({
-      id: video.id,
-      path: video.path,
-      changes: Object.fromEntries(fields.map((field) => [field, video[field]])) as VideoReviewChanges,
-    });
-    updatesByRoot.set(root, list);
-  }
-
-  for (const [root, rootUpdates] of updatesByRoot) {
-    const requestToken = nextRetryToken();
-
-    const request = saveReviewStateInOrder(root, rootUpdates)
-      .then((ok) => {
-        if (ok) {
-          const retryState = retryStatesByDirectory.get(root);
-          const queueSizeBeforeAck = retryState?.queueByField.size ?? 0;
-          const savedTokenByKey = new Map<string, number>();
-          for (const update of rootUpdates) {
-            for (const field of Object.keys(update.changes) as ReviewStateField[]) {
-              savedTokenByKey.set(retryKey(update.id, field), requestToken);
-            }
-          }
-          acknowledgeSavedTokens(root, savedTokenByKey);
-          const queueSizeAfterAck = retryStatesByDirectory.get(root)?.queueByField.size ?? 0;
-          if (retryState && queueSizeAfterAck < queueSizeBeforeAck) {
-            retryState.attempts = 0;
-          }
-          return;
-        }
-
-        console.warn('[store] saveReviewState returned false', { count: rootUpdates.length });
-        notify({
-          title: 'Saving decisions delayed',
-          detail: `Retrying ${plural(rootUpdates.length, 'change')} for "${folderLabel(root)}".`,
-          kind: 'warning',
-          dedupeKey: `save-delayed:${root}`,
-        });
-        enqueueRetryUpdates(root, rootUpdates, requestToken);
-      })
-      .catch((err) => {
-        console.error('[store] saveReviewState failed', err);
-        notify({
-          title: 'Saving decisions delayed',
-          detail: `Retrying ${plural(rootUpdates.length, 'change')} for "${folderLabel(root)}".`,
-          kind: 'warning',
-          dedupeKey: `save-delayed:${root}`,
-        });
-        enqueueRetryUpdates(root, rootUpdates, requestToken);
-      });
-    pendingReviewRequests.add(request);
-    const forget = () => pendingReviewRequests.delete(request);
-    void request.then(forget, forget);
   }
 }
 
@@ -1153,6 +627,7 @@ const useStore = create<VideoStore>((set, get) => ({
 
   // ── Videos ──
   videos: [],
+  videosById: {},
   filteredVideos: [],
 
   // ── Scanning ──
@@ -1281,7 +756,7 @@ const useStore = create<VideoStore>((set, get) => ({
       await get().openSession({ folders: [dir], includeSubfolders: get().includeSubfolders });
       return;
     }
-    if (finalReviewSave || retryStatesByDirectory.size > 0 || reviewSavesByDirectory.size > 0) await resetAllRetryQueues();
+    if (hasPendingReviewSaves()) await resetAllRetryQueues();
     void window.electronAPI?.cancelFinishAction?.();
     // A session closed on purpose stays closed at the next start.
     sessionChangeCount += 1;
@@ -1292,6 +767,7 @@ const useStore = create<VideoStore>((set, get) => ({
       directory: null,
       directories: [],
       videos: [],
+      videosById: {},
       filteredVideos: [],
       stats: computeStats([]),
       sidebarAggregates: computeSidebarAggregates([]),
@@ -1326,7 +802,7 @@ const useStore = create<VideoStore>((set, get) => ({
 
   openSession: async (session: SavedSession, available: string[] = session.folders) => {
     // Publishing new folders starts a scan that closes the old cache.
-    if (finalReviewSave || retryStatesByDirectory.size > 0 || reviewSavesByDirectory.size > 0) await resetAllRetryQueues();
+    if (hasPendingReviewSaves()) await resetAllRetryQueues();
     // Replacing the session ends the run a chosen sleep or shutdown belonged to; it must
     // not carry over to the processing of the next folder.
     void window.electronAPI?.cancelFinishAction?.();
@@ -1454,7 +930,7 @@ const useStore = create<VideoStore>((set, get) => ({
   },
 
   setDirectories: async (dirs: string[]) => {
-    if (finalReviewSave || retryStatesByDirectory.size > 0 || reviewSavesByDirectory.size > 0) await resetAllRetryQueues();
+    if (hasPendingReviewSaves()) await resetAllRetryQueues();
     const nextDirs = uniqueDirectories(dirs);
     set({
       directory: nextDirs[0] ?? null,
@@ -1500,6 +976,7 @@ const useStore = create<VideoStore>((set, get) => ({
     };
     set({
       videos: nextVideos,
+      videosById: indexVideosById(nextVideos),
       filteredVideos: computeFiltered(state),
       stats: computeStats(nextVideos),
       sidebarAggregates: computeSidebarAggregates(nextVideos),
@@ -1833,22 +1310,27 @@ const useStore = create<VideoStore>((set, get) => ({
     duplicateGroups[groupIndex] = nextGroup;
 
     let videos = stateBefore.videos;
+    let videosById = stateBefore.videosById;
     const changedVideos = new Map<string, Video>();
     for (let index = 0; index < stateBefore.videos.length; index += 1) {
       const video = stateBefore.videos[index]!;
       if (video.duplicateGroupId !== groupId) continue;
       const duplicateSuggestedKeeper = video.id === suggestedKeeperId;
       if (video.duplicateSuggestedKeeper === duplicateSuggestedKeeper) continue;
-      if (videos === stateBefore.videos) videos = [...stateBefore.videos];
+      if (videos === stateBefore.videos) {
+        videos = [...stateBefore.videos];
+        videosById = { ...stateBefore.videosById };
+      }
       const nextVideo = { ...video, duplicateSuggestedKeeper };
       videos[index] = nextVideo;
+      videosById[video.id] = nextVideo;
       changedVideos.set(video.id, nextVideo);
     }
 
     const filteredVideos = changedVideos.size > 0
       ? stateBefore.filteredVideos.map((video) => changedVideos.get(video.id) ?? video)
       : stateBefore.filteredVideos;
-    set({ duplicateGroups, videos, filteredVideos });
+    set({ duplicateGroups, videos, videosById, filteredVideos });
   },
   applyDuplicateResult: (result, run) => {
     const stateBefore = get();
@@ -2154,6 +1636,7 @@ const useStore = create<VideoStore>((set, get) => ({
     const state = { ...stateBefore, videos, duplicateGroups: prunedGroups };
     set({
       videos,
+      videosById: indexVideosById(videos),
       filteredVideos: computeFiltered(state),
       stats: computeStats(videos),
       sidebarAggregates: computeSidebarAggregates(videos),
@@ -2330,6 +1813,7 @@ const useStore = create<VideoStore>((set, get) => ({
     };
     set({
       ...newState,
+      videosById: videos === state.videos ? state.videosById : indexVideosById(videos),
       filteredVideos: computeFiltered(newState)
     });
 
@@ -2434,7 +1918,7 @@ const useStore = create<VideoStore>((set, get) => ({
   },
 }));
 
-notifyToast = (toast, kind) => useStore.getState().pushToast(toast, kind);
+setReviewPersistenceNotifier((toast, kind) => useStore.getState().pushToast(toast, kind));
 
 export const __test__ = {
   orderedThumbnails,

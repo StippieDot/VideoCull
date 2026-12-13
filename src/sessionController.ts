@@ -1,0 +1,992 @@
+import useStore, { DUPLICATE_METHOD_NAMES, otherDuplicateMethod } from './store';
+import {
+  createQueuedAction,
+  describeActiveProcessing,
+  describeQueuedAction,
+  isPartialClipsRunning,
+  pruneDuplicateResultToActiveVideos,
+  queuedActionKey,
+  SMALL_REGENERATE_PARALLEL_LIMIT,
+  type QueuedActionInput,
+} from './actionQueue';
+import { mergeClipsByDuplicateGroup } from './components/PartialClipsView';
+import { describeUncheckedNearMisses } from './duplicateResultsPersistence';
+import { recordDevPerf } from './perf-dev';
+import type {
+  DuplicateComparisonMode,
+  MediaProbeVideoInput,
+  ScanDirectoryResult,
+  ScanSummary,
+  ThumbReadyEvent,
+  Video,
+} from './types';
+import {
+  describeThumbnailWork,
+  detectVideoCompatibility,
+  formatRecentPath,
+  isFolderInside,
+  normalizeFolder,
+} from './utils';
+import { mergeVerifiedScan } from './verifiedScan';
+
+const CURRENT_METADATA_VERSION = 2;
+const METADATA_FAILURE_RETRY_MS = 24 * 60 * 60 * 1000;
+
+export function hasRecentMetadataFailure(video: Video): boolean {
+  return video.metadataFailedAt != null && video.metadataFailedAt >= Date.now() - METADATA_FAILURE_RETRY_MS;
+}
+
+export function groupVideosByLoadedRoot(videos: Video[], roots: string[], fallbackRoot: string | null): Map<string, Video[]> {
+  const groups = new Map<string, Video[]>();
+  for (const video of videos) {
+    const root = roots.find((candidate) => isFolderInside(video.path, candidate)) ?? fallbackRoot;
+    if (!root) continue;
+    const group = groups.get(root) ?? [];
+    group.push(video);
+    groups.set(root, group);
+  }
+  return groups;
+}
+
+// Mirrors expectedThumbnailCount in electron/processor.js; both read the same setting.
+export function expectedThumbnailCountForDuration(
+  durationSecs: number | null | undefined,
+  thumbsPerVideo: number,
+  skipIntroDelaySecs: number,
+  singleThumbnailBelowSecs: number,
+): number {
+  if (durationSecs !== null && durationSecs !== undefined && durationSecs > 0) {
+    const end = durationSecs * 0.97;
+    if (
+      durationSecs < singleThumbnailBelowSecs ||
+      durationSecs < skipIntroDelaySecs ||
+      end <= skipIntroDelaySecs
+    ) return 1;
+  }
+  return thumbsPerVideo;
+}
+
+// A single stored frame is never rebuilt on its own, so changing the cut-off leaves existing thumbnails alone.
+export const thumbnailSetIncomplete = (storedCount: number, expectedCount: number): boolean => (
+  storedCount < expectedCount && storedCount !== 1
+);
+
+export function needsMetadataRefresh(video: Video): boolean {
+  return video.metadataVersion !== CURRENT_METADATA_VERSION;
+}
+
+export function toMediaProbeInput(video: Video): MediaProbeVideoInput {
+  return {
+    id: video.id,
+    filename: video.filename,
+    path: video.path,
+    sizeBytes: video.sizeBytes,
+    date: video.date,
+  };
+}
+
+export function normalizeScanResult(
+  result: ScanDirectoryResult,
+): { videos: Video[]; summary?: ScanSummary; offlineFolders?: string[]; incompleteFolders?: string[] } {
+  return Array.isArray(result) ? { videos: result } : result;
+}
+
+export interface SessionControllerCallbacks {
+  onRequestQueueConfirm: (payload: { action: QueuedActionInput; activeLabel: string; runNow?: () => void }) => void;
+  onClearQueueConfirm: () => void;
+}
+
+export function createSessionController(callbacks: SessionControllerCallbacks) {
+  let scanIdCounter = 0;
+  let duplicateRunIdCounter = 0;
+  let genProgressBase = 0;
+  let genProgressTotal = 0;
+  let genProgressPhase: 'thumbnails' | 'metadata' | 'media' = 'thumbnails';
+  let drainingQueue = false;
+
+  const getGenProgressMeta = () => ({
+    base: genProgressBase,
+    total: genProgressTotal,
+    phase: genProgressPhase,
+  });
+
+  const applyMediaBatch = (batch: ThumbReadyEvent[]) => {
+    const startedAt = import.meta.env.DEV ? performance.now() : 0;
+    const preparedAt = import.meta.env.DEV ? performance.now() : 0;
+    useStore.getState().updateVideoThumbnailsBatch(batch);
+    const finishedAt = import.meta.env.DEV ? performance.now() : 0;
+    recordDevPerf('applyMediaBatch.prepare', preparedAt - startedAt, { items: batch.length });
+    recordDevPerf('applyMediaBatch.storeUpdate', finishedAt - preparedAt, { items: batch.length });
+    recordDevPerf('applyMediaBatch.total', finishedAt - startedAt, { items: batch.length });
+  };
+
+  const requestQueueAction = (action: QueuedActionInput, activeLabel: string, runNow?: () => void) => {
+    const state = useStore.getState();
+    const key = queuedActionKey(action);
+    if (state.queuedActions.some((entry) => queuedActionKey(entry) === key)) {
+      state.pushToast({
+        title: 'Already queued',
+        detail: `${describeQueuedAction(action)} is already waiting in the queue.`,
+        kind: 'info',
+        dedupeKey: `queue-already:${key}`,
+      });
+      return;
+    }
+    callbacks.onRequestQueueConfirm({ action, activeLabel, runNow });
+  };
+
+  const runFindDuplicates = async ({ restart = false, checkAllNearMisses = false }: { restart?: boolean; checkAllNearMisses?: boolean } = {}) => {
+    const state = useStore.getState();
+    const duplicateSettings = state.settings.duplicates;
+    if (!window.electronAPI || state.videos.length < 2 || (state.isFindingDuplicates && !restart) || !duplicateSettings.enabled) return;
+    const scopeVideos = duplicateSettings.defaultScope === 'filtered' ? state.filteredVideos : state.videos;
+    if (scopeVideos.length < 2) {
+      state.pushToast({
+        title: 'Not enough videos',
+        detail: 'Duplicate detection needs at least two videos in scope.',
+        kind: 'warning',
+      });
+      return;
+    }
+    const duplicateRunId = ++duplicateRunIdCounter;
+    state.setIsFindingDuplicates(true);
+    state.setDuplicateProgress({ stage: 'Preparing', current: 0, total: scopeVideos.length });
+    try {
+      const result = await window.electronAPI.findDuplicates(scopeVideos, { settings: duplicateSettings, checkAllNearMisses });
+      if (duplicateRunId !== duplicateRunIdCounter) return;
+      const latest = useStore.getState();
+      if (result.status === 'ok') {
+        const activeVideos = latest.videos;
+        const activeIds = new Set(activeVideos.map((video) => video.id));
+        if (activeIds.size === 0) return;
+        const pruned = pruneDuplicateResultToActiveVideos(
+          result,
+          activeIds,
+          new Map(activeVideos.map((video) => [video.id, video])),
+        );
+        latest.applyDuplicateResult(pruned, {
+          videos: scopeVideos.filter((video) => activeIds.has(video.id)),
+          scope: duplicateSettings.defaultScope === 'filtered' ? 'filtered' : 'all',
+        });
+        latest.setLastDuplicateMethod(duplicateSettings.comparisonMode);
+        const count = pruned.stats?.duplicateVideoCount ?? 0;
+        const pending = pruned.stats?.verification?.pending ?? 0;
+        latest.pushToast({
+          title: count > 0 ? 'Duplicates found' : 'No duplicates found',
+          detail: `${count > 0 ? `${pruned.stats?.groupCount ?? 0} duplicate groups detected.` : 'No mostly identical videos matched.'}${pending > 0 ? ` ${describeUncheckedNearMisses(pending)}.` : ''}`,
+          kind: count > 0 ? 'success' : 'info',
+          ...(pending > 0 ? { actionLabel: 'Check them', action: () => void findDuplicates({ restart: true, checkAllNearMisses: true }) } : {}),
+        });
+      } else if (result.status === 'cancelled') {
+        latest.clearQueuedActions();
+        latest.pushToast({ title: 'Duplicate detection cancelled', kind: 'info' });
+      } else {
+        latest.pushToast({ title: 'Duplicate detection failed', detail: result.error ?? 'Unexpected error.', kind: 'error' });
+      }
+    } finally {
+      if (duplicateRunId === duplicateRunIdCounter) {
+        useStore.getState().setIsFindingDuplicates(false);
+      }
+    }
+  };
+
+  const findDuplicates = async ({ restart = false, checkAllNearMisses = false }: { restart?: boolean; checkAllNearMisses?: boolean } = {}) => {
+    const state = useStore.getState();
+    const duplicateSettings = state.settings.duplicates;
+    if (!window.electronAPI || state.videos.length < 2 || !duplicateSettings.enabled) return;
+    if (restart && !state.isGenerating) {
+      await runFindDuplicates({ restart: true, checkAllNearMisses });
+      return;
+    }
+    const activeLabel = describeActiveProcessing({
+      isGenerating: state.isGenerating,
+      genPhase: state.genProgress.phase,
+      isFindingDuplicates: state.isFindingDuplicates,
+      duplicateStage: state.duplicateProgress?.stage,
+      isVerifying: state.isVerifying,
+    });
+    if (activeLabel) {
+      if (!checkAllNearMisses && state.isFindingDuplicates && !isPartialClipsRunning(state.isFindingDuplicates, state.duplicateProgress?.stage)) {
+        state.pushToast({
+          title: 'Duplicate detection is already running',
+          kind: 'info',
+          dedupeKey: 'duplicates-already-running',
+        });
+        return;
+      }
+      const verifyingOnly = !state.isGenerating && !state.isFindingDuplicates && state.isVerifying;
+      requestQueueAction(
+        {
+          kind: 'find-duplicates',
+          ...(checkAllNearMisses ? { checkAllNearMisses: true } : {}),
+          ...(verifyingOnly ? { waitForVerify: true } : {}),
+        },
+        activeLabel,
+        verifyingOnly ? () => void runFindDuplicates({ restart, checkAllNearMisses }) : undefined,
+      );
+      return;
+    }
+    await runFindDuplicates({ restart, checkAllNearMisses });
+  };
+
+  const runFindPartialClips = async () => {
+    const state = useStore.getState();
+    const duplicateSettings = state.settings.duplicates;
+    if (!window.electronAPI?.findPartialClips || state.videos.length < 2 || state.isFindingDuplicates || duplicateSettings.partialClips === 'off') return;
+    const scope = duplicateSettings.defaultScope === 'filtered' ? 'filtered' : 'all';
+    const scopeVideos = scope === 'filtered' ? state.filteredVideos : state.videos;
+    if (scopeVideos.length < 2) {
+      state.pushToast({ title: 'Not enough videos', detail: 'Finding partial clips needs at least two videos in scope.', kind: 'warning' });
+      return;
+    }
+    const skipPairKeys = state.duplicateGroups.flatMap((group) => group.videoIds.flatMap((aId, i) => (
+      group.videoIds.slice(i + 1).map((bId) => (aId < bId ? `${aId}|${bId}` : `${bId}|${aId}`))
+    )));
+    const runId = ++duplicateRunIdCounter;
+    state.setIsFindingDuplicates(true);
+    state.setDuplicateProgress({ stage: 'Reading sound', current: 0, total: scopeVideos.length });
+    try {
+      const result = await window.electronAPI.findPartialClips(scopeVideos, {
+        settings: duplicateSettings,
+        skipPairKeys,
+        skipPairsSettingsKey: state.duplicateRun?.settingsKey,
+      });
+      if (runId !== duplicateRunIdCounter) return;
+      const latest = useStore.getState();
+      if (result.status === 'ok') {
+        const activeIds = new Set(latest.videos.map((video) => video.id));
+        if (activeIds.size === 0) return;
+        const clips = (result.clips ?? []).filter((clip) => activeIds.has(clip.aId) && activeIds.has(clip.bId));
+        latest.applyPartialClips(
+          clips,
+          { videos: scopeVideos.filter((video) => activeIds.has(video.id)), scope, settingsKey: result.settingsKey },
+          result.stats?.commonSoundVideos ?? 0,
+        );
+        const entries = mergeClipsByDuplicateGroup(clips, useStore.getState().duplicateGroups);
+        const partial = entries.filter((entry) => entry.primary.relation === 'partial').length;
+        const soundOnly = entries.length - partial;
+        latest.pushToast({
+          title: partial > 0 ? 'Partial clips found' : 'No partial clips found',
+          detail: `${partial} ${partial === 1 ? 'video contains' : 'videos contain'} part of another; ${soundOnly} other ${soundOnly === 1 ? 'pair shares' : 'pairs share'} sound.`,
+          kind: partial > 0 ? 'success' : 'info',
+        });
+      } else if (result.status === 'cancelled') {
+        latest.clearQueuedActions();
+        latest.pushToast({ title: 'Finding partial clips cancelled', detail: 'The sound read so far is kept for the next time.', kind: 'info' });
+      } else {
+        latest.pushToast({ title: 'Finding partial clips failed', detail: result.error ?? 'Unexpected error.', kind: 'error' });
+      }
+    } finally {
+      if (runId === duplicateRunIdCounter) {
+        useStore.getState().setIsFindingDuplicates(false);
+      }
+    }
+  };
+
+  const findPartialClips = async () => {
+    const state = useStore.getState();
+    const duplicateSettings = state.settings.duplicates;
+    if (!window.electronAPI?.findPartialClips || state.videos.length < 2 || duplicateSettings.partialClips === 'off') return;
+    const activeLabel = describeActiveProcessing({
+      isGenerating: state.isGenerating,
+      genPhase: state.genProgress.phase,
+      isFindingDuplicates: state.isFindingDuplicates,
+      duplicateStage: state.duplicateProgress?.stage,
+      isVerifying: state.isVerifying,
+    });
+    if (activeLabel) {
+      if (isPartialClipsRunning(state.isFindingDuplicates, state.duplicateProgress?.stage)) return;
+      const verifyingOnly = !state.isGenerating && !state.isFindingDuplicates && state.isVerifying;
+      requestQueueAction(
+        {
+          kind: 'find-partial-clips',
+          ...(verifyingOnly ? { waitForVerify: true } : {}),
+        },
+        activeLabel,
+        verifyingOnly ? () => void runFindPartialClips() : undefined,
+      );
+      return;
+    }
+    await runFindPartialClips();
+  };
+
+  const runSwitchDuplicateMethod = (comparisonMode: DuplicateComparisonMode, previousMode?: DuplicateComparisonMode) => {
+    const applyMethod = (nextMode: DuplicateComparisonMode) => {
+      const current = useStore.getState();
+      current.updateSettings({ duplicates: { ...current.settings.duplicates, comparisonMode: nextMode } });
+      current.saveSettings().catch(() => useStore.getState().pushToast({
+        title: 'Duplicate method not saved',
+        detail: 'It applies until VideoCull closes.',
+        kind: 'warning',
+      }));
+      void runFindDuplicates({ restart: true });
+    };
+    applyMethod(comparisonMode);
+    useStore.getState().pushToast({
+      title: `Finding duplicates with ${DUPLICATE_METHOD_NAMES[comparisonMode]}`,
+      detail: 'Saved as the method in Duplicate Settings.',
+      kind: 'info',
+      ...(previousMode && previousMode !== comparisonMode ? {
+        actionLabel: 'Undo',
+        action: () => {
+          const current = useStore.getState();
+          const verifyingOnly = !current.isGenerating && !current.isFindingDuplicates && current.isVerifying;
+          if (current.isGenerating || isPartialClipsRunning(current.isFindingDuplicates, current.duplicateProgress?.stage) || verifyingOnly) {
+            const activeLabel = describeActiveProcessing({
+              isGenerating: current.isGenerating,
+              genPhase: current.genProgress.phase,
+              isFindingDuplicates: current.isFindingDuplicates,
+              duplicateStage: current.duplicateProgress?.stage,
+              isVerifying: current.isVerifying,
+            });
+            if (activeLabel) {
+              requestQueueAction(
+                {
+                  kind: 'switch-duplicate-method',
+                  comparisonMode: previousMode,
+                  ...(verifyingOnly ? { waitForVerify: true } : {}),
+                },
+                activeLabel,
+                verifyingOnly ? () => applyMethod(previousMode) : undefined,
+              );
+              return;
+            }
+          }
+          applyMethod(previousMode);
+        },
+      } : {}),
+    });
+  };
+
+  const switchDuplicateMethod = () => {
+    const state = useStore.getState();
+    if (state.videos.length < 2 || !state.settings.duplicates.enabled) {
+      state.pushToast({
+        title: 'Duplicate detection unavailable',
+        detail: 'It needs at least two videos, duplicate detection enabled and finished metadata.',
+        kind: 'info',
+        dedupeKey: 'duplicates-switch-unavailable',
+      });
+      return;
+    }
+    const previous = state.lastDuplicateMethod ?? state.settings.duplicates.comparisonMode;
+    const next = otherDuplicateMethod(state);
+    if (state.isGenerating || isPartialClipsRunning(state.isFindingDuplicates, state.duplicateProgress?.stage) || (!state.isFindingDuplicates && state.isVerifying)) {
+      const activeLabel = describeActiveProcessing({
+        isGenerating: state.isGenerating,
+        genPhase: state.genProgress.phase,
+        isFindingDuplicates: state.isFindingDuplicates,
+        duplicateStage: state.duplicateProgress?.stage,
+        isVerifying: state.isVerifying,
+      });
+      if (activeLabel) {
+        const verifyingOnly = !state.isGenerating && !state.isFindingDuplicates && state.isVerifying;
+        requestQueueAction(
+          {
+            kind: 'switch-duplicate-method',
+            comparisonMode: next,
+            ...(verifyingOnly ? { waitForVerify: true } : {}),
+          },
+          activeLabel,
+          verifyingOnly ? () => runSwitchDuplicateMethod(next, previous) : undefined,
+        );
+        return;
+      }
+    }
+    runSwitchDuplicateMethod(next, previous);
+  };
+
+  const scanDirectories = async (
+    dirPaths: string[],
+    options: { preserveExisting?: boolean } = {},
+  ) => {
+    if (!window.electronAPI || dirPaths.length === 0) return;
+    const preserveExisting = options.preserveExisting === true;
+    await window.electronAPI.cancelGeneration();
+    duplicateRunIdCounter += 1;
+    await window.electronAPI.cancelDuplicateDetection();
+    const initialState = useStore.getState();
+    if (!preserveExisting) {
+      const clearedCount = initialState.queuedActions.length;
+      initialState.clearQueuedActions();
+      callbacks.onClearQueueConfirm();
+      if (clearedCount > 0) {
+        initialState.pushToast({
+          title: 'Queue cleared',
+          detail: `Cleared ${clearedCount} queued ${clearedCount === 1 ? 'action' : 'actions'} because a new scan started.`,
+          kind: 'info',
+          dedupeKey: 'queue-cleared-scan',
+        });
+      }
+      await window.electronAPI.resetLoadedDirectories();
+    }
+
+    const scanId = ++scanIdCounter;
+    const storeNow = useStore.getState();
+    const { includeSubfolders, settings } = storeNow;
+    const thumbsPerVideo = settings.thumbsPerVideo;
+    const skipIntroDelaySecs = settings.skipIntroDelaySecs;
+    const singleThumbnailBelowSecs = settings.singleThumbnailBelowSecs ?? 10;
+
+    storeNow.setIsScanning(true);
+    storeNow.setIsVerifying(false);
+    storeNow.setIsGenerating(false);
+    storeNow.setIsFindingDuplicates(false);
+    storeNow.setScanProgress({ found: 0, currentFile: '', opening: true });
+
+    const folderLabel = dirPaths.length === 1 ? formatRecentPath(dirPaths[0]) : `${dirPaths.length} folders`;
+    const expectedThumbCount = (v: Video) => expectedThumbnailCountForDuration(
+      v.durationSecs,
+      thumbsPerVideo,
+      skipIntroDelaySecs,
+      singleThumbnailBelowSecs,
+    );
+    const normalizeVideoThumbs = (video: Video) => ({
+      ...video,
+      thumbnails: video.thumbnails?.slice(0, thumbsPerVideo) ?? [],
+      thumbSeekSecs: video.thumbSeekSecs?.slice(0, thumbsPerVideo),
+      compatible: detectVideoCompatibility(video.containerFormat, video.videoCodec, video.path),
+    });
+    const uniqueByPath = (groups: Array<{ dirPath: string; videos: Video[] }>, seenVideoPaths: Set<string>) => groups.map((group) => ({
+      ...group,
+      videos: group.videos.filter((video) => {
+        const normalizedPath = normalizeFolder(video.path);
+        if (seenVideoPaths.has(normalizedPath)) return false;
+        seenVideoPaths.add(normalizedPath);
+        return true;
+      }),
+    }));
+
+    async function processLoadedVideos(groups: Array<{ dirPath: string; videos: Video[] }>) {
+      const groupVideos = groups.flatMap((group) => group.videos);
+      const needsThumbnails = (v: Video) => (
+        !hasRecentMetadataFailure(v) &&
+        (!v.thumbnails || thumbnailSetIncomplete(v.thumbnails.length, expectedThumbCount(v)))
+      );
+      const metadataTasks = groupVideos.filter(needsMetadataRefresh);
+      if (metadataTasks.length > 0) {
+        let completedTasks = 0;
+        genProgressBase = 0;
+        genProgressTotal = metadataTasks.length;
+        genProgressPhase = 'metadata';
+        useStore.getState().setIsGenerating(true);
+        useStore.getState().setGenProgress({ current: 0, total: metadataTasks.length, phase: 'metadata' });
+        for (const group of groups) {
+          const needMetadata = group.videos.filter(needsMetadataRefresh);
+          if (needMetadata.length === 0) continue;
+          genProgressBase = completedTasks;
+          await window.electronAPI.processMetadata(needMetadata.map(toMediaProbeInput), group.dirPath);
+          completedTasks += needMetadata.length;
+          if (scanId === scanIdCounter) {
+            useStore.getState().setGenProgress({ current: completedTasks, total: metadataTasks.length, phase: 'metadata' });
+          }
+        }
+      }
+      const scannedVideoIds = new Set(groupVideos.map((video) => video.id));
+      const videosAfterMetadata = useStore.getState().videos;
+      const unreadableCount = videosAfterMetadata.filter((video) => scannedVideoIds.has(video.id) && hasRecentMetadataFailure(video)).length;
+      if (unreadableCount > 0 && scanId === scanIdCounter) {
+        useStore.getState().pushToast({
+          title: 'Some videos could not be read',
+          detail: `No new previews for ${unreadableCount} ${unreadableCount === 1 ? 'video' : 'videos'}. To try again, use Regenerate Thumbnails and Metadata.`,
+          kind: 'warning',
+          dedupeKey: `scan-unreadable:${dirPaths.join('|')}`,
+          durationMs: 8000,
+        });
+      }
+      const thumbnailTasks = videosAfterMetadata.filter((video) => (
+        scannedVideoIds.has(video.id) && needsThumbnails(video)
+      ));
+      if (metadataTasks.length > 0 && thumbnailTasks.length === 0 && scanId === scanIdCounter) {
+        useStore.getState().setIsGenerating(false);
+      }
+      if (thumbnailTasks.length > 0) {
+        const thumbnailTaskIds = new Set(thumbnailTasks.map((v) => v.id));
+        const rebuiltCount = thumbnailTasks.filter((v) => (v.thumbnails?.length ?? 0) > 0).length;
+        const createdCount = thumbnailTasks.length - rebuiltCount;
+        let completedTasks = 0;
+        genProgressBase = 0;
+        genProgressTotal = thumbnailTasks.length;
+        genProgressPhase = 'thumbnails';
+        useStore.getState().setIsGenerating(true);
+        useStore.getState().setGenProgress({ current: 0, total: thumbnailTasks.length, phase: 'thumbnails' });
+        const groupsAfterMetadata = groupVideosByLoadedRoot(thumbnailTasks, dirPaths, dirPaths[0] ?? null);
+        for (const [root, videosForRoot] of groupsAfterMetadata) {
+          genProgressBase = completedTasks;
+          await window.electronAPI.generateThumbnails(videosForRoot, root);
+          completedTasks += videosForRoot.length;
+          if (scanId === scanIdCounter) {
+            useStore.getState().setGenProgress({ current: completedTasks, total: thumbnailTasks.length, phase: 'thumbnails' });
+          }
+        }
+        if (scanId === scanIdCounter) {
+          useStore.getState().setIsGenerating(false);
+          const currentVideos = useStore.getState().videos;
+          const stillIncomplete = currentVideos.filter((v) => (
+            thumbnailTaskIds.has(v.id) &&
+            (!v.thumbnails || thumbnailSetIncomplete(v.thumbnails.length, expectedThumbCount(v)))
+          )).length;
+          useStore.getState().pushToast(stillIncomplete > 0
+            ? {
+              title: 'Some thumbnails failed',
+              detail: `${stillIncomplete} ${stillIncomplete === 1 ? 'video still has' : 'videos still have'} fewer than ${thumbsPerVideo} frames.`,
+              kind: 'warning',
+              dedupeKey: `thumbs-incomplete:${dirPaths.join('|')}`,
+            }
+            : {
+              title: createdCount > 0 && rebuiltCount === 0 ? 'Thumbnails created' : 'Thumbnails updated',
+              detail: describeThumbnailWork(createdCount, rebuiltCount, thumbsPerVideo),
+              kind: 'success',
+              dedupeKey: `thumbs-updated:${dirPaths.join('|')}`,
+            });
+        }
+      }
+    }
+
+    try {
+      let cachedCount = 0;
+      const offlineFolders: string[] = [];
+      const incompleteFolders: string[] = [];
+      let cachedProcessing = Promise.resolve();
+      const cachedGroups = [];
+      for (const dirPath of dirPaths) {
+        const cached: { videos: Video[]; reachable?: boolean } = await window.electronAPI
+          .loadCachedFolder(dirPath, includeSubfolders)
+          .catch(() => ({ videos: [] }));
+        const offline = cached.reachable === false && cached.videos.length > 0;
+        if (offline) offlineFolders.push(dirPath);
+        cachedGroups.push({
+          dirPath,
+          videos: cached.videos.map((video) => ({ ...normalizeVideoThumbs(video), ...(offline ? { offline: true } : {}) })),
+        });
+      }
+      if (scanId !== scanIdCounter) return;
+      useStore.getState().setScanProgress({ found: 0, currentFile: '' });
+      const existingVideos = preserveExisting ? useStore.getState().videos : [];
+      const uniqueCachedGroups = uniqueByPath(
+        cachedGroups,
+        new Set(existingVideos.map((video) => normalizeFolder(video.path))),
+      );
+      const cachedVideos = uniqueCachedGroups.flatMap((group) => group.videos);
+      cachedCount = cachedVideos.length;
+      if (cachedCount > 0) {
+        useStore.getState().setVideos(
+          preserveExisting ? [...existingVideos, ...cachedVideos] : cachedVideos,
+          preserveExisting ? { keepView: true } : undefined,
+        );
+        useStore.getState().setIsScanning(false);
+        const hasReachableFolder = dirPaths.some((dirPath) => !offlineFolders.includes(dirPath));
+        if (hasReachableFolder) {
+          useStore.getState().setIsVerifying(true);
+          useStore.getState().pushToast({
+            title: dirPaths.length === 1 ? 'Folder loaded' : 'Folders loaded',
+            detail: `${cachedCount} ${cachedCount === 1 ? 'video' : 'videos'} from the last visit. Checking ${folderLabel} for changes.`,
+            kind: 'success',
+            dedupeKey: `scan-loaded:${dirPaths.join('|')}`,
+          });
+        }
+        const reachableGroups = uniqueCachedGroups.filter((group) => !offlineFolders.includes(group.dirPath));
+        cachedProcessing = processLoadedVideos(reachableGroups).catch((err) => {
+          console.warn('[app] Processing the cached videos failed:', err);
+        });
+      }
+
+      const scannedGroups = [];
+      const scanSummaries: ScanSummary[] = [];
+      for (const dirPath of dirPaths) {
+        if (offlineFolders.includes(dirPath)) continue;
+        let scanResult;
+        try {
+          scanResult = normalizeScanResult(await window.electronAPI.scanDirectory(dirPath, includeSubfolders));
+        } catch (err) {
+          const unreachable = err instanceof Error && err.message.includes('Invalid directory path');
+          if (cachedCount === 0 || scanId !== scanIdCounter || !unreachable) throw err;
+          console.warn('[app] Folder could not be reached; showing its videos from the cache:', dirPath);
+          offlineFolders.push(dirPath);
+          continue;
+        }
+        scannedGroups.push({ dirPath, videos: scanResult.videos });
+        if (scanResult.summary) scanSummaries.push(scanResult.summary);
+        offlineFolders.push(...(scanResult.offlineFolders ?? []));
+        incompleteFolders.push(...(scanResult.incompleteFolders ?? []));
+      }
+      if (scanId !== scanIdCounter) return;
+      const preservedVideos = preserveExisting
+        ? useStore.getState().videos.filter((video) => (
+          !dirPaths.some((rootPath) => isFolderInside(video.path, rootPath))
+        ))
+        : [];
+      const uniqueScannedGroups = uniqueByPath(scannedGroups, new Set(preservedVideos.map((video) => normalizeFolder(video.path))));
+      const normalizedGroups = uniqueScannedGroups.map((group) => {
+        const videos = group.videos.map(normalizeVideoThumbs);
+        const compatibilityChanged = videos.filter((video, index) => video.compatible !== group.videos[index].compatible);
+        return { ...group, videos, compatibilityChanged };
+      });
+      const normalizedVideos = normalizedGroups.flatMap((group) => group.videos);
+      let groupsToProcess: Array<{ dirPath: string; videos: Video[] }> = normalizedGroups;
+      let offlineCount = 0;
+      if (cachedCount > 0) {
+        const verified = mergeVerifiedScan(useStore.getState().videos, normalizedVideos, dirPaths, offlineFolders, incompleteFolders);
+        useStore.getState().setVideos(verified.videos, { keepView: true });
+        const freshIds = new Set(verified.fresh.map((video) => video.id));
+        groupsToProcess = normalizedGroups.map((group) => ({ ...group, videos: group.videos.filter((video) => freshIds.has(video.id)) }));
+        if (verified.fresh.length > 0 || verified.removedCount > 0) {
+          useStore.getState().pushToast({
+            title: 'Folders checked',
+            detail: `${verified.fresh.length} new or changed, ${verified.removedCount} no longer there.`,
+            kind: 'info',
+            dedupeKey: `scan-verified:${dirPaths.join('|')}`,
+          });
+        }
+        offlineCount = verified.offlineCount;
+        if (offlineCount > 0) {
+          useStore.getState().pushToast({
+            title: offlineFolders.length === 1 ? 'A folder is offline' : 'Some folders are offline',
+            detail: `${verified.offlineCount} ${verified.offlineCount === 1 ? 'video is' : 'videos are'} shown from the last visit, dimmed. Example: ${formatRecentPath(offlineFolders[0])}`,
+            kind: 'warning',
+            dedupeKey: `scan-offline:${dirPaths.join('|')}`,
+            durationMs: 8000,
+          });
+        }
+      } else {
+        useStore.getState().setVideos([...preservedVideos, ...normalizedVideos]);
+      }
+
+      await Promise.all(normalizedGroups
+        .filter((group) => group.compatibilityChanged.length > 0)
+        .map((group) => window.electronAPI.saveCacheAtomic(group.dirPath, group.compatibilityChanged)
+          .then((ok) => {
+            if (!ok) console.warn('[app] Compatibility update save was rejected:', group.dirPath);
+          })
+          .catch((err) => {
+            console.warn('[app] Failed to persist compatibility updates:', err);
+          })));
+
+      useStore.getState().setIsScanning(false);
+      if (cachedCount === 0) {
+        useStore.getState().pushToast({
+          title: dirPaths.length === 1 ? 'Folder loaded' : 'Folders loaded',
+          detail: `${normalizedVideos.length} ${normalizedVideos.length === 1 ? 'video' : 'videos'} found in ${folderLabel}.`,
+          kind: 'success',
+          dedupeKey: `scan-loaded:${dirPaths.join('|')}`,
+        });
+      }
+
+      const skippedDirectoryCount = scanSummaries.reduce((sum, summary) => sum + (summary.skippedDirectoryCount ?? 0), 0);
+      const skippedFileCount = scanSummaries.reduce((sum, summary) => sum + (summary.skippedFileCount ?? 0), 0);
+      if (skippedFileCount > 0) {
+        const sample = scanSummaries.flatMap((summary) => summary.skippedFileSamples ?? [])[0];
+        useStore.getState().pushToast({
+          title: 'Some files could not be read',
+          detail: `${skippedFileCount} ${skippedFileCount === 1 ? 'file' : 'files'} skipped; their saved decisions were kept.${sample ? ` Example: ${formatRecentPath(sample.path)}` : ''}`,
+          kind: 'warning',
+          dedupeKey: `scan-skipped-files:${dirPaths.join('|')}`,
+          durationMs: 8000,
+        });
+      }
+      if (skippedDirectoryCount > 0 && offlineCount === 0) {
+        const sample = scanSummaries.flatMap((summary) => summary.skippedDirectorySamples ?? [])[0];
+        useStore.getState().pushToast({
+          title: 'Some folders were skipped',
+          detail: `${skippedDirectoryCount} ${skippedDirectoryCount === 1 ? 'folder' : 'folders'} could not be scanned.${sample ? ` Example: ${formatRecentPath(sample.path)} (${sample.reason})` : ''}`,
+          kind: 'warning',
+          dedupeKey: `scan-skipped:${dirPaths.join('|')}`,
+          durationMs: 8000,
+        });
+      }
+
+      if (skippedDirectoryCount === 0 && skippedFileCount === 0 && offlineFolders.length === 0 && scanId === scanIdCounter) {
+        void useStore.getState().restoreDuplicateResults().then((status) => {
+          if (status !== 'outdated') return;
+          useStore.getState().pushToast({
+            title: 'Saved duplicate results cleared',
+            detail: 'Duplicate settings changed since they were found. Run duplicate detection again.',
+            kind: 'info',
+            dedupeKey: 'duplicate-results-outdated',
+          });
+        });
+      }
+
+      await cachedProcessing;
+      if (scanId !== scanIdCounter) return;
+      if (cachedCount > 0) useStore.getState().setIsVerifying(false);
+      await processLoadedVideos(groupsToProcess);
+
+      if (scanId === scanIdCounter) {
+        const latest = useStore.getState();
+        const duplicateConfig = latest.settings.duplicates;
+        const hasQueuedDuplicateRun = latest.queuedActions.some((action) => (
+          action.kind === 'find-duplicates' || action.kind === 'switch-duplicate-method'
+        ));
+        if (duplicateConfig.enabled && duplicateConfig.runAfterScan && window.electronAPI && offlineFolders.length === 0 && !latest.isFindingDuplicates && !hasQueuedDuplicateRun) {
+          const currentVideos = useStore.getState().videos;
+          if (currentVideos.length >= 2) {
+            const duplicateRunId = ++duplicateRunIdCounter;
+            useStore.getState().setIsFindingDuplicates(true);
+            useStore.getState().setDuplicateProgress({ stage: 'Preparing', current: 0, total: currentVideos.length });
+            const result = await window.electronAPI.findDuplicates(currentVideos, { settings: duplicateConfig });
+            if (scanId === scanIdCounter && duplicateRunId === duplicateRunIdCounter && result.status === 'ok') {
+              useStore.getState().applyDuplicateResult(result, { videos: currentVideos, scope: 'all' });
+              useStore.getState().setLastDuplicateMethod(duplicateConfig.comparisonMode);
+            }
+            if (duplicateRunId === duplicateRunIdCounter) {
+              useStore.getState().setIsFindingDuplicates(false);
+            }
+          }
+        }
+      }
+    } catch (err) {
+      if (scanId !== scanIdCounter) return;
+      console.error('Scan failed:', err);
+      const latest = useStore.getState();
+      latest.setIsScanning(false);
+      latest.setIsVerifying(false);
+      latest.setIsGenerating(false);
+      latest.setIsFindingDuplicates(false);
+      latest.pushToast({
+        title: 'Scan failed',
+        detail: dirPaths.length === 1 ? formatRecentPath(dirPaths[0]) : `${dirPaths.length} folders`,
+        kind: 'error',
+      });
+    }
+  };
+
+  const runRegenerateThumbnails = async (selectedVideos: Video[]) => {
+    const state = useStore.getState();
+    const activeDirectory = state.directory;
+    if (!window.electronAPI || !activeDirectory || selectedVideos.length === 0) return;
+
+    const { thumbsPerVideo, skipIntroDelaySecs } = state.settings;
+    const singleThumbnailBelowSecs = state.settings.singleThumbnailBelowSecs ?? 10;
+    const uniqueSelected = Array.from(new Map(selectedVideos.map((video) => [video.id, video])).values());
+    const selectedIds = new Set(uniqueSelected.map((video) => video.id));
+    const selectedGroups = groupVideosByLoadedRoot(
+      state.videos.filter((video) => selectedIds.has(video.id)),
+      state.directories,
+      activeDirectory,
+    );
+
+    const expectedThumbCount = (video: Video) => expectedThumbnailCountForDuration(
+      video.durationSecs,
+      thumbsPerVideo,
+      skipIntroDelaySecs,
+      singleThumbnailBelowSecs,
+    );
+
+    const countIncompleteSelected = () => useStore.getState().videos.filter((video) => (
+      selectedIds.has(video.id) &&
+      (!video.thumbnails || thumbnailSetIncomplete(video.thumbnails.length, expectedThumbCount(video)))
+    )).length;
+
+    genProgressBase = 0;
+    genProgressTotal = uniqueSelected.length;
+    genProgressPhase = 'thumbnails';
+    state.setIsGenerating(true);
+    state.setGenProgress({ current: 0, total: uniqueSelected.length, phase: 'thumbnails' });
+
+    try {
+      let completedGroups = 0;
+      for (const [root, videosForRoot] of selectedGroups) {
+        genProgressBase = completedGroups;
+        const ok = await window.electronAPI.generateThumbnails(videosForRoot, root, { force: true });
+        if (!ok) {
+          useStore.getState().pushToast({
+            title: 'Regeneration failed',
+            detail: `${videosForRoot.length} selected ${videosForRoot.length === 1 ? 'video was' : 'videos were'} not processed in ${formatRecentPath(root)}.`,
+            kind: 'error',
+            dedupeKey: `thumbs-regenerate-failed:${Array.from(selectedIds).join('|')}`,
+          });
+          return;
+        }
+        completedGroups += videosForRoot.length;
+        useStore.getState().setGenProgress({ current: completedGroups, total: uniqueSelected.length, phase: 'thumbnails' });
+      }
+
+      const incomplete = countIncompleteSelected();
+      useStore.getState().pushToast(incomplete > 0
+        ? {
+          title: 'Some thumbnails failed',
+          detail: `${incomplete} selected ${incomplete === 1 ? 'video still has' : 'videos still have'} fewer frames than expected.`,
+          kind: 'warning',
+          dedupeKey: `thumbs-regenerate-incomplete:${Array.from(selectedIds).join('|')}`,
+        }
+        : {
+          title: 'Thumbnails and metadata regenerated',
+          detail: `${uniqueSelected.length} selected ${uniqueSelected.length === 1 ? 'video was' : 'videos were'} rebuilt.`,
+          kind: 'success',
+          dedupeKey: `thumbs-regenerated:${Array.from(selectedIds).join('|')}`,
+        });
+    } catch (err) {
+      console.error('Thumbnail regeneration failed:', err);
+      useStore.getState().pushToast({
+        title: 'Regeneration failed',
+        detail: `${uniqueSelected.length} selected ${uniqueSelected.length === 1 ? 'video was' : 'videos were'} not processed.`,
+        kind: 'error',
+      });
+    } finally {
+      useStore.getState().setIsGenerating(false);
+      genProgressBase = 0;
+      genProgressTotal = 0;
+    }
+  };
+
+  const regenerateThumbnails = async (selectedVideos: Video[]) => {
+    const state = useStore.getState();
+    const uniqueSelected = Array.from(new Map(selectedVideos.map((video) => [video.id, video])).values());
+    if (!window.electronAPI || !state.directory || uniqueSelected.length === 0) return;
+
+    const activeLabel = describeActiveProcessing({
+      isGenerating: state.isGenerating,
+      genPhase: state.genProgress.phase,
+      isFindingDuplicates: state.isFindingDuplicates,
+      duplicateStage: state.duplicateProgress?.stage,
+      isVerifying: state.isVerifying,
+    });
+
+    if (!state.isGenerating && (state.isFindingDuplicates || state.isVerifying)) {
+      if (uniqueSelected.length <= SMALL_REGENERATE_PARALLEL_LIMIT) {
+        await runRegenerateThumbnails(uniqueSelected);
+        return;
+      }
+      const verifyingOnly = !state.isFindingDuplicates && state.isVerifying;
+      requestQueueAction(
+        {
+          kind: 'regenerate-thumbnails',
+          videoIds: uniqueSelected.map((video) => video.id),
+          ...(verifyingOnly ? { waitForVerify: true } : {}),
+        },
+        activeLabel ?? 'Duplicate detection',
+        () => void runRegenerateThumbnails(uniqueSelected),
+      );
+      return;
+    }
+
+    if (state.isGenerating && activeLabel) {
+      requestQueueAction(
+        { kind: 'regenerate-thumbnails', videoIds: uniqueSelected.map((video) => video.id) },
+        activeLabel,
+      );
+      return;
+    }
+
+    await runRegenerateThumbnails(uniqueSelected);
+  };
+
+  const closeSession = () => {
+    scanIdCounter += 1;
+    duplicateRunIdCounter += 1;
+    const state = useStore.getState();
+    state.clearQueuedActions();
+    callbacks.onClearQueueConfirm();
+    state.setIsScanning(false);
+    state.setIsVerifying(false);
+    state.setIsGenerating(false);
+    state.setScanProgress({ found: 0, currentFile: '' });
+    state.setGenProgress({ current: 0, total: 0 });
+    void (async () => {
+      try {
+        await useStore.getState().setDirectory(null);
+        await window.electronAPI?.cancelGeneration();
+        await window.electronAPI?.cancelDuplicateDetection();
+        await window.electronAPI?.resetLoadedDirectories();
+      } catch (err) {
+        console.warn('[app] Failed to finish session cleanup:', err);
+      }
+    })();
+    state.pushToast({
+      title: 'Session closed',
+      detail: 'Loaded folders and generated work were cancelled.',
+      kind: 'info',
+    });
+  };
+
+  const exportReport = async () => {
+    if (!window.electronAPI) return;
+    const state = useStore.getState();
+    if (!state.directory || state.videos.length === 0 || state.isScanning) return;
+
+    const scope = await window.electronAPI.chooseReportScope();
+    if (!scope) return;
+
+    const payload = scope === 'filtered' ? state.filteredVideos : state.videos;
+    if (payload.length === 0) {
+      state.pushToast({
+        title: 'Nothing to export',
+        detail: scope === 'filtered' ? 'No videos match the current filters.' : 'No videos are loaded.',
+        kind: 'warning',
+        dedupeKey: `export-empty:${scope}`,
+      });
+      return;
+    }
+
+    const roots = state.directories.length > 0 ? state.directories : [state.directory];
+    const result = await window.electronAPI.exportReport(payload, roots);
+    if (result === 'saved') {
+      state.pushToast({
+        title: 'Report exported',
+        detail: `${payload.length} ${payload.length === 1 ? 'video' : 'videos'} included.`,
+        kind: 'success',
+        dedupeKey: `export-saved:${scope}:${payload.length}`,
+      });
+    } else if (result === 'error') {
+      state.pushToast({
+        title: 'Export failed',
+        detail: 'The report could not be written.',
+        kind: 'error',
+      });
+    }
+  };
+
+  const drainQueuedActions = () => {
+    const currentState = useStore.getState();
+    if (currentState.isGenerating || currentState.isFindingDuplicates || currentState.isScanning || currentState.queuedActions.length === 0 || drainingQueue) {
+      return;
+    }
+    drainingQueue = true;
+    try {
+      while (true) {
+        const current = useStore.getState();
+        if (current.isGenerating || current.isFindingDuplicates || current.isScanning) break;
+        const head = current.queuedActions[0];
+        if (!head) break;
+        if (head.waitForVerify && current.isVerifying) break;
+        const next = current.shiftQueuedAction();
+        if (!next) break;
+        if (next.kind === 'find-duplicates') {
+          void runFindDuplicates({ checkAllNearMisses: next.checkAllNearMisses });
+        } else if (next.kind === 'switch-duplicate-method') {
+          const prev = current.lastDuplicateMethod ?? current.settings.duplicates.comparisonMode;
+          runSwitchDuplicateMethod(next.comparisonMode, prev);
+        } else if (next.kind === 'find-partial-clips') {
+          void runFindPartialClips();
+        } else if (next.kind === 'regenerate-thumbnails') {
+          const resolved = next.videoIds
+            .map((id) => current.videosById[id] ?? current.videos.find((v) => v.id === id))
+            .filter((video): video is Video => Boolean(video));
+          if (resolved.length > 0) {
+            void runRegenerateThumbnails(resolved);
+          }
+        }
+        const after = useStore.getState();
+        if (after.isGenerating || after.isFindingDuplicates) break;
+      }
+    } finally {
+      drainingQueue = false;
+    }
+  };
+
+  return {
+    getGenProgressMeta,
+    applyMediaBatch,
+    scanDirectories,
+    findDuplicates,
+    runFindDuplicates,
+    findPartialClips,
+    runFindPartialClips,
+    switchDuplicateMethod,
+    regenerateThumbnails,
+    closeSession,
+    exportReport,
+    drainQueuedActions,
+  };
+}

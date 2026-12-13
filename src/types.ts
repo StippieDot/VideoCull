@@ -616,6 +616,7 @@ export interface VideoStore {
 
   // Videos
   videos: Video[];
+  videosById: Record<string, Video>;
   filteredVideos: Video[];
 
   // Scanning
