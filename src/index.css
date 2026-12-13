@@ -8,15 +8,14 @@
 :root {
   color-scheme: dark;
 
-  /* Cinematic Glass Backgrounds */
+  /* Darkroom Surfaces */
   --bg-app: #08080d;
   --bg-app-rgb: 3, 2, 8;
-  
-  /* Solid Surfaces - Removed aggressive glass for clarity */
-  --bg-surface: #100f1c; /* Solid deep surface */
+
+  --bg-surface: #100f1c;
   --bg-surface-hover: #1c1a2e;
   --bg-surface-active: #24223d;
-  --bg-sidebar: rgba(12, 10, 20, 0.65); /* Translucent dark sidebar */
+  --bg-sidebar: rgba(12, 10, 20, 0.65);
   --bg-secondary: #171525;
   --bg-elevated: #171525;
   --bg-subtle: rgba(255, 255, 255, 0.025);
@@ -31,16 +30,16 @@
   --media-bg: #0a0a12;
   --media-overlay: rgba(0, 0, 0, 0.58);
   --media-text: #ffffff;
-  
+
   /* Borders */
   --border: rgba(255, 255, 255, 0.08);
-  --border-hover: rgba(144, 128, 255, 0.3); /* Slight purple tint on hover borders */
-  --border-active: rgba(144, 128, 255, 0.6);
+  --border-hover: rgba(168, 146, 252, 0.34);
+  --border-active: rgba(150, 122, 246, 0.64);
   --border-color: var(--border);
   --border-strong: rgba(255, 255, 255, 0.16);
 
-  /* Elevation / Glow */
-  --glass-glow: inset 0 1px 0 rgba(255, 255, 255, 0.1), inset 0 -1px 4px rgba(124, 109, 240, 0.15);
+  /* Elevation */
+  --glass-glow: 0 0 #0000;
   --glass-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.5);
   --blur-md: blur(24px);
   /* Brighter than --border, which almost vanishes against the dark background. */
@@ -48,35 +47,35 @@
   --scrollbar-thumb-hover: rgba(255, 255, 255, 0.24);
   --blur-lg: blur(48px);
   --blur-sm: blur(12px);
-  
+
   /* Accent */
-  --accent: #8b7af0; /* Vivid, energetic indigo */
-  --accent-hover: #a596f7;
-  --accent-glow: 0 0 16px rgba(139, 122, 240, 0.4);
-  --accent-dim: rgba(139, 122, 240, 0.15);
-  --selection-bg: rgba(139, 122, 240, 0.55);
-  --accent-gradient: linear-gradient(135deg, #7c6df0 0%, #b35df2 100%);
+  --accent: #967af6;
+  --accent-hover: #ae96fa;
+  --accent-glow: 0 0 #0000;
+  --accent-dim: rgba(150, 122, 246, 0.16);
+  --selection-bg: rgba(150, 122, 246, 0.48);
+  --accent-gradient: linear-gradient(135deg, #866ef2 0%, #b478f8 100%);
 
   /* Status Badging */
-  --color-keep: #00fa9a; /* More neon/vibrant */
+  --color-keep: #00fa9a;
   --color-keep-dim: rgba(0, 250, 154, 0.15);
-  --color-keep-glow: 0 0 20px rgba(0, 250, 154, 0.3);
+  --color-keep-glow: 0 0 #0000;
   --color-delete: #ff4757;
   --color-delete-dim: rgba(255, 71, 87, 0.15);
-  --color-delete-glow: 0 0 20px rgba(255, 71, 87, 0.3);
+  --color-delete-glow: 0 0 #0000;
   --color-skip: #f59e0b;
   --color-skip-dim: rgba(245, 158, 11, 0.14);
-  --color-skip-glow: 0 0 18px rgba(245, 158, 11, 0.28);
-  --color-pending: rgba(255, 255, 255, 0.4);
+  --color-skip-glow: 0 0 #0000;
+  --color-pending: rgba(255, 255, 255, 0.56);
   --color-pending-dim: rgba(255, 255, 255, 0.05);
 
   /* Typography */
   --text-primary: #ffffff;
   --text-secondary: rgba(255, 255, 255, 0.65);
-  --text-tertiary: rgba(255, 255, 255, 0.4);
+  --text-tertiary: rgba(255, 255, 255, 0.56);
   --text-on-accent: #ffffff;
   --text-on-keep: #00150d;
-  --text-placeholder: rgba(255, 255, 255, 0.4);
+  --text-placeholder: rgba(255, 255, 255, 0.54);
   /* Matches --text-secondary; data URIs cannot read CSS variables. */
   --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23ffffff' stroke-opacity='0.65' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5'/%3E%3C/svg%3E");
 
@@ -119,38 +118,38 @@
   --bg-hover-danger: rgba(205, 42, 66, 0.1);
 
   --border: rgba(30, 27, 52, 0.18);
-  --border-hover: rgba(103, 86, 209, 0.44);
-  --border-active: rgba(103, 86, 209, 0.68);
+  --border-hover: rgba(116, 92, 224, 0.42);
+  --border-active: rgba(116, 92, 224, 0.66);
   --border-strong: rgba(30, 27, 52, 0.28);
 
   --scrollbar-thumb: var(--border);
   --scrollbar-thumb-hover: var(--border-hover);
-  --glass-glow: inset 0 1px 0 rgba(255, 255, 255, 0.8), inset 0 -1px 3px rgba(103, 86, 209, 0.08);
+  --glass-glow: 0 0 #0000;
   --glass-shadow: 0 8px 28px rgba(35, 29, 66, 0.12);
 
-  --accent: #6756d1;
-  --accent-hover: #5847c2;
-  --accent-glow: 0 0 14px rgba(103, 86, 209, 0.22);
-  --accent-dim: rgba(103, 86, 209, 0.12);
-  --selection-bg: rgba(103, 86, 209, 0.30);
-  --accent-gradient: linear-gradient(135deg, #6756d1 0%, #9748c0 100%);
+  --accent: #6b52dc;
+  --accent-hover: #5a42cb;
+  --accent-glow: 0 0 #0000;
+  --accent-dim: rgba(107, 82, 220, 0.12);
+  --selection-bg: rgba(107, 82, 220, 0.28);
+  --accent-gradient: linear-gradient(135deg, #6b52dc 0%, #9b52e0 100%);
 
   --color-keep: #087f57;
   --color-keep-dim: rgba(8, 127, 87, 0.11);
-  --color-keep-glow: 0 0 16px rgba(8, 127, 87, 0.16);
+  --color-keep-glow: 0 0 #0000;
   --color-delete: #ce3048;
   --color-delete-dim: rgba(206, 48, 72, 0.1);
-  --color-delete-glow: 0 0 16px rgba(206, 48, 72, 0.15);
+  --color-delete-glow: 0 0 #0000;
   --color-skip: #a76400;
   --color-skip-dim: rgba(167, 100, 0, 0.11);
-  --color-skip-glow: 0 0 14px rgba(167, 100, 0, 0.14);
-  --color-pending: rgba(30, 27, 52, 0.6);
+  --color-skip-glow: 0 0 #0000;
+  --color-pending: rgba(30, 27, 52, 0.65);
   --color-pending-dim: rgba(30, 27, 52, 0.045);
 
   --text-primary: #211e31;
   --text-secondary: rgba(33, 30, 49, 0.76);
-  --text-tertiary: rgba(33, 30, 49, 0.56);
-  --text-placeholder: rgba(33, 30, 49, 0.5);
+  --text-tertiary: rgba(33, 30, 49, 0.64);
+  --text-placeholder: rgba(33, 30, 49, 0.62);
   --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23211e31' stroke-opacity='0.76' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5'/%3E%3C/svg%3E");
   --text-on-keep: #ffffff;
 

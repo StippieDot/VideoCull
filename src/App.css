@@ -83,12 +83,12 @@
 
 @keyframes dragPulseInner {
   from { transform: scale(1); box-shadow: var(--shadow-lg); }
-  to { transform: scale(1.02); box-shadow: 0 16px 54px rgba(0, 0, 0, 0.7), 0 0 24px rgba(139, 122, 240, 0.25); }
+  to { transform: scale(1.02); box-shadow: var(--shadow-lg), 0 0 0 2px var(--accent-dim); }
 }
 
 @keyframes dragPulseOutline {
-  from { outline-color: rgba(144, 128, 255, 0.45); }
-  to { outline-color: rgba(144, 128, 255, 0.85); }
+  from { outline-color: var(--border-hover); }
+  to { outline-color: var(--border-active); }
 }
 
 /* ── Folder Choice Modal ───────────────────────────────────────────── */

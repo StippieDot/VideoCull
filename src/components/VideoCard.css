@@ -21,13 +21,13 @@
 /* Status Borders */
 .card-keep {
   border-color: var(--color-keep) !important;
-  box-shadow: 0 0 0 1px rgba(0, 250, 154, 0.2), var(--shadow-sm);
-  background: linear-gradient(180deg, rgba(0, 250, 154, 0.05), var(--bg-surface));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-keep) 24%, transparent), var(--shadow-sm);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--color-keep) 7%, transparent), var(--bg-surface));
 }
 .card-delete {
   border-color: var(--color-delete) !important;
-  box-shadow: 0 0 0 1px rgba(255, 71, 87, 0.2), var(--shadow-sm);
-  background: linear-gradient(180deg, rgba(255, 71, 87, 0.05), var(--bg-surface));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-delete) 24%, transparent), var(--shadow-sm);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--color-delete) 7%, transparent), var(--bg-surface));
   opacity: 0.7;
   filter: grayscale(60%);
   transition: opacity var(--transition), filter var(--transition), transform var(--spring);
@@ -39,8 +39,8 @@
 
 .card-skipped {
   border-color: var(--color-skip) !important;
-  box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.24), var(--shadow-sm);
-  background: linear-gradient(180deg, rgba(245, 158, 11, 0.05), var(--bg-surface));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-skip) 24%, transparent), var(--shadow-sm);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--color-skip) 7%, transparent), var(--bg-surface));
 }
 
 .video-card.card-offline {
@@ -352,14 +352,12 @@
 .card-btn-keep.active {
   background: var(--color-keep-dim);
   color: var(--color-keep);
-  border-color: rgba(0, 250, 154, 0.3);
-  box-shadow: inset 0 0 10px rgba(0, 250, 154, 0.1);
+  border-color: color-mix(in srgb, var(--color-keep) 32%, transparent);
 }
 .card-btn-delete.active {
   background: var(--color-delete-dim);
   color: var(--color-delete);
-  border-color: rgba(255, 71, 87, 0.3);
-  box-shadow: inset 0 0 10px rgba(255, 71, 87, 0.1);
+  border-color: color-mix(in srgb, var(--color-delete) 32%, transparent);
 }
 
 .card-selected .card-hover-overlay {

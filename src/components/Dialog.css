@@ -62,6 +62,6 @@
 }
 
 .dialog-close-btn:hover {
-  background: var(--bg-hover-danger, rgba(255, 71, 87, 0.18));
+  background: var(--bg-hover-danger);
   color: var(--color-delete);
 }
