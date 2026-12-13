@@ -559,4 +559,29 @@ describe('SettingsModal integration behavior', () => {
     expect(electronAPI.saveConfig).not.toHaveBeenCalled();
     expect(useStore.getState().isSettingsModalOpen).toBe(true);
   });
+
+  test('searches settings across tabs, jumps to matching tab, and clears search with Escape', async () => {
+    render(<SettingsModal initialTab="general" />);
+
+    const searchInput = screen.getByRole('searchbox', { name: /search settings/i });
+    await userEvent.type(searchInput, 'checkpoint');
+
+    expect(await screen.findByText(/1 matching setting/i)).toBeTruthy();
+    const hit = screen.getByRole('button', { name: /checkpoints/i });
+    expect(hit.textContent).toContain('Duplicates');
+
+    // Escape clears search without closing the Preferences dialog; a second Escape closes it.
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect((searchInput as HTMLInputElement).value).toBe('');
+    expect(useStore.getState().isSettingsModalOpen).toBe(true);
+
+    await userEvent.type(searchInput, 'checkpoint');
+    await userEvent.click(screen.getByRole('button', { name: /checkpoints/i }));
+
+    expect((screen.getByRole('searchbox', { name: /search settings/i }) as HTMLInputElement).value).toBe('');
+    expect(await screen.findByRole('spinbutton', { name: /checkpoint interval/i })).toBeTruthy();
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(useStore.getState().isSettingsModalOpen).toBe(false);
+  });
 });

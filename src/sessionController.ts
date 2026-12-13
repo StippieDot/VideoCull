@@ -878,6 +878,7 @@ export function createSessionController(callbacks: SessionControllerCallbacks) {
     const state = useStore.getState();
     state.clearQueuedActions();
     callbacks.onClearQueueConfirm();
+    state.setDeleteStagingOpen(false);
     state.setIsScanning(false);
     state.setIsVerifying(false);
     state.setIsGenerating(false);

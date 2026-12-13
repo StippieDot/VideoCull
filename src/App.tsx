@@ -10,6 +10,7 @@ import EmptyState from './components/EmptyState';
 import WhatsNewDialog from './components/WhatsNewDialog';
 import { latestRelease, releasesToShow, type WhatsNewRelease } from './whats-new';
 import SettingsModal, { type SettingsTab } from './components/SettingsModal';
+import DeleteStagingModal from './components/DeleteStagingModal';
 import DuplicateGroupsView from './components/DuplicateGroupsView';
 import PartialClipsView from './components/PartialClipsView';
 import ShortcutsHelp from './components/ShortcutsHelp';
@@ -31,9 +32,8 @@ import {
 import { createSessionController } from './sessionController';
 import { hasBlockingKeyScope } from './keyScope';
 import privacyScreenDashboardCover from './assets/privacy-screen-dashboard-cover.png';
-import type { DeleteResult, FolderFilter, MenuAction, SortField, UpdateInfo, Video } from './types';
-import { formatDeleteConfirmation, formatRecentPath, isFolderInside, normalizeFolder, trashName } from './utils';
-import { deleteMarkedVideos, summarizeDeleteResults } from './deletion';
+import type { FolderFilter, MenuAction, SortField, UpdateInfo, Video } from './types';
+import { formatRecentPath, isFolderInside, normalizeFolder } from './utils';
 import { completeDevInteractionOnNextPaint, recordReactCommit } from './perf-dev';
 import { applyDocumentTheme } from './theme';
 import './App.css';
@@ -113,8 +113,6 @@ export default function App() {
   const [settingsTabRequestId, setSettingsTabRequestId] = useState(0);
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo>({ status: 'idle' });
   const [updateBannerDismissed, setUpdateBannerDismissed] = useState(false);
-  const [permanentDeletePaths, setPermanentDeletePaths] = useState<string[]>([]);
-  const permanentDeleteResolverRef = useRef<((confirmed: boolean) => void) | null>(null);
 
   const controllerRef = useRef<ReturnType<typeof createSessionController> | null>(null);
   if (!controllerRef.current) {
@@ -134,23 +132,6 @@ export default function App() {
     scanDirectories: async (_dirs: string[]) => {},
     exportReport: async () => {},
   });
-
-  const requestPermanentDelete = useCallback((filePaths: string[]) => new Promise<boolean>((resolve) => {
-    permanentDeleteResolverRef.current?.(false);
-    permanentDeleteResolverRef.current = resolve;
-    setPermanentDeletePaths(filePaths);
-  }), []);
-
-  const settlePermanentDeleteReview = useCallback((confirmed: boolean) => {
-    permanentDeleteResolverRef.current?.(confirmed);
-    permanentDeleteResolverRef.current = null;
-    setPermanentDeletePaths([]);
-  }, []);
-
-  useEffect(() => () => {
-    permanentDeleteResolverRef.current?.(false);
-    permanentDeleteResolverRef.current = null;
-  }, []);
 
   const handleSidebarProfiler = useCallback((
     id: string,
@@ -200,6 +181,7 @@ export default function App() {
   // Waits behind the privacy screen, a running scan and Settings (so a link into Settings leads back here);
   // while hidden it must not hold the keyboard either.
   const isSettingsOpen = useStore((s) => s.isSettingsModalOpen);
+  const deleteStagingOpen = useStore((s) => s.deleteStagingOpen);
   const whatsNewVisible = Boolean(whatsNew?.length) && !isPrivate && !isScanning && !isSettingsOpen;
 
   useEffect(() => {
@@ -565,29 +547,8 @@ export default function App() {
         }
         case 'delete-all': {
           if (state.isScanning || state.isDeleting) break;
-          const toDelete = state.videos.filter((v) => v.status === 'delete');
-          if (toDelete.length === 0) break;
-          const confirmed = window.confirm(formatDeleteConfirmation({
-            count: toDelete.length,
-            sizeBytes: state.stats.deleteSize,
-            removeEmptyFoldersAfterDelete: state.settings.removeEmptyFoldersAfterDelete,
-          }));
-          if (confirmed) {
-            state.setIsDeleting(true);
-            let results: DeleteResult[];
-            try {
-              results = await deleteMarkedVideos({
-                filePaths: toDelete.map((video) => video.path),
-                moveToTrash: window.electronAPI.batchDelete,
-                permanentlyDelete: window.electronAPI.permanentlyDelete,
-                confirmPermanentDelete: requestPermanentDelete,
-              });
-            } finally {
-              state.setIsDeleting(false);
-            }
-            state.removeDeletedVideos(results.filter((r) => r.success).map((r) => r.path));
-            pushToast(summarizeDeleteResults(results));
-          }
+          if (!state.videos.some((v) => v.status === 'delete')) break;
+          state.setDeleteStagingOpen(true);
           break;
         }
         case 'zoom-in': {
@@ -684,7 +645,7 @@ export default function App() {
       window.removeEventListener('keydown', handleKeyDown, true);
       window.removeEventListener('click', blurPointerActivatedButton, true);
     };
-  }, [controller, setScanProgress, setGenProgress, setDuplicateProgress, handleDirectoryPicked, openSettings, pushToast, requestPermanentDelete, toggleGlobalMute, toggleTheme]);
+  }, [controller, setScanProgress, setGenProgress, setDuplicateProgress, handleDirectoryPicked, openSettings, pushToast, toggleGlobalMute, toggleTheme]);
 
   useAppMenuState(isPrivate);
 
@@ -946,6 +907,7 @@ export default function App() {
       )}
       {paletteQuery !== null && !isPrivate && <CommandPalette key={paletteQuery} initialQuery={paletteQuery} onClose={closePalette} />}
       <SettingsModal initialTab={settingsTab} tabRequestId={settingsTabRequestId} />
+      <DeleteStagingModal />
       <StoreTransition />
       {showShortcutsHelp && (
         <ShortcutsHelp
@@ -990,7 +952,6 @@ export default function App() {
             onFindPartialClips={() => void controller.findPartialClips()}
             onOpenDuplicateSettings={() => openSettings('duplicates')}
             onMarkShortVideos={() => setShowShortVideos(true)}
-            onRequestPermanentDelete={requestPermanentDelete}
             globalMute={globalMute}
             globalMuteEnabled={globalMuteEnabled && !isPrivate}
             globalMuteLabel={formatKeybind(globalMuteKeybind)}
@@ -1054,7 +1015,7 @@ export default function App() {
                   || isPrivate
                   || dropModalPath !== null
                   || pendingQueueConfirm !== null
-                  || permanentDeletePaths.length > 0
+                  || deleteStagingOpen
                 }
               />
             </Profiler>
@@ -1156,36 +1117,6 @@ export default function App() {
               >
                 Queue after
               </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {permanentDeletePaths.length > 0 && (
-        <div className="drop-modal-backdrop" onClick={() => settlePermanentDeleteReview(false)}>
-          <div
-            className="drop-modal permanent-delete-modal"
-            role="alertdialog"
-            aria-modal="true"
-            aria-labelledby="permanent-delete-title"
-            aria-describedby="permanent-delete-warning"
-            onClick={(event) => event.stopPropagation()}
-            onKeyDown={(event) => {
-              if (event.key === 'Escape') settlePermanentDeleteReview(false);
-            }}
-          >
-            <p className="drop-modal-title" id="permanent-delete-title">{trashName()} unavailable</p>
-            <p className="permanent-delete-warning" id="permanent-delete-warning">
-              {permanentDeletePaths.length} {permanentDeletePaths.length === 1 ? 'file could' : 'files could'} not be moved to the {trashName()}. Review every path before permanently deleting. This cannot be undone.
-            </p>
-            <ul className="permanent-delete-paths" aria-label="Files to permanently delete">
-              {permanentDeletePaths.map((filePath) => (
-                <li key={filePath} title={filePath}>{filePath}</li>
-              ))}
-            </ul>
-            <div className="drop-modal-actions">
-              <button className="btn btn-ghost" autoFocus onClick={() => settlePermanentDeleteReview(false)}>Cancel</button>
-              <button className="btn btn-danger" onClick={() => settlePermanentDeleteReview(true)}>Delete permanently</button>
             </div>
           </div>
         </div>

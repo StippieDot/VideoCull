@@ -18,6 +18,7 @@ import VideoCard from './VideoCard';
 import { formatSize, getFolderLabel, getFolderPath, isFolderInside, isWebSupported } from '../utils';
 import { resolveGridDragVideos, startVideoFileDrag } from '../fileDrag';
 import { matchesKeybind } from '../keybinds';
+import { hasBlockingKeyScope } from '../keyScope';
 import { Check, ChevronDown, Eraser, RefreshCw, Search, SkipForward, RotateCcw, Trash2, X, Play } from 'lucide-react';
 import ContextMenu, { copyTextToClipboard } from './ContextMenu';
 import {
@@ -481,6 +482,7 @@ export default function GridMode({ onReviewFolder, onRegenerateThumbnails }: Gri
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (!gridActive) return;
+      if (useStore.getState().isSettingsModalOpen || hasBlockingKeyScope() || document.body.hasAttribute('data-capturing-keybind')) return;
       const targetIsEditable = (
         event.target instanceof HTMLInputElement
         || event.target instanceof HTMLSelectElement
@@ -489,7 +491,6 @@ export default function GridMode({ onReviewFolder, onRegenerateThumbnails }: Gri
       );
       if (targetIsEditable && event.key !== 'Escape') return;
       if (matchesKeybind(event, keySearch)) {
-        if (useStore.getState().isSettingsModalOpen || document.body.hasAttribute('data-capturing-keybind')) return;
         event.preventDefault();
         searchInputRef.current?.focus();
         searchInputRef.current?.select();

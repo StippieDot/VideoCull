@@ -65,7 +65,6 @@ function renderSidebar(props: Partial<ComponentProps<typeof Sidebar>> = {}) {
       onOpenDuplicateSettings={vi.fn()}
       onMarkShortVideos={vi.fn()}
       onOpenDocumentation={vi.fn()}
-      onRequestPermanentDelete={vi.fn().mockResolvedValue(false)}
       globalMute={false}
       globalMuteEnabled={false}
       globalMuteLabel="M"

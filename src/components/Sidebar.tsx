@@ -15,8 +15,7 @@ import RangeSlider from './RangeSlider';
 import { formatKeybind } from '../keybinds';
 import { DEFAULT_KEYBINDS } from '../keybind-defaults';
 import { runAppCommand } from '../appCommands';
-import { formatDeleteConfirmation, formatSize, formatRecentPath, modKeyName } from '../utils';
-import { deleteMarkedVideos, summarizeDeleteResults } from '../deletion';
+import { formatSize, formatRecentPath, modKeyName } from '../utils';
 import AppMenu, { type AppMenuItem } from './AppMenu';
 import ContextMenu from './ContextMenu';
 import { PRODUCT } from '../product';
@@ -46,7 +45,6 @@ interface SidebarProps {
   /** Opens the dialog that marks the short videos of the current view for deletion. */
   onMarkShortVideos: () => void;
   onOpenDocumentation: () => void;
-  onRequestPermanentDelete: (filePaths: string[]) => Promise<boolean>;
   globalMute: boolean;
   globalMuteEnabled: boolean;
   globalMuteLabel: string;
@@ -870,7 +868,6 @@ export default function Sidebar({
   onOpenDuplicateSettings,
   onMarkShortVideos,
   onOpenDocumentation,
-  onRequestPermanentDelete,
   globalMute,
   globalMuteEnabled,
   globalMuteLabel,
@@ -907,7 +904,6 @@ export default function Sidebar({
   const setFolderSortOrder = useStore((s) => s.setFolderSortOrder);
 
   const isDeleting = useStore((s) => s.isDeleting);
-  const setIsDeleting = useStore((s) => s.setIsDeleting);
   const [showRecents, setShowRecents] = useState(false);
   const switcherRef = useRef<HTMLButtonElement>(null);
   const [switcherAt, setSwitcherAt] = useState<{ x: number; y: number } | null>(null);
@@ -961,39 +957,11 @@ export default function Sidebar({
     { key: 'close', label: 'Close Session', icon: X, onSelect: onCloseSession },
   ];
 
-  const handleBatchDelete = async () => {
-    if (!window.electronAPI) return;
+  const handleBatchDelete = () => {
     const { videos: currentVideos, isScanning: scanningNow, isDeleting: deletingNow } = useStore.getState();
     if (scanningNow || deletingNow) return;
-    const toDelete = currentVideos.filter((v) => v.status === 'delete');
-    if (toDelete.length === 0) return;
-
-    const confirmed = window.confirm(formatDeleteConfirmation({
-      count: toDelete.length,
-      sizeBytes: stats.deleteSize,
-      removeEmptyFoldersAfterDelete: useStore.getState().settings.removeEmptyFoldersAfterDelete,
-    }));
-    if (!confirmed) return;
-
-    setIsDeleting(true);
-    try {
-      const results = await deleteMarkedVideos({
-        filePaths: toDelete.map((video) => video.path),
-        moveToTrash: window.electronAPI.batchDelete,
-        permanentlyDelete: window.electronAPI.permanentlyDelete,
-        confirmPermanentDelete: onRequestPermanentDelete,
-      });
-      useStore.getState().removeDeletedVideos(results.filter((r) => r.success).map((r) => r.path));
-      onNotify(summarizeDeleteResults(results, { freedBytes: stats.deleteSize }));
-    } catch (err) {
-      console.error('Delete failed:', err);
-      onNotify({
-        title: 'Delete failed',
-        detail: 'The file operation did not complete.',
-        kind: 'error',
-      });
-    }
-    setIsDeleting(false);
+    if (!currentVideos.some((v) => v.status === 'delete')) return;
+    useStore.getState().setDeleteStagingOpen(true);
   };
 
   const handleStartReview = () => {

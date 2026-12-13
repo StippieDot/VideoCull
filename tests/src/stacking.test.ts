@@ -14,4 +14,5 @@ test('dialogs that wait for an answer sit above the fixed title bar, so they als
   const titleBar = zIndexOf('components/TitleBar.css', '.title-bar');
   expect(zIndexOf('App.css', '.drop-modal-backdrop')).toBeGreaterThan(titleBar);
   expect(zIndexOf('App.css', '.shortcuts-overlay')).toBeGreaterThan(titleBar);
+  expect(zIndexOf('components/ModalDialog.css', '.modal-dialog-backdrop')).toBeGreaterThan(titleBar);
 });

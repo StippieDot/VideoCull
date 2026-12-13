@@ -1310,6 +1310,8 @@ describe('App renderer behavior', () => {
       filteredVideos: [deleteVideo],
       stats: { total: 1, pending: 0, skipped: 0, keep: 0, delete: 1, totalSize: 100, deleteSize: 100 },
     }, true);
+    electron.api.scanDirectory.mockResolvedValue([deleteVideo]);
+    electron.api.loadCachedFolder.mockResolvedValue({ videos: [deleteVideo] });
     electron.api.batchDelete.mockResolvedValue([
       { path: deleteVideo.path, success: false, method: 'trash', reason: 'trash-unavailable' },
     ]);
@@ -1318,16 +1320,21 @@ describe('App renderer behavior', () => {
     ]);
 
     render(<App />);
-    const action = electron.emitMenuAction('delete-all');
+    await waitFor(() => expect(useStore.getState().isScanning).toBe(false));
+    await electron.emitMenuAction('delete-all');
+
+    expect(await screen.findByRole('dialog', { name: /delete marked videos/i })).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: /move 1 to recycle bin/i }));
 
     expect(await screen.findByRole('alertdialog', { name: 'Recycle Bin unavailable' })).toBeTruthy();
     expect(screen.getByText(deleteVideo.path)).toBeTruthy();
     expect(electron.api.permanentlyDelete).not.toHaveBeenCalled();
 
     await userEvent.click(screen.getByRole('button', { name: 'Delete permanently' }));
-    await action;
 
-    expect(electron.api.permanentlyDelete).toHaveBeenCalledWith([deleteVideo.path]);
+    await waitFor(() => {
+      expect(electron.api.permanentlyDelete).toHaveBeenCalledWith([deleteVideo.path]);
+    });
   });
 
   test('shows a scan message while old videos are still visible', async () => {

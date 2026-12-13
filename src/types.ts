@@ -655,6 +655,7 @@ export interface VideoStore {
   // Settings
   settings: AppSettings;
   isSettingsModalOpen: boolean;
+  deleteStagingOpen: boolean;
 
   // View Mode
   reviewMode: boolean;
@@ -838,6 +839,7 @@ export interface VideoStore {
 
   // Settings Actions
   setIsSettingsModalOpen: (val: boolean) => void;
+  setDeleteStagingOpen: (open: boolean) => void;
   updateSettings: (newSettings: Partial<AppSettings>) => void;
   saveSettings: () => Promise<void>;
   loadSettings: () => Promise<void>;

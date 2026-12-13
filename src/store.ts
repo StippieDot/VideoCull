@@ -705,6 +705,7 @@ const useStore = create<VideoStore>((set, get) => ({
 
   // ── Settings ──
   isSettingsModalOpen: false,
+  deleteStagingOpen: false,
   settings: {
     theme: getPreloadedColorTheme(),
     cacheLocation: 'centralised',
@@ -1771,6 +1772,7 @@ const useStore = create<VideoStore>((set, get) => ({
 
   // ── Settings ──
   setIsSettingsModalOpen: (val: boolean) => set({ isSettingsModalOpen: val }),
+  setDeleteStagingOpen: (open: boolean) => set({ deleteStagingOpen: open }),
   updateSettings: (newSettings) => {
     const state = get();
     const mergedSettings = {
