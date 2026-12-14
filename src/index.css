@@ -236,3 +236,8 @@ select:not([multiple]):not([size]) {
   background-size: 12px 12px;
   text-overflow: ellipsis;
 }
+
+select option {
+  background-color: var(--bg-elevated);
+  color: var(--text-primary);
+}

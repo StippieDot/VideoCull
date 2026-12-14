@@ -45,7 +45,7 @@ import {
   buildDuplicateVideoMenu,
   canPlayDuplicateGroupKeeper,
 } from './contextMenuBuilders';
-import { Ban, Check, CheckCircle2, CopyCheck, Play, RefreshCw, SkipForward, SlidersHorizontal, Trash2 } from 'lucide-react';
+import { Ban, Check, CheckCircle2, Columns2, CopyCheck, Play, RefreshCw, SkipForward, SlidersHorizontal, Trash2 } from 'lucide-react';
 import './DuplicateGroupsView.css';
 import { openVideoExternally, revealInExplorer } from '../appCommands';
 import { KEEPER_RULE_LABELS } from '../keybind-defaults';
@@ -462,6 +462,19 @@ const DuplicateGroupHeaderPanel = memo(function DuplicateGroupHeaderPanel({
   onOpenGroupContextMenu: (event: React.MouseEvent, groupId: string) => void;
 }) {
   const { warnings, notes } = groupEvidenceNotes(groupView.group);
+  const handleCompareGroup = () => {
+    if (groupView.videos.length < 2) return;
+    const candidateIds = groupView.videos.map((v) => v.id);
+    const keeperId = groupView.group.suggestedKeeperId && candidateIds.includes(groupView.group.suggestedKeeperId)
+      ? groupView.group.suggestedKeeperId
+      : candidateIds[0]!;
+    const secondId = candidateIds.find((id) => id !== keeperId) ?? candidateIds[1]!;
+    useStore.getState().openCompare(keeperId, secondId, {
+      candidateIds,
+      suggestedKeeperId: groupView.group.suggestedKeeperId,
+      title: 'Compare duplicate group',
+    });
+  };
   return (
     <div className="duplicate-group-panel duplicate-group-panel-header">
       <div
@@ -493,6 +506,16 @@ const DuplicateGroupHeaderPanel = memo(function DuplicateGroupHeaderPanel({
           </span>
         </div>
         <div className="duplicate-group-actions">
+          {groupView.videos.length >= 2 && (
+            <button
+              className="duplicate-group-action-btn"
+              onClick={handleCompareGroup}
+              title="Compare videos in this group side by side"
+            >
+              <Columns2 size={13} />
+              Compare
+            </button>
+          )}
           <button
             className="duplicate-group-action-btn select"
             onClick={() => onSelectSuggestedDeletions(groupView)}

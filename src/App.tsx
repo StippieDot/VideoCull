@@ -7,6 +7,7 @@ import Sidebar from './components/Sidebar';
 import FolderTree from './components/FolderTree';
 import GridMode from './components/GridMode';
 import ReviewMode from './components/ReviewMode';
+import CompareView from './components/CompareView';
 import EmptyState from './components/EmptyState';
 import WhatsNewDialog from './components/WhatsNewDialog';
 import { latestRelease, releasesToShow, type WhatsNewRelease } from './whats-new';
@@ -79,6 +80,8 @@ export default function App() {
   const isFindingDuplicates = useStore((s) => s.isFindingDuplicates);
   const isGenerating = useStore((s) => s.isGenerating);
   const includeSubfolders = useStore((s) => s.includeSubfolders);
+  const compareSession = useStore((s) => s.compareSession);
+  const openCompare = useStore((s) => s.openCompare);
   const setFolderFilter = useStore((s) => s.setFolderFilter);
   const setScanProgress = useStore((s) => s.setScanProgress);
   const setGenProgress = useStore((s) => s.setGenProgress);
@@ -1069,6 +1072,7 @@ export default function App() {
               <GridMode
                 onReviewFolder={handleReviewFolder}
                 onRegenerateThumbnails={controller.regenerateThumbnails}
+                onCompareVideos={(pair) => openCompare(pair[0], pair[1])}
               />
             </div>
           )}
@@ -1084,10 +1088,12 @@ export default function App() {
                   || dropModalPath !== null
                   || pendingQueueConfirm !== null
                   || deleteStagingOpen
+                  || (compareSession !== null && !isPrivate)
                 }
               />
             </Profiler>
           )}
+          {compareSession && !isPrivate && <CompareView />}
           {isScanning && videoCount === 0 && (
             <div className="scanning-overlay">
               <div className="scanning-spinner" />

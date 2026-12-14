@@ -269,6 +269,17 @@ export type DuplicateMatchType = 'exact' | 'phash' | 'visual' | 'mixed' | null;
 export type DuplicateComparisonMode = 'phash' | 'visual';
 export type DuplicateViewMode = 'rows' | 'gallery';
 export type GridViewMode = 'grid' | 'list';
+
+export interface CompareSession {
+  aId: string;
+  bId: string;
+  candidateIds?: string[];
+  syncOffsetsById?: Record<string, { offsetSecs: number; anchorMasterSecs: number }>;
+  initialOffsetBSecs?: number;
+  initialTimeSecs?: number;
+  suggestedKeeperId?: string | null;
+  title?: string;
+}
 export type DuplicateSortField = 'similarity' | 'groupSize' | 'totalSize';
 export type PartialClipSortField = 'sharedLength' | 'similarity' | 'videoCount' | 'spaceToFree' | 'totalSize';
 /** What a partial clip card shows, as its badge names it: Same video, Fully inside, Shares, Same sound. */
@@ -706,6 +717,7 @@ export interface VideoStore {
   gridSelectionIds: Set<string>;
   gridSelectionAnchorId: string | null;
   gridViewMode: GridViewMode;
+  compareSession: CompareSession | null;
   // Card sizing
   cardScale: number;
 
@@ -742,6 +754,7 @@ export interface VideoStore {
   setVideos: (videos: Video[], options?: { keepView?: boolean }) => void;
   updateVideoThumbnailsBatch: (batch: ThumbReadyEvent[]) => void;
   setVideoStatus: (videoId: string, status: VideoStatus) => void;
+  applyStatusEdits: (label: string, edits: Array<{ videoId: string; status: VideoStatus }>) => void;
   /** Sets the videos to Pending and clears their bookmarks, and their rating and favourite when shown. */
   resetVideoDecisions: (videoIds: string[]) => void;
   /** Reverts the newest edit and says so in a toast; null when there is nothing to undo. */
@@ -803,6 +816,8 @@ export interface VideoStore {
   clearQueuedActions: () => void;
   setDuplicateViewMode: (mode: DuplicateViewMode) => void;
   setGridViewMode: (mode: GridViewMode) => void;
+  openCompare: (aId: string, bId: string, options?: Omit<CompareSession, 'aId' | 'bId'>) => void;
+  closeCompare: () => void;
   setDuplicatePathFilter: (pathFilter: string) => void;
   setDuplicateMinSimilarity: (similarity: number) => void;
   setDuplicateSortBy: (sortBy: DuplicateSortField) => void;

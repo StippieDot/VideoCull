@@ -1,8 +1,9 @@
 import { rebuildDuplicateGroups } from './duplicateGroupRebuild';
+import { findPartialClipSync } from './compareSync';
 import { describeDuplicateRun, restoreStoredResults, toStoredResults } from './duplicateResultsPersistence';
 import { create } from 'zustand';
 import type {
-  AppSettings, DuplicateComparisonMode, DuplicateGroup, GridViewMode,
+  AppSettings, DuplicateComparisonMode, DuplicateGroup,
   Video, VideoStatus, VideoStats, SidebarAggregates, VideoStore, ThumbReadyEvent,
   ScanProgress, ThumbProgress, UndoEntry,
   StatusFilter, SortField, SortOrder, FolderSortField, FolderFilter, RatingFilter,
@@ -725,6 +726,7 @@ const useStore = create<VideoStore>((set, get) => ({
   gridSelectionIds: new Set(),
   gridSelectionAnchorId: null,
   gridViewMode: 'grid',
+  compareSession: null,
   // ── Card sizing ──
   cardScale: 1,
 
@@ -828,6 +830,7 @@ const useStore = create<VideoStore>((set, get) => ({
       queuedActions: [],
       gridSelectionIds: new Set(),
       gridSelectionAnchorId: null,
+      compareSession: null,
     });
   },
 
@@ -874,6 +877,7 @@ const useStore = create<VideoStore>((set, get) => ({
       queuedActions: [],
       gridSelectionIds: new Set(),
       gridSelectionAnchorId: null,
+      compareSession: null,
     });
   },
 
@@ -1005,12 +1009,26 @@ const useStore = create<VideoStore>((set, get) => ({
       duplicateGroupsMode: shouldClearDuplicates ? false : get().duplicateGroupsMode,
       duplicateFilter: shouldClearDuplicates ? false : get().duplicateFilter,
     };
+    const activeCompare = get().compareSession;
+    const nextVideoIdSet = new Set(nextVideos.map((video) => video.id));
+    const prunedCompare = activeCompare && nextVideoIdSet.has(activeCompare.aId) && nextVideoIdSet.has(activeCompare.bId)
+      ? {
+        ...activeCompare,
+        candidateIds: activeCompare.candidateIds?.filter((id) => nextVideoIdSet.has(id)),
+      }
+      : null;
+
     set({
       videos: nextVideos,
       videosById: indexVideosById(nextVideos),
       filteredVideos: computeFiltered(state),
       stats: computeStats(nextVideos),
       sidebarAggregates: computeSidebarAggregates(nextVideos),
+      ...(options.keepView ? {
+        compareSession: prunedCompare,
+      } : {
+        compareSession: null,
+      }),
       ...(shouldClearDuplicates ? {
         duplicateGroups: [],
         duplicateRun: null,
@@ -1121,6 +1139,10 @@ const useStore = create<VideoStore>((set, get) => ({
 
   setVideoStatusesBatch: (videoIds: string[], status: VideoStatus) => {
     recordReviewEdit(get, set, STATUS_LABELS[status], videoIds.map((videoId) => ({ videoId, values: { status } })));
+  },
+
+  applyStatusEdits: (label: string, edits: Array<{ videoId: string; status: VideoStatus }>) => {
+    recordReviewEdit(get, set, label, edits.map(({ videoId, status }) => ({ videoId, values: { status } })));
   },
 
   setVideoRating: (videoId, rating) => {
@@ -1551,6 +1573,26 @@ const useStore = create<VideoStore>((set, get) => ({
   clearQueuedActions: () => set((state) => (state.queuedActions.length === 0 ? state : { queuedActions: [] })),
   setDuplicateViewMode: (duplicateViewMode) => set({ duplicateViewMode }),
   setGridViewMode: (gridViewMode) => set({ gridViewMode }),
+  openCompare: (aId, bId, options = {}) => {
+    if (!aId || !bId || aId === bId) return;
+    if (options.initialOffsetBSecs === undefined && options.initialTimeSecs === undefined) {
+      const sync = findPartialClipSync(aId, bId, get().partialClips, options.syncOffsetsById);
+      if (sync) {
+        set({
+          compareSession: {
+            aId,
+            bId,
+            ...options,
+            initialTimeSecs: sync.initialTimeSecs,
+            initialOffsetBSecs: sync.initialOffsetBSecs,
+          },
+        });
+        return;
+      }
+    }
+    set({ compareSession: { aId, bId, ...options } });
+  },
+  closeCompare: () => set({ compareSession: null }),
   setDuplicatePathFilter: (duplicatePathFilter) => set({ duplicatePathFilter }),
   setDuplicateMinSimilarity: (duplicateMinSimilarity) => set({ duplicateMinSimilarity: Math.max(0, Math.min(100, duplicateMinSimilarity)) }),
   setDuplicateSortBy: (duplicateSortBy) => set((state) => ({
@@ -1672,6 +1714,15 @@ const useStore = create<VideoStore>((set, get) => ({
     const groupsChanged = prunedGroups !== prevGroups;
 
     const state = { ...stateBefore, videos, duplicateGroups: prunedGroups };
+    const nextCompareSession = stateBefore.compareSession
+      && !deletedVideoIds.has(stateBefore.compareSession.aId)
+      && !deletedVideoIds.has(stateBefore.compareSession.bId)
+      ? {
+        ...stateBefore.compareSession,
+        candidateIds: stateBefore.compareSession.candidateIds?.filter((id) => !deletedVideoIds.has(id)),
+      }
+      : null;
+
     set({
       videos,
       videosById: indexVideosById(videos),
@@ -1686,6 +1737,7 @@ const useStore = create<VideoStore>((set, get) => ({
       activeReviewVideoPath: shouldCloseReview ? null : stateBefore.activeReviewVideoPath,
       gridSelectionIds: nextGridSelectionIds,
       gridSelectionAnchorId: nextGridSelectionAnchorId,
+      compareSession: nextCompareSession,
       ...(groupsChanged ? {
         duplicateGroups: prunedGroups,
         ...(prunedGroups.length === 0 && !stateBefore.partialClipsMode ? { duplicateGroupsMode: false } : {}),

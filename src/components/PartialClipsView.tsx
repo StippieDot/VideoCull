@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Ban, Check, CheckCircle2, Image, Play, RefreshCw, Scissors, SlidersHorizontal, Trash2, Volume2 } from 'lucide-react';
+import { Ban, Check, CheckCircle2, Columns2, Image, Play, RefreshCw, Scissors, SlidersHorizontal, Trash2, Volume2 } from 'lucide-react';
 import { List } from 'react-window';
 import type { ListImperativeAPI, RowComponentProps } from 'react-window';
 import { DUPLICATE_GROUP_GAP, DUPLICATE_GROUP_HEADER_HEIGHT, DUPLICATE_VIDEO_ROW_HEIGHT } from './duplicateVirtualRows';
@@ -224,6 +224,10 @@ export interface Lane {
   via: { clip: PartialClip; dismiss: PartialClip[]; partner: Video } | null;
   /** Its parts the video it was placed through does not have, in its own time (missingFrom). */
   missing: Span[];
+  /** Sync offset relative to the master video (tOther = tMaster + offsetSecs). */
+  offsetSecs?: number;
+  /** Where the primary matching segment starts on the master timeline, in seconds. */
+  anchorMasterSecs?: number;
 }
 
 /**
@@ -244,7 +248,7 @@ export function placeOnMaster(entries: PartialClipEntry[], videosById: Map<strin
   const master = videos[0];
   if (!master) return [];
   const offsets = new Map([[master.id, 0]]);
-  const lanes: Lane[] = [{ video: master, role: 'master', segments: [{ start: 0, end: Number(master.durationSecs) || 0, state: 'master' }], via: null, missing: [] }];
+  const lanes: Lane[] = [{ video: master, role: 'master', segments: [{ start: 0, end: Number(master.durationSecs) || 0, state: 'master' }], via: null, missing: [], offsetSecs: 0, anchorMasterSecs: 0 }];
   for (let placedOne = true; placedOne;) {
     placedOne = false;
     for (const pair of pairs) {
@@ -258,7 +262,9 @@ export function placeOnMaster(entries: PartialClipEntry[], videosById: Map<strin
       const base = offsets.get(known)!;
       const anchor = [...clip.segments].sort((x, y) => Number(y.pictureState === 'confirmed') - Number(x.pictureState === 'confirmed') || y.lengthSecs - x.lengthSecs)[0];
       if (!anchor) continue;
-      offsets.set(otherId, base + at(anchor, known) - at(anchor, otherId));
+      const anchorMasterSecs = base + at(anchor, known);
+      const offsetSecs = at(anchor, otherId) - anchorMasterSecs;
+      offsets.set(otherId, -offsetSecs);
       const otherIsShorter = clip.shorterId === otherId;
       const kind = otherIsShorter ? clipKind(clip, other, partner, edgeSecs) : clipKind(clip, partner, other, edgeSecs);
       const role: LaneRole = kind === 'sameVideo' ? 'copy' : kind === 'sameSound' ? 'sound' : kind === 'excerpt' && otherIsShorter ? 'excerpt' : 'part';
@@ -272,6 +278,8 @@ export function placeOnMaster(entries: PartialClipEntry[], videosById: Map<strin
         via: { clip, dismiss: pair.dismiss, partner },
         // Placed through a copy, that copy stands in for the longest video.
         missing: role === 'sound' ? [] : missingFrom(clip, other, edgeSecs),
+        offsetSecs,
+        anchorMasterSecs,
       });
       placedOne = true;
     }
@@ -646,7 +654,7 @@ function LaneBar({ lane, masterSecs, uncovered, betterPicture }: {
   );
 }
 
-function ClipVideoRow({ lane, masterSecs, uncovered, splittable, flags, scopeIds, onContextMenu, keeper, onSetKeeper, betterPicture, isSelected, onToggleSelection }: {
+function ClipVideoRow({ lane, masterSecs, uncovered, splittable, flags, scopeIds, onContextMenu, keeper, onSetKeeper, betterPicture, isSelected, onToggleSelection, onCompare }: {
   lane: Lane;
   /** This row is the card's keeper: chosen by hand, or suggested. */
   keeper: 'selected' | 'suggested' | null;
@@ -655,6 +663,7 @@ function ClipVideoRow({ lane, masterSecs, uncovered, splittable, flags, scopeIds
   betterPicture: boolean;
   isSelected: boolean;
   onToggleSelection: (videoId: string) => void;
+  onCompare?: () => void;
   masterSecs: number;
   uncovered: { start: number; end: number }[];
   /** More than two videos: each row can take its own pair out of the card. */
@@ -737,6 +746,16 @@ function ClipVideoRow({ lane, masterSecs, uncovered, splittable, flags, scopeIds
         >
           <Play size={14} />
         </button>
+        {onCompare && (
+          <button
+            className="duplicate-play-btn"
+            onClick={onCompare}
+            title="Compare with longest video at matching time"
+            aria-label={`Compare ${video.filename}`}
+          >
+            <Columns2 size={14} />
+          </button>
+        )}
         {splittable && via && (
           <button
             className="duplicate-play-btn"
@@ -816,6 +835,23 @@ const ClipCard = memo(function ClipCard({ card, index, videosById, edgeSecs, onV
   // With one other video its row's gaps already say this; only several rows together leave parts
   // that none of them has. Only sound in common: nothing of the longest is matched, which says nothing.
   const uncovered = lanes.length > 2 && matched.length > 0 ? gapsIn(matched, masterSecs, edgeSecs) : [];
+  const syncOffsetsById = Object.fromEntries(
+    lanes.map((lane) => [
+      lane.video.id,
+      {
+        offsetSecs: lane.offsetSecs ?? 0,
+        anchorMasterSecs: lane.anchorMasterSecs ?? 0,
+      },
+    ]),
+  );
+  const compareWithMaster = (targetLane: Lane) => {
+    useStore.getState().openCompare(master.video.id, targetLane.video.id, {
+      candidateIds: scopeIds,
+      syncOffsetsById,
+      suggestedKeeperId: card.keeperId,
+      title: 'Compare matching clips',
+    });
+  };
   return (
     <article className={`partial-clip-card ${first.relation}`} data-entry-index={index}>
       <header className="duplicate-group-header partial-clip-header">
@@ -827,6 +863,16 @@ const ClipCard = memo(function ClipCard({ card, index, videosById, edgeSecs, onV
           <em className="duplicate-group-fact">{formatSize(card.totalBytes)}</em>
         </div>
         <div className="duplicate-group-actions">
+          {lanes.length >= 2 && (
+            <button
+              className="duplicate-group-action-btn"
+              onClick={() => lanes[1] && compareWithMaster(lanes[1])}
+              title="Compare clips side by side at their matching moment"
+            >
+              <Columns2 size={13} />
+              Compare
+            </button>
+          )}
           {card.deleteIds.length > 0 && (
             <button
               className="duplicate-group-action-btn select"
@@ -865,6 +911,7 @@ const ClipCard = memo(function ClipCard({ card, index, videosById, edgeSecs, onV
           betterPicture={card.betterPictureIds.includes(lane.video.id)}
           isSelected={selectedIds.has(lane.video.id)}
           onToggleSelection={onToggleSelection}
+          onCompare={lane !== master ? () => compareWithMaster(lane) : undefined}
         />
       ))}
     </article>
