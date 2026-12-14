@@ -13,7 +13,8 @@
   animation: dragPulseOutline 0.9s ease-in-out infinite alternate;
 }
 
-.app-layout.review-active .sidebar {
+.app-layout.review-active .sidebar,
+.app-layout.review-active .folder-pane {
   visibility: hidden;
 }
 

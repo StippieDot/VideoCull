@@ -2,9 +2,10 @@ import { describeUncheckedNearMisses, type DuplicateRunInfo } from '../duplicate
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { usePartialClipCards } from './PartialClipsView';
 import { reclaimableBytes } from './locationMenus';
-import type { ColorTheme, DuplicateSortField, PartialClipKind, PartialClipSortField, RecentSession, StatusFilter, ToastInput, ToastKind } from '../types';
+import type { ColorTheme, DuplicateSortField, PartialClipKind, PartialClipSortField, RecentSession, StatusFilter, ToastInput, ToastKind, Video } from '../types';
 import type { SortField } from '../types';
 import useStore, { DEFAULT_PARTIAL_CLIP_KINDS, DUPLICATE_METHOD_NAMES, otherDuplicateMethod } from '../store';
+import { hasSubfoldersOrMultipleRoots } from '../folderTree';
 import { isPartialClipsRunning, queuedActionKey } from '../actionQueue';
 import { beginDevInteraction } from '../perf-dev';
 import { usePersistedFlag } from '../hooks/usePersistedFlag';
@@ -21,10 +22,10 @@ import ContextMenu from './ContextMenu';
 import { PRODUCT } from '../product';
 import videoCullLogo from '../assets/videocull-logo.png';
 import {
-  FolderOpen, Folder, RefreshCw, Play, Trash2, Filter,
+  FolderOpen, Folder, FolderTree as FolderTreeIcon, RefreshCw, Play, Trash2, Filter,
   ArrowUpDown, X, Maximize2, Settings, ChevronDown,
-  Heart, Star, AlertTriangle, Volume2, VolumeX, CopyCheck, Grid3X3, List, CircleHelp, Moon, Sun, History, FolderPlus, FolderMinus, ArrowLeft,
-  Search, SlidersHorizontal, ListChecks
+  Heart, Star, AlertTriangle, Volume2, VolumeX, CopyCheck, Grid3X3, List, CircleHelp, Moon, Sun, History, FolderPlus, FolderMinus,
+  Search, SlidersHorizontal, ListChecks, PanelLeftClose, PanelLeftOpen, Library, Scissors, Layers, Clock, Check
 } from 'lucide-react';
 import './Sidebar.css';
 
@@ -45,6 +46,10 @@ interface SidebarProps {
   /** Opens the dialog that marks the short videos of the current view for deletion. */
   onMarkShortVideos: () => void;
   onOpenDocumentation: () => void;
+  collapsed?: boolean;
+  onCollapsedChange?: (collapsed: boolean) => void;
+  folderPaneOpen?: boolean;
+  onToggleFolderPane?: () => void;
   globalMute: boolean;
   globalMuteEnabled: boolean;
   globalMuteLabel: string;
@@ -124,7 +129,10 @@ function SidebarDuplicateSection({
   onCheckNearMisses,
   onFindPartialClips,
   onOpenDuplicateSettings,
-}: Pick<SidebarProps, 'onFindDuplicates' | 'onSwitchDuplicateMethod' | 'onCheckNearMisses' | 'onFindPartialClips' | 'onOpenDuplicateSettings'>) {
+  partialCards,
+}: Pick<SidebarProps, 'onFindDuplicates' | 'onSwitchDuplicateMethod' | 'onCheckNearMisses' | 'onFindPartialClips' | 'onOpenDuplicateSettings'> & {
+  partialCards: ReturnType<typeof usePartialClipCards>;
+}) {
   const partialClips = useStore((s) => s.partialClips);
   const partialClipsCommonSound = useStore((s) => s.partialClipsCommonSound);
   const partialClipsMode = useStore((s) => s.partialClipsMode);
@@ -163,7 +171,7 @@ function SidebarDuplicateSection({
   const partialClipKinds = useStore((s) => s.partialClipKinds);
   const togglePartialClipKind = useStore((s) => s.togglePartialClipKind);
   // Counted as the list shows them: one card per set of related videos, after the filters.
-  const { matching: partialMatching, shown: partialShown, suggestKeepers, sortBy: partialSortShown } = usePartialClipCards();
+  const { matching: partialMatching, shown: partialShown, suggestKeepers, sortBy: partialSortShown } = partialCards;
   const partialEntryCount = partialShown.length;
   const summaryStats = useMemo(() => {
     if (partialClipsMode) {
@@ -185,7 +193,7 @@ function SidebarDuplicateSection({
     ];
   }, [duplicateCount, duplicateGroupCount, duplicateGroups, partialClipsMode, partialEntryCount, partialShown, suggestKeepers, videos]);
 
-  if (statsTotal <= 0) return null;
+  if (statsTotal <= 0 || !duplicateGroupsMode) return null;
 
   // Each run button stays clickable while another job runs so the user can queue it; only its own active run disables it.
   const findingDuplicates = isFindingDuplicates && !findingPartialClips;
@@ -195,6 +203,11 @@ function SidebarDuplicateSection({
   const queuedPartialClips = queuedKeys.has('find-partial-clips');
   const queuedOtherMethod = queuedKeys.has(`switch-duplicate-method:${otherMethod}`);
   const partialClipsLabel = findingPartialClips ? 'Finding partial clips...' : queuedPartialClips ? 'Queued: Find Partial Clips' : 'Find Partial Clips';
+  const duplicateActionLabel = findingDuplicates
+    ? 'Finding duplicates...'
+    : queuedDuplicates
+      ? 'Queued: Run Again'
+      : (duplicateRun || duplicateGroupCount > 0 ? 'Run Again' : 'Find Duplicates');
   const tooFewVideos = videoCount < 2;
   const duplicateDisabled = tooFewVideos || findingDuplicates;
   const partialClipsDisabled = tooFewVideos || findingPartialClips;
@@ -213,14 +226,14 @@ function SidebarDuplicateSection({
     else setDuplicateSortOrder(next);
   };
 
-  if (!duplicateSettings.enabled && duplicateGroupsMode) {
+  if (!duplicateSettings.enabled) {
     return (
       <section className="sidebar-section sidebar-duplicate-mode-section">
         <h3 className="sidebar-section-title">
           <CopyCheck size={14} /> Duplicates
         </h3>
         <p className="help-text">Duplicate detection is disabled.</p>
-        <button className="btn btn-outline sidebar-wide-action" onClick={() => setDuplicateGroupsMode(false)}>
+        <button className="btn btn-outline sidebar-wide-action" onClick={() => { setPartialClipsMode(false); setDuplicateGroupsMode(false); }}>
           Back to Grid
         </button>
         <button className="btn btn-outline sidebar-wide-action" onClick={onOpenDuplicateSettings}>
@@ -231,297 +244,213 @@ function SidebarDuplicateSection({
     );
   }
 
-  if (!duplicateSettings.enabled) {
-    return (
-      <section className="sidebar-section">
-        <button className="btn btn-outline sidebar-wide-action" onClick={onOpenDuplicateSettings}>
-          Enable duplicate detection
+  return (
+    <section className="sidebar-section sidebar-duplicate-mode-section">
+      <div className="duplicate-sidebar-title-row">
+        <h3 className="sidebar-section-title">
+          {partialClipsMode ? <Scissors size={14} /> : <CopyCheck size={14} />}
+          {partialClipsMode ? 'Partial clips' : 'Duplicates'}
+        </h3>
+        {/* Sliders, not a gear: the footer's gear opens all preferences. */}
+        <button type="button" className="sidebar-icon-btn" onClick={onOpenDuplicateSettings} aria-label="Duplicate Settings" title="Duplicate Settings">
+          <SlidersHorizontal size={15} />
         </button>
-      </section>
-    );
-  }
+      </div>
 
-  if (duplicateGroupsMode) {
-    return (
-      <section className="sidebar-section sidebar-duplicate-mode-section">
-        <div className="duplicate-sidebar-title-row">
-          <button type="button" className="duplicate-sidebar-back" onClick={() => setDuplicateGroupsMode(false)}>
-            <ArrowLeft size={14} />
-            Back to Grid
-          </button>
-          {/* Sliders, not a gear: the footer's gear opens all preferences. */}
-          <button type="button" className="sidebar-icon-btn" onClick={onOpenDuplicateSettings} aria-label="Duplicate Settings" title="Duplicate Settings">
-            <SlidersHorizontal size={15} />
-          </button>
-        </div>
-
-        {/* Both result lists of the session, one at a time. */}
-        {partialClips && (
-          <div className="duplicate-sidebar-view-toggle" role="group" aria-label="Duplicate results">
-            <button type="button" className={partialClipsMode ? '' : 'active'} aria-pressed={!partialClipsMode} onClick={() => setPartialClipsMode(false)}>
-              <span className="duplicate-sidebar-toggle-label">Duplicates</span> <span className="duplicate-sidebar-count">{duplicateGroupCount}</span>
-            </button>
-            <button type="button" className={partialClipsMode ? 'active' : ''} aria-pressed={partialClipsMode} onClick={() => setPartialClipsMode(true)}>
-              <span className="duplicate-sidebar-toggle-label">Partial clips</span> <span className="duplicate-sidebar-count">{partialEntryCount}</span>
-            </button>
-          </div>
-        )}
-
-        <div className="duplicate-mode-summary">
-          <div className="duplicate-summary-stats">
-            {summaryStats.map((stat) => (
-              <div key={stat.label} className="duplicate-summary-stat" title={stat.title}>
-                <span className="stat-value">{stat.value}</span>
-                <span className="stat-label">{stat.label}</span>
-              </div>
-            ))}
-          </div>
-          {/* The date is the duplicate run's; partial clips are searched separately, later. */}
-          {duplicateRun?.restored && !partialClipsMode && (
-            <p className="duplicate-summary-caption">
-              <History size={12} aria-hidden="true" />
-              {describeRestoredRun(duplicateRun, videoCount)}
-            </p>
-          )}
-        </div>
-
-        {!partialClipsMode && (
-        <div className="duplicate-sidebar-view-toggle" role="tablist" aria-label="Duplicate view mode">
-          <button
-            type="button"
-            className={duplicateViewMode === 'rows' ? 'active' : ''}
-            onClick={() => setDuplicateViewMode('rows')}
-            aria-pressed={duplicateViewMode === 'rows'}
-          >
-            <List size={14} />
-            Rows
-          </button>
-          <button
-            type="button"
-            className={duplicateViewMode === 'gallery' ? 'active' : ''}
-            onClick={() => setDuplicateViewMode('gallery')}
-            aria-pressed={duplicateViewMode === 'gallery'}
-          >
-            <Grid3X3 size={14} />
-            Gallery
-          </button>
-        </div>
-        )}
-
-        <div className="duplicate-sidebar-controls">
-          <div className="duplicate-sidebar-heading-row">
-            <span className="sidebar-section-title">Filter and sort</span>
-            {duplicateListFiltersActive && (
-              <button
-                type="button"
-                className="filter-reset-btn"
-                onClick={clearDuplicateListFilters}
-                title="Reset duplicate filters"
-                aria-label="Reset duplicate filters"
-              >
-                <X size={12} />
-              </button>
-            )}
-          </div>
-
-          <label className="duplicate-sidebar-search">
-            <Search size={13} aria-hidden="true" />
-            <input
-              type="text"
-              aria-label="Path contains"
-              value={duplicatePathFilter}
-              onChange={(e) => setDuplicatePathFilter(e.target.value)}
-              placeholder="Filter by folder or filename"
-            />
-          </label>
-
-          {partialClipsMode && (
-            <div className="filter-pills filter-pills-extra" role="group" aria-label="Show entries">
-              {PARTIAL_KIND_PILLS.map(({ kind, label, title }) => (
-                <button
-                  key={kind}
-                  type="button"
-                  className={`pill ${partialClipKinds[kind] ? 'pill-active' : ''}`}
-                  aria-pressed={partialClipKinds[kind]}
-                  onClick={() => togglePartialClipKind(kind)}
-                  title={title}
-                >
-                  <span className="pill-text">{label}</span>
-                  {partialClipKinds[kind]
-                    ? <X size={11} className="pill-clear-icon" />
-                    : <span className="pill-count">{partialMatching.filter((card) => card.kinds.includes(kind)).length}</span>}
-                </button>
-              ))}
+      <div className="duplicate-mode-summary">
+        <div className="duplicate-summary-stats">
+          {summaryStats.map((stat) => (
+            <div key={stat.label} className="duplicate-summary-stat" title={stat.title}>
+              <span className="stat-value">{stat.value}</span>
+              <span className="stat-label">{stat.label}</span>
             </div>
-          )}
-
-          {/* Similarity belongs to groups; partial clips have their own sort fields. */}
-          {!partialClipsMode && (
-            <label className="duplicate-sidebar-field">
-              <span className="duplicate-sidebar-field-heading">
-                Minimum similarity
-                <strong>{duplicateMinSimilarity > 0 ? `${duplicateMinSimilarity}%` : 'Any'}</strong>
-              </span>
-              <input
-                type="range"
-                min={0}
-                max={100}
-                step={1}
-                value={duplicateMinSimilarity}
-                onChange={(e) => setDuplicateMinSimilarity(Number(e.target.value))}
-              />
-            </label>
-          )}
-
-          <label className="duplicate-sidebar-field">
-            <span className="duplicate-sidebar-field-heading">Sort by</span>
-            <div className="sort-row">
-              {partialClipsMode ? (
-                <select
-                  className="sidebar-select"
-                  value={partialSortShown}
-                  onChange={(e) => setPartialClipSortBy(e.target.value as PartialClipSortField)}
-                >
-                  <option value="sharedLength">Shared length</option>
-                  <option value="similarity">Similarity</option>
-                  <option value="videoCount">Videos in entry</option>
-                  {suggestKeepers && <option value="spaceToFree">Space to free</option>}
-                  <option value="totalSize">Total size</option>
-                </select>
-              ) : (
-                <select
-                  className="sidebar-select"
-                  value={duplicateSortBy}
-                  onChange={(e) => {
-                    beginDevInteraction('duplicates.sort');
-                    setDuplicateSortBy(e.target.value as DuplicateSortField);
-                  }}
-                >
-                  <option value="similarity">Similarity</option>
-                  <option value="groupSize">Group count</option>
-                  <option value="totalSize">Total size</option>
-                </select>
-              )}
-              <button
-                className="btn btn-icon"
-                onClick={toggleSortOrder}
-                title={sortOrder === 'asc' ? 'Ascending' : 'Descending'}
-                aria-label={sortOrder === 'asc' ? 'Ascending' : 'Descending'}
-              >
-                <ArrowUpDown size={14} style={{ transform: sortOrder === 'desc' ? 'scaleY(-1)' : 'none' }} />
-              </button>
-            </div>
-          </label>
+          ))}
         </div>
-
-        {!partialClipsMode && <UncheckedNearMisses run={duplicateRun} disabled={duplicateDisabled} queued={queuedNearMisses} onCheck={onCheckNearMisses} />}
-        {/* Skipped sound can hide a clip reused in many videos, so the list says it is not everything. */}
-        {partialClipsMode && partialClipsCommonSound > 0 && (
-          <p className="sidebar-duplicate-note">
-            Sound heard in more than {duplicateSettings.partialClipCommonLimit} videos, like intros and music, was skipped
-            in {partialClipsCommonSound.toLocaleString()} {partialClipsCommonSound === 1 ? 'video' : 'videos'}. Raise Common
-            sound limit in Duplicate Settings to include it.
+        {/* The date is the duplicate run's; partial clips are searched separately, later. */}
+        {duplicateRun?.restored && !partialClipsMode && (
+          <p className="duplicate-summary-caption">
+            <History size={12} aria-hidden="true" />
+            {describeRestoredRun(duplicateRun, videoCount)}
           </p>
         )}
+      </div>
 
-        <div className="duplicate-sidebar-actions">
-          <span className="sort-label">Search again</span>
-          {partialClipsMode ? (
-            partialClipsEnabled && (
-              <button
-                className="btn btn-primary sidebar-wide-action"
-                onClick={onFindPartialClips}
-                disabled={partialClipsDisabled}
-                title={tooFewVideos ? 'Duplicate detection needs at least two videos' : 'Reads the sound of every video once'}
-              >
-                <RefreshCw size={14} />
-                {partialClipsLabel}
-              </button>
-            )
-          ) : (
-            <>
-              <button
-                className="btn btn-primary sidebar-wide-action"
-                onClick={onFindDuplicates}
-                disabled={duplicateDisabled}
-                title={tooFewVideos ? duplicateDisabledTitle : 'Run duplicate detection again'}
-              >
-                <RefreshCw size={14} />
-                {findingDuplicates ? 'Finding duplicates...' : queuedDuplicates ? 'Queued: Run Again' : 'Run Again'}
-              </button>
+      {!partialClipsMode && (
+      <div className="duplicate-sidebar-view-toggle" role="tablist" aria-label="Duplicate view mode">
+        <button
+          type="button"
+          className={duplicateViewMode === 'rows' ? 'active' : ''}
+          onClick={() => setDuplicateViewMode('rows')}
+          aria-pressed={duplicateViewMode === 'rows'}
+        >
+          <List size={14} />
+          Rows
+        </button>
+        <button
+          type="button"
+          className={duplicateViewMode === 'gallery' ? 'active' : ''}
+          onClick={() => setDuplicateViewMode('gallery')}
+          aria-pressed={duplicateViewMode === 'gallery'}
+        >
+          <Grid3X3 size={14} />
+          Gallery
+        </button>
+      </div>
+      )}
 
-              <button
-                className="btn btn-outline sidebar-wide-action"
-                onClick={onSwitchDuplicateMethod}
-                disabled={tooFewVideos}
-                title={`Switch the duplicate method to ${DUPLICATE_METHOD_NAMES[otherMethod]} and run again`}
-              >
-                {queuedOtherMethod ? `Queued: ${DUPLICATE_METHOD_NAMES[otherMethod]}` : `Run Again with ${DUPLICATE_METHOD_NAMES[otherMethod]}`}
-              </button>
-
-              {/* Once a search ran, it is started again from its own list. */}
-              {partialClipsEnabled && !partialClips && (
-                <button
-                  className="btn btn-outline sidebar-wide-action"
-                  onClick={onFindPartialClips}
-                  disabled={partialClipsDisabled}
-                  title={tooFewVideos ? duplicateDisabledTitle : 'Reads the sound of every video once'}
-                >
-                  {partialClipsLabel}
-                </button>
-              )}
-            </>
+      <div className="duplicate-sidebar-controls">
+        <div className="duplicate-sidebar-heading-row">
+          <span className="sidebar-section-title">Filter and sort</span>
+          {duplicateListFiltersActive && (
+            <button
+              type="button"
+              className="filter-reset-btn"
+              onClick={clearDuplicateListFilters}
+              title="Reset duplicate filters"
+              aria-label="Reset duplicate filters"
+            >
+              <X size={12} />
+            </button>
           )}
         </div>
-      </section>
-    );
-  }
 
-  return (
-    <section className="sidebar-section">
-      <button
-        className="btn btn-primary sidebar-wide-action"
-        onClick={onFindDuplicates}
-        disabled={duplicateDisabled}
-        title={duplicateDisabledTitle}
-      >
-        <CopyCheck size={14} />
-        {findingDuplicates ? 'Finding duplicates...' : queuedDuplicates ? 'Queued: Find Duplicates' : 'Find Duplicates'}
-      </button>
-      {duplicateGroupCount > 0 && (
-        <button
-          className={`btn btn-outline sidebar-wide-action ${duplicateGroupsMode ? 'btn-toggle-active' : ''}`}
-          onClick={() => setDuplicateGroupsMode(!duplicateGroupsMode)}
-        >
-          {duplicateGroupsMode ? 'Back to Grid' : `Duplicate Groups (${duplicateGroupCount})`}
-        </button>
+        <label className="duplicate-sidebar-search">
+          <Search size={13} aria-hidden="true" />
+          <input
+            type="text"
+            aria-label="Path contains"
+            value={duplicatePathFilter}
+            onChange={(e) => setDuplicatePathFilter(e.target.value)}
+            placeholder="Filter by folder or filename"
+          />
+        </label>
+
+        {partialClipsMode && (
+          <div className="filter-pills filter-pills-extra" role="group" aria-label="Show entries">
+            {PARTIAL_KIND_PILLS.map(({ kind, label, title }) => (
+              <button
+                key={kind}
+                type="button"
+                className={`pill ${partialClipKinds[kind] ? 'pill-active' : ''}`}
+                aria-pressed={partialClipKinds[kind]}
+                onClick={() => togglePartialClipKind(kind)}
+                title={title}
+              >
+                <span className="pill-text">{label}</span>
+                {partialClipKinds[kind]
+                  ? <X size={11} className="pill-clear-icon" />
+                  : <span className="pill-count">{partialMatching.filter((card) => card.kinds.includes(kind)).length}</span>}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {/* Similarity belongs to groups; partial clips have their own sort fields. */}
+        {!partialClipsMode && (
+          <label className="duplicate-sidebar-field">
+            <span className="duplicate-sidebar-field-heading">
+              Minimum similarity
+              <strong>{duplicateMinSimilarity > 0 ? `${duplicateMinSimilarity}%` : 'Any'}</strong>
+            </span>
+            <input
+              type="range"
+              min={0}
+              max={100}
+              step={1}
+              value={duplicateMinSimilarity}
+              onChange={(e) => setDuplicateMinSimilarity(Number(e.target.value))}
+            />
+          </label>
+        )}
+
+        <label className="duplicate-sidebar-field">
+          <span className="duplicate-sidebar-field-heading">Sort by</span>
+          <div className="sort-row">
+            {partialClipsMode ? (
+              <select
+                className="sidebar-select"
+                value={partialSortShown}
+                onChange={(e) => setPartialClipSortBy(e.target.value as PartialClipSortField)}
+              >
+                <option value="sharedLength">Shared length</option>
+                <option value="similarity">Similarity</option>
+                <option value="videoCount">Videos in entry</option>
+                {suggestKeepers && <option value="spaceToFree">Space to free</option>}
+                <option value="totalSize">Total size</option>
+              </select>
+            ) : (
+              <select
+                className="sidebar-select"
+                value={duplicateSortBy}
+                onChange={(e) => {
+                  beginDevInteraction('duplicates.sort');
+                  setDuplicateSortBy(e.target.value as DuplicateSortField);
+                }}
+              >
+                <option value="similarity">Similarity</option>
+                <option value="groupSize">Group count</option>
+                <option value="totalSize">Total size</option>
+              </select>
+            )}
+            <button
+              className="btn btn-icon"
+              onClick={toggleSortOrder}
+              title={sortOrder === 'asc' ? 'Ascending' : 'Descending'}
+              aria-label={sortOrder === 'asc' ? 'Ascending' : 'Descending'}
+            >
+              <ArrowUpDown size={14} style={{ transform: sortOrder === 'desc' ? 'scaleY(-1)' : 'none' }} />
+            </button>
+          </div>
+        </label>
+      </div>
+
+      {!partialClipsMode && <UncheckedNearMisses run={duplicateRun} disabled={duplicateDisabled} queued={queuedNearMisses} onCheck={onCheckNearMisses} />}
+      {/* Skipped sound can hide a clip reused in many videos, so the list says it is not everything. */}
+      {partialClipsMode && partialClipsCommonSound > 0 && (
+        <p className="sidebar-duplicate-note">
+          Sound heard in more than {duplicateSettings.partialClipCommonLimit} videos, like intros and music, was skipped
+          in {partialClipsCommonSound.toLocaleString()} {partialClipsCommonSound === 1 ? 'video' : 'videos'}. Raise Common
+          sound limit in Duplicate Settings to include it.
+        </p>
       )}
-      {duplicateGroupCount > 0 && duplicateRun?.restored && (
-        <p className="sidebar-duplicate-note">{describeRestoredRun(duplicateRun, videoCount)}</p>
-      )}
-      <UncheckedNearMisses run={duplicateRun} disabled={duplicateDisabled} queued={queuedNearMisses} onCheck={onCheckNearMisses} />
-      {partialClips && (
-        <button
-          className="btn btn-outline sidebar-wide-action"
-          onClick={() => {
-            setPartialClipsMode(true);
-            setDuplicateGroupsMode(true);
-          }}
-        >
-          Partial Clips ({partialEntryCount})
-        </button>
-      )}
-      {/* The duplicate view offers it; only shown here while there is no group or clip list to open that view. */}
-      {partialClipsEnabled && duplicateGroupCount === 0 && !partialClips && (
-        <button
-          className="btn btn-outline sidebar-wide-action"
-          onClick={onFindPartialClips}
-          disabled={partialClipsDisabled}
-          title={tooFewVideos ? duplicateDisabledTitle : 'Reads the sound of every video once'}
-        >
-          {partialClipsLabel}
-        </button>
-      )}
+
+      <div className="duplicate-sidebar-actions">
+        <span className="sort-label">{partialClipsMode ? 'Audio scan' : 'Scan'}</span>
+        {partialClipsMode ? (
+          partialClipsEnabled && (
+            <button
+              className="btn btn-primary sidebar-wide-action"
+              onClick={onFindPartialClips}
+              disabled={partialClipsDisabled}
+              title={tooFewVideos ? 'Duplicate detection needs at least two videos' : 'Reads the sound of every video once'}
+            >
+              <RefreshCw size={14} />
+              {partialClipsLabel}
+            </button>
+          )
+        ) : (
+          <>
+            <button
+              className="btn btn-primary sidebar-wide-action"
+              onClick={onFindDuplicates}
+              disabled={duplicateDisabled}
+              title={tooFewVideos ? duplicateDisabledTitle : 'Run duplicate detection on this session'}
+            >
+              <RefreshCw size={14} />
+              {duplicateActionLabel}
+            </button>
+
+            <button
+              className="btn btn-outline sidebar-wide-action"
+              onClick={onSwitchDuplicateMethod}
+              disabled={tooFewVideos}
+              title={`Switch the duplicate method to ${DUPLICATE_METHOD_NAMES[otherMethod]} and run again`}
+            >
+              {queuedOtherMethod ? `Queued: ${DUPLICATE_METHOD_NAMES[otherMethod]}` : `Run Again with ${DUPLICATE_METHOD_NAMES[otherMethod]}`}
+            </button>
+          </>
+        )}
+      </div>
     </section>
   );
 }
@@ -868,6 +797,10 @@ export default function Sidebar({
   onOpenDuplicateSettings,
   onMarkShortVideos,
   onOpenDocumentation,
+  collapsed,
+  onCollapsedChange,
+  folderPaneOpen,
+  onToggleFolderPane,
   globalMute,
   globalMuteEnabled,
   globalMuteLabel,
@@ -894,6 +827,13 @@ export default function Sidebar({
   const setReviewMode = useStore((s) => s.setReviewMode);
   const setReviewIndex = useStore((s) => s.setReviewIndex);
   const duplicateGroupsMode = useStore((s) => s.duplicateGroupsMode);
+  const setDuplicateGroupsMode = useStore((s) => s.setDuplicateGroupsMode);
+  const partialClipsMode = useStore((s) => s.partialClipsMode);
+  const setPartialClipsMode = useStore((s) => s.setPartialClipsMode);
+  const duplicateGroupCount = useStore((s) => s.duplicateGroups.length);
+  const partialClips = useStore((s) => s.partialClips);
+  const duplicatesEnabled = useStore((s) => s.settings.duplicates.enabled);
+  const partialClipsEnabled = useStore((s) => s.settings.duplicates.partialClips !== 'off');
   const cardScale = useStore((s) => s.cardScale);
   const setCardScale = useStore((s) => s.setCardScale);
   const groupByFolder = useStore((s) => s.groupByFolder);
@@ -906,12 +846,31 @@ export default function Sidebar({
   const isDeleting = useStore((s) => s.isDeleting);
   const [showRecents, setShowRecents] = useState(false);
   const switcherRef = useRef<HTMLButtonElement>(null);
+  const collapseBtnRef = useRef<HTMLButtonElement>(null);
+  const expandBtnRef = useRef<HTMLButtonElement>(null);
+  const pendingSidebarFocusRef = useRef<'expand' | 'collapse' | null>(null);
   const [switcherAt, setSwitcherAt] = useState<{ x: number; y: number } | null>(null);
+  const [internalCollapsed, setInternalCollapsed] = usePersistedFlag('sidebar.collapsed', false);
+  const sidebarCollapsed = collapsed ?? internalCollapsed;
+  const setSidebarCollapsed = onCollapsedChange ?? setInternalCollapsed;
+
+  useEffect(() => {
+    const pending = pendingSidebarFocusRef.current;
+    if (!pending) return;
+    pendingSidebarFocusRef.current = null;
+    if (sidebarCollapsed && pending === 'expand') {
+      expandBtnRef.current?.focus();
+    } else if (!sidebarCollapsed && pending === 'collapse') {
+      collapseBtnRef.current?.focus();
+    }
+  }, [sidebarCollapsed]);
   const [showFilters, setShowFilters] = usePersistedFlag('sidebar.filters-open', true);
   const [showSort, setShowSort] = usePersistedFlag('sidebar.sort-open', true);
   const [showView, setShowView] = usePersistedFlag('sidebar.view-open', true);
   const [recentContextMenu, setRecentContextMenu] = useState<{ x: number; y: number; recent: RecentSession } | null>(null);
   const recents = useRecentSessions(onNotify, () => setShowRecents(false));
+  const partialCards = usePartialClipCards();
+  const partialEntryCount = partialCards.shown.length;
 
   const handleSelectDir = async () => {
     if (!window.electronAPI) return;
@@ -999,6 +958,185 @@ export default function Sidebar({
   const reviewLabel = filteredVideoCount === videoCount
     ? `Review ${filteredVideoCount} ${filteredVideoCount === 1 ? 'video' : 'videos'}`
     : `Review ${filteredVideoCount} filtered`;
+  const hasFolders = useStore((s) => hasSubfoldersOrMultipleRoots(s.videos, s.directories));
+  const hasFolderFilter = useStore((s) => s.folderFilter !== null);
+  const showDuplicatesWorkspace = duplicatesEnabled || (duplicateGroupsMode && !partialClipsMode);
+  const showClipsWorkspace = (duplicatesEnabled && (partialClipsEnabled || partialClips !== null)) || (duplicateGroupsMode && partialClipsMode);
+  const showWorkspaceSwitcher = stats.total > 0 && (showDuplicatesWorkspace || showClipsWorkspace);
+  const showFolderPaneToggle = Boolean(onToggleFolderPane) && stats.total > 0 && !duplicateGroupsMode && hasFolders;
+
+  if (sidebarCollapsed) {
+    return (
+      <aside className="sidebar sidebar-collapsed" aria-label="Collapsed sidebar">
+        <button
+          ref={expandBtnRef}
+          type="button"
+          className="sidebar-rail-btn"
+          onClick={() => {
+            pendingSidebarFocusRef.current = 'collapse';
+            setSidebarCollapsed(false);
+          }}
+          title="Expand sidebar"
+          aria-label="Expand sidebar"
+        >
+          <PanelLeftOpen size={17} />
+        </button>
+
+        {showWorkspaceSwitcher && (
+          <>
+            <div className="sidebar-rail-divider" />
+            <button
+              type="button"
+              className={`sidebar-rail-btn${!duplicateGroupsMode ? ' active' : ''}`}
+              onClick={() => { setPartialClipsMode(false); setDuplicateGroupsMode(false); }}
+              title="Library"
+              aria-label="Library workspace"
+              aria-pressed={!duplicateGroupsMode}
+            >
+              <Library size={17} />
+            </button>
+            {showDuplicatesWorkspace && (
+              <button
+                type="button"
+                className={`sidebar-rail-btn${duplicateGroupsMode && !partialClipsMode ? ' active' : ''}`}
+                onClick={() => { setPartialClipsMode(false); setDuplicateGroupsMode(true); }}
+                title={duplicateGroupCount > 0 ? `Duplicates (${duplicateGroupCount})` : 'Duplicates'}
+                aria-label="Duplicates workspace"
+                aria-pressed={duplicateGroupsMode && !partialClipsMode}
+              >
+                <CopyCheck size={17} />
+              </button>
+            )}
+            {showClipsWorkspace && (
+              <button
+                type="button"
+                className={`sidebar-rail-btn${duplicateGroupsMode && partialClipsMode ? ' active' : ''}`}
+                onClick={() => { setPartialClipsMode(true); setDuplicateGroupsMode(true); }}
+                title={partialClips !== null ? `Partial clips (${partialEntryCount})` : 'Partial clips'}
+                aria-label="Partial clips workspace"
+                aria-pressed={duplicateGroupsMode && partialClipsMode}
+              >
+                <Scissors size={17} />
+              </button>
+            )}
+          </>
+        )}
+
+        {showFolderPaneToggle && (
+          <>
+            <div className="sidebar-rail-divider" />
+            <button
+              type="button"
+              className={`sidebar-rail-btn${folderPaneOpen ? ' active' : ''}`}
+              onClick={onToggleFolderPane}
+              title={folderPaneOpen ? 'Hide folder explorer' : 'Show folder explorer'}
+              aria-label="Toggle folder explorer"
+              aria-pressed={Boolean(folderPaneOpen)}
+            >
+              <FolderTreeIcon size={16} />
+              {hasFolderFilter && !folderPaneOpen && <span className="sidebar-rail-dot" aria-hidden="true" />}
+            </button>
+          </>
+        )}
+
+        {stats.total > 0 && !duplicateGroupsMode && (
+          <>
+            <div className="sidebar-rail-divider" />
+            <button
+              type="button"
+              className={`sidebar-rail-btn${statusFilter === 'all' ? ' active' : ''}`}
+              onClick={() => setStatusFilter('all')}
+              title={`All (${stats.total})`}
+              aria-label="Show all videos"
+              aria-pressed={statusFilter === 'all'}
+            >
+              <Layers size={16} />
+            </button>
+            <button
+              type="button"
+              className={`sidebar-rail-btn${statusFilter === 'pending' ? ' active' : ''}`}
+              onClick={() => setStatusFilter('pending')}
+              title={`Pending (${stats.pending})`}
+              aria-label="Show pending videos"
+              aria-pressed={statusFilter === 'pending'}
+            >
+              <Clock size={16} />
+            </button>
+            <button
+              type="button"
+              className={`sidebar-rail-btn sidebar-rail-keep${statusFilter === 'keep' ? ' active' : ''}`}
+              onClick={() => setStatusFilter('keep')}
+              title={`Keep (${stats.keep})`}
+              aria-label="Show keep videos"
+              aria-pressed={statusFilter === 'keep'}
+            >
+              <Check size={16} />
+            </button>
+            <button
+              type="button"
+              className={`sidebar-rail-btn sidebar-rail-delete${statusFilter === 'delete' ? ' active' : ''}`}
+              onClick={() => setStatusFilter('delete')}
+              title={`Delete (${stats.delete})`}
+              aria-label="Show delete videos"
+              aria-pressed={statusFilter === 'delete'}
+            >
+              <Trash2 size={16} />
+            </button>
+          </>
+        )}
+
+        <div className="sidebar-rail-spacer" />
+
+        {showReview && (
+          <button
+            type="button"
+            className="sidebar-rail-btn sidebar-rail-review"
+            onClick={handleStartReview}
+            title={reviewLabel}
+            aria-label={reviewLabel}
+          >
+            <Play size={16} />
+          </button>
+        )}
+
+        {stats.total > 0 && stats.delete > 0 && (
+          <button
+            type="button"
+            className="sidebar-rail-btn sidebar-rail-danger"
+            onClick={handleBatchDelete}
+            disabled={isDeleting || isScanning}
+            title={isScanning ? 'Scanning...' : `Delete ${stats.delete} marked videos (${formatSize(stats.deleteSize)})`}
+            aria-label={`Delete ${stats.delete} ${stats.delete === 1 ? 'video' : 'videos'} (${formatSize(stats.deleteSize)})`}
+          >
+            <Trash2 size={16} />
+            <span className="sidebar-rail-badge" aria-hidden="true">
+              {stats.delete > 99 ? '99+' : stats.delete}
+            </span>
+          </button>
+        )}
+
+        <button
+          type="button"
+          className="sidebar-rail-btn"
+          onClick={onToggleTheme}
+          title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
+          aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
+        >
+          {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
+        </button>
+
+        <button
+          type="button"
+          className="sidebar-rail-btn"
+          onClick={onOpenSettings}
+          title={`Preferences (${modKeyName()}+,)`}
+          aria-label="Preferences"
+        >
+          <Settings size={16} />
+        </button>
+      </aside>
+    );
+  }
 
   return (
     <aside className="sidebar">
@@ -1014,7 +1152,7 @@ export default function Sidebar({
             title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode (${formatKeybind(themeKeybind ?? DEFAULT_KEYBINDS.keyToggleTheme)})`}
             aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
           >
-            {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
+            {theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
           </button>
           <button
             className="sidebar-icon-btn"
@@ -1022,7 +1160,7 @@ export default function Sidebar({
             title="Open documentation"
             aria-label="Open documentation"
           >
-            <CircleHelp size={16} />
+            <CircleHelp size={15} />
           </button>
           {globalMuteEnabled && (
             <button
@@ -1031,11 +1169,73 @@ export default function Sidebar({
               title={`${globalMute ? 'Unmute' : 'Mute'} in-app playback (${globalMuteLabel})`}
               aria-label={globalMute ? 'Unmute in-app playback' : 'Mute in-app playback'}
             >
-              {globalMute ? <VolumeX size={16} /> : <Volume2 size={16} />}
+              {globalMute ? <VolumeX size={15} /> : <Volume2 size={15} />}
             </button>
           )}
+          <button
+            ref={collapseBtnRef}
+            className="sidebar-icon-btn"
+            onClick={() => {
+              pendingSidebarFocusRef.current = 'expand';
+              setSidebarCollapsed(true);
+            }}
+            title="Collapse sidebar"
+            aria-label="Collapse sidebar"
+          >
+            <PanelLeftClose size={15} />
+          </button>
         </div>
       </div>
+
+      {showWorkspaceSwitcher && (
+        <div className="sidebar-workspace-bar">
+          <div role="group" className="workspace-switcher" aria-label="Workspace">
+            <button
+              type="button"
+              className={`workspace-tab${!duplicateGroupsMode ? ' active' : ''}`}
+              onClick={() => { setPartialClipsMode(false); setDuplicateGroupsMode(false); }}
+              aria-pressed={!duplicateGroupsMode}
+            >
+              <span className="workspace-tab-label">Library</span>
+              <span className="workspace-tab-top">
+                <Library size={14} aria-hidden="true" />
+              </span>
+            </button>
+            {showDuplicatesWorkspace && (
+              <button
+                type="button"
+                className={`workspace-tab${duplicateGroupsMode && !partialClipsMode ? ' active' : ''}`}
+                onClick={() => { setPartialClipsMode(false); setDuplicateGroupsMode(true); }}
+                aria-pressed={duplicateGroupsMode && !partialClipsMode}
+              >
+                <span className="workspace-tab-label">Duplicates</span>
+                <span className="workspace-tab-top">
+                  <CopyCheck size={14} aria-hidden="true" />
+                  {duplicateGroupCount > 0 && (
+                    <span className="workspace-tab-badge">{duplicateGroupCount.toLocaleString()}</span>
+                  )}
+                </span>
+              </button>
+            )}
+            {showClipsWorkspace && (
+              <button
+                type="button"
+                className={`workspace-tab${duplicateGroupsMode && partialClipsMode ? ' active' : ''}`}
+                onClick={() => { setPartialClipsMode(true); setDuplicateGroupsMode(true); }}
+                aria-pressed={duplicateGroupsMode && partialClipsMode}
+              >
+                <span className="workspace-tab-label">Clips</span>
+                <span className="workspace-tab-top">
+                  <Scissors size={14} aria-hidden="true" />
+                  {partialClips !== null && partialEntryCount > 0 && (
+                    <span className="workspace-tab-badge">{partialEntryCount.toLocaleString()}</span>
+                  )}
+                </span>
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* One switcher for the session: the title bar shows the full path, this names the folder and holds what you do with it. */}
       <section className="sidebar-section sidebar-session-section" aria-label="Folder">
@@ -1062,6 +1262,19 @@ export default function Sidebar({
             <span className="session-subfolders-box" />
             <span>Include subfolders</span>
           </label>
+          {showFolderPaneToggle && (
+            <button
+              type="button"
+              className={`session-recents-btn${folderPaneOpen ? ' active' : ''}`}
+              title={folderPaneOpen ? 'Hide folder explorer' : 'Show folder explorer'}
+              aria-label="Toggle folder explorer"
+              aria-pressed={Boolean(folderPaneOpen)}
+              onClick={onToggleFolderPane}
+            >
+              <FolderTreeIcon size={14} />
+              {hasFolderFilter && !folderPaneOpen && <span className="session-btn-dot" aria-hidden="true" />}
+            </button>
+          )}
           {recents.recentSessions.length > 1 && (
             <button
               type="button"
@@ -1138,6 +1351,7 @@ export default function Sidebar({
         onCheckNearMisses={onCheckNearMisses}
         onFindPartialClips={onFindPartialClips}
         onOpenDuplicateSettings={onOpenDuplicateSettings}
+        partialCards={partialCards}
       />
       {recentContextMenu && (
         <ContextMenu

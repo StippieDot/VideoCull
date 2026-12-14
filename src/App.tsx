@@ -4,6 +4,7 @@ import useStore, { flushPendingReviewSaves } from './store';
 import { formatKeybind, matchesKeybind } from './keybinds';
 import { DEFAULT_KEYBINDS } from './keybind-defaults';
 import Sidebar from './components/Sidebar';
+import FolderTree from './components/FolderTree';
 import GridMode from './components/GridMode';
 import ReviewMode from './components/ReviewMode';
 import EmptyState from './components/EmptyState';
@@ -23,6 +24,7 @@ import CommandPalette from './components/CommandPalette';
 import ToastStack from './components/ToastStack';
 import { copyTextToClipboard } from './components/ContextMenu';
 import useAppMenuState from './hooks/useAppMenuState';
+import { usePersistedFlag } from './hooks/usePersistedFlag';
 import {
   createQueuedAction,
   describeQueuedAction,
@@ -30,6 +32,7 @@ import {
   type QueuedActionInput,
 } from './actionQueue';
 import { createSessionController } from './sessionController';
+import { hasSubfoldersOrMultipleRoots } from './folderTree';
 import { hasBlockingKeyScope } from './keyScope';
 import privacyScreenDashboardCover from './assets/privacy-screen-dashboard-cover.png';
 import type { FolderFilter, MenuAction, SortField, UpdateInfo, Video } from './types';
@@ -56,6 +59,9 @@ function blurPointerActivatedButton(event: MouseEvent) {
     if (document.activeElement === button) button.blur();
   });
 }
+
+// 280px sidebar + 248px folder pane + 912px (two 450px cards + 12px gap) = 1440px.
+const FOLDER_PANE_AUTO_COLLAPSE_WIDTH = 1440;
 
 export default function App() {
   const directory = useStore((s) => s.directory);
@@ -101,6 +107,39 @@ export default function App() {
   const [paletteQuery, setPaletteQuery] = useState<string | null>(null);
   const closePalette = useCallback(() => setPaletteQuery(null), []);
   const [showDocumentation, setShowDocumentation] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = usePersistedFlag('sidebar.collapsed', false);
+  const [folderPaneOpen, setFolderPaneOpen] = usePersistedFlag('folder-pane.open', false);
+  const hasFolders = useStore((s) => hasSubfoldersOrMultipleRoots(s.videos, s.directories));
+  const folderPaneVisible = Boolean(directory && videoCount > 0 && !duplicateGroupsMode && folderPaneOpen && hasFolders);
+  const startupNarrowCheckDoneRef = useRef(false);
+  useEffect(() => {
+    if (startupNarrowCheckDoneRef.current || !folderPaneVisible) return;
+    startupNarrowCheckDoneRef.current = true;
+    if (!sidebarCollapsed && window.innerWidth < FOLDER_PANE_AUTO_COLLAPSE_WIDTH) {
+      setSidebarCollapsed(true);
+    }
+  }, [folderPaneVisible, setSidebarCollapsed, sidebarCollapsed]);
+  const wasNarrowRef = useRef(
+    typeof window !== 'undefined' && window.innerWidth < FOLDER_PANE_AUTO_COLLAPSE_WIDTH,
+  );
+  useEffect(() => {
+    const handleResize = () => {
+      const isNarrow = window.innerWidth < FOLDER_PANE_AUTO_COLLAPSE_WIDTH;
+      if (isNarrow && !wasNarrowRef.current && folderPaneVisible && !sidebarCollapsed) {
+        setSidebarCollapsed(true);
+      }
+      wasNarrowRef.current = isNarrow;
+    };
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, [folderPaneVisible, setSidebarCollapsed, sidebarCollapsed]);
+  const handleToggleFolderPane = useCallback(() => {
+    const nextOpen = !folderPaneOpen;
+    setFolderPaneOpen(nextOpen);
+    if (nextOpen && hasFolders && window.innerWidth < FOLDER_PANE_AUTO_COLLAPSE_WIDTH) {
+      setSidebarCollapsed(true);
+    }
+  }, [folderPaneOpen, hasFolders, setFolderPaneOpen, setSidebarCollapsed]);
   const [isPrivate, setIsPrivate] = useState(false);
   const [isDragOver, setIsDragOver] = useState(false);
   const [dropModalPath, setDropModalPath] = useState<string | null>(null);
@@ -853,8 +892,8 @@ export default function App() {
     }
   }, []);
 
-  const handleReviewFolder = useCallback((folderPath: string) => {
-    const applied = { path: folderPath, includeSubfolders: false };
+  const handleReviewFolder = useCallback((folderPath: string, includeSubfolders = false) => {
+    const applied = { path: folderPath, includeSubfolders };
     folderReviewRestoreRef.current = {
       previous: folderReviewRestoreRef.current ? folderReviewRestoreRef.current.previous : useStore.getState().folderFilter,
       applied,
@@ -952,6 +991,10 @@ export default function App() {
             onFindPartialClips={() => void controller.findPartialClips()}
             onOpenDuplicateSettings={() => openSettings('duplicates')}
             onMarkShortVideos={() => setShowShortVideos(true)}
+            collapsed={sidebarCollapsed}
+            onCollapsedChange={setSidebarCollapsed}
+            folderPaneOpen={folderPaneOpen}
+            onToggleFolderPane={handleToggleFolderPane}
             globalMute={globalMute}
             globalMuteEnabled={globalMuteEnabled && !isPrivate}
             globalMuteLabel={formatKeybind(globalMuteKeybind)}
@@ -960,6 +1003,13 @@ export default function App() {
             onToggleTheme={toggleTheme}
           />
         </Profiler>
+      )}
+      {folderPaneVisible && (
+        <FolderTree
+          onClose={() => setFolderPaneOpen(false)}
+          onReviewFolder={handleReviewFolder}
+          onRegenerateThumbnails={(vids) => void controller.regenerateThumbnails(vids)}
+        />
       )}
 
       <Profiler id="AppMain" onRender={handleMainProfiler}>
@@ -983,7 +1033,18 @@ export default function App() {
                 }}
                 aria-hidden={reviewMode}
               >
-                {partialClipsMode ? <PartialClipsView /> : <DuplicateGroupsView />}
+                {partialClipsMode ? (
+                  <PartialClipsView
+                    onFindPartialClips={() => void controller.findPartialClips()}
+                    onOpenDuplicateSettings={() => openSettings('duplicates')}
+                  />
+                ) : (
+                  <DuplicateGroupsView
+                    onFindDuplicates={() => void controller.findDuplicates()}
+                    onSwitchDuplicateMethod={controller.switchDuplicateMethod}
+                    onOpenDuplicateSettings={() => openSettings('duplicates')}
+                  />
+                )}
               </div>
             </Profiler>
           )}

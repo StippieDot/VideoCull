@@ -483,10 +483,44 @@
 
 .duplicate-empty {
   display: grid;
+  justify-items: center;
   place-content: center;
+  gap: 8px;
   min-height: 100%;
+  padding: 24px;
   text-align: center;
   color: var(--text-tertiary);
+}
+
+.duplicate-empty h2 {
+  margin: 4px 0 0;
+  font-size: 17px;
+  color: var(--text-primary);
+}
+
+.duplicate-empty p {
+  margin: 0;
+  max-width: 440px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.duplicate-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.duplicate-empty-spin {
+  animation: duplicateSpin 1.1s linear infinite;
+}
+
+@keyframes duplicateSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
 }
 
 .duplicate-empty-panel {

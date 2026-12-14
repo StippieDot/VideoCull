@@ -26,6 +26,9 @@ vi.mock('../../src/components/Sidebar', async () => {
     onSwitchDuplicateMethod?: () => void;
     onCloseSession?: () => void;
     onToggleTheme?: () => void;
+    collapsed?: boolean;
+    folderPaneOpen?: boolean;
+    onToggleFolderPane?: () => void;
   }) => {
     const duplicateProgress = storeModule.default((state) => state.duplicateProgress);
     return ReactModule.createElement(ReactModule.Fragment, null,
@@ -78,6 +81,17 @@ vi.mock('../../src/components/Sidebar', async () => {
           onClick: props.onToggleTheme,
         },
         'Toggle theme'
+      ),
+      ReactModule.createElement(
+        'button',
+        {
+          type: 'button',
+          'data-testid': 'sidebar-toggle-folder-pane',
+          'data-collapsed': String(Boolean(props.collapsed)),
+          'data-folder-open': String(Boolean(props.folderPaneOpen)),
+          onClick: props.onToggleFolderPane,
+        },
+        'Toggle folder pane'
       )
     );
   };
@@ -2202,5 +2216,94 @@ describe("What's New window", () => {
       dataTransfer: { files: [new File([''], 'clip.mp4')], types: ['Files'] },
     });
     expect(await screen.findByText('Please drop a valid folder path. Files are not supported.')).toBeTruthy();
+  });
+
+  test('auto-collapses the sidebar when opening or resizing the folder explorer below 1440px width', async () => {
+    window.localStorage.removeItem('videocull:sidebar.collapsed');
+    window.localStorage.removeItem('videocull:folder-pane.open');
+    const store = getStoreApi();
+    const video = makeVideo('nested-a', {}, 'D:\\Media\\Sub');
+    electron.api.scanDirectory.mockResolvedValue([video]);
+    store.setState({
+      ...store.getInitialState(),
+      directory: 'D:\\Media',
+      directories: ['D:\\Media'],
+      videos: [video],
+      filteredVideos: [video],
+      stats: { ...store.getState().stats, total: 1, pending: 1 },
+    }, true);
+
+    const originalDescriptor = Object.getOwnPropertyDescriptor(window, 'innerWidth');
+    const setWidth = (width: number) => {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: width });
+    };
+
+    try {
+      setWidth(1439);
+      const { unmount } = render(<App />);
+      const toggle = screen.getByTestId('sidebar-toggle-folder-pane');
+      expect(toggle.getAttribute('data-collapsed')).toBe('false');
+      expect(toggle.getAttribute('data-folder-open')).toBe('false');
+
+      await userEvent.click(toggle);
+      expect(toggle.getAttribute('data-folder-open')).toBe('true');
+      expect(toggle.getAttribute('data-collapsed')).toBe('true');
+      unmount();
+
+      window.localStorage.removeItem('videocull:sidebar.collapsed');
+      window.localStorage.removeItem('videocull:folder-pane.open');
+      setWidth(1440);
+      const { unmount: unmountWide } = render(<App />);
+      const wideToggle = screen.getByTestId('sidebar-toggle-folder-pane');
+      await userEvent.click(wideToggle);
+      expect(wideToggle.getAttribute('data-folder-open')).toBe('true');
+      expect(wideToggle.getAttribute('data-collapsed')).toBe('false');
+
+      setWidth(1439);
+      fireEvent(window, new Event('resize'));
+      expect(wideToggle.getAttribute('data-collapsed')).toBe('true');
+      unmountWide();
+
+      window.localStorage.setItem('videocull:folder-pane.open', '1');
+      window.localStorage.setItem('videocull:sidebar.collapsed', '0');
+      setWidth(1439);
+      const { unmount: unmountStartupNarrow } = render(<App />);
+      const startupNarrowToggle = screen.getByTestId('sidebar-toggle-folder-pane');
+      expect(startupNarrowToggle.getAttribute('data-folder-open')).toBe('true');
+      expect(startupNarrowToggle.getAttribute('data-collapsed')).toBe('true');
+      unmountStartupNarrow();
+
+      window.localStorage.setItem('videocull:folder-pane.open', '1');
+      window.localStorage.setItem('videocull:sidebar.collapsed', '0');
+      setWidth(1440);
+      const { unmount: unmountStartupWide } = render(<App />);
+      const startupWideToggle = screen.getByTestId('sidebar-toggle-folder-pane');
+      expect(startupWideToggle.getAttribute('data-folder-open')).toBe('true');
+      expect(startupWideToggle.getAttribute('data-collapsed')).toBe('false');
+      unmountStartupWide();
+
+      // Flat single-root sessions hide the Folder Explorer pane, so stale open state must not collapse the sidebar.
+      const flatVideo = makeVideo('flat-only', {}, 'D:\\Media');
+      electron.api.scanDirectory.mockResolvedValue([flatVideo]);
+      store.setState({
+        ...store.getInitialState(),
+        directory: 'D:\\Media',
+        directories: ['D:\\Media'],
+        videos: [flatVideo],
+        filteredVideos: [flatVideo],
+        stats: { ...store.getState().stats, total: 1, pending: 1 },
+      }, true);
+      window.localStorage.setItem('videocull:folder-pane.open', '1');
+      window.localStorage.setItem('videocull:sidebar.collapsed', '0');
+      setWidth(1439);
+      render(<App />);
+      const flatStartupToggle = screen.getByTestId('sidebar-toggle-folder-pane');
+      expect(flatStartupToggle.getAttribute('data-folder-open')).toBe('true');
+      expect(flatStartupToggle.getAttribute('data-collapsed')).toBe('false');
+    } finally {
+      window.localStorage.removeItem('videocull:sidebar.collapsed');
+      window.localStorage.removeItem('videocull:folder-pane.open');
+      if (originalDescriptor) Object.defineProperty(window, 'innerWidth', originalDescriptor);
+    }
   });
 });

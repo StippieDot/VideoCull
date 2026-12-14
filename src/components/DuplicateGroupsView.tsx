@@ -9,7 +9,8 @@ import {
 } from 'react';
 import { List } from 'react-window';
 import type { ListImperativeAPI, RowComponentProps } from 'react-window';
-import useStore, { KEEPER_RESOLUTION_MARGIN_SHARE } from '../store';
+import useStore, { DUPLICATE_METHOD_NAMES, KEEPER_RESOLUTION_MARGIN_SHARE, otherDuplicateMethod } from '../store';
+import { isPartialClipsRunning, queuedActionKey } from '../actionQueue';
 import useActiveValue from '../hooks/useActiveValue';
 import type { DuplicateGroup, DuplicateViewMode, Video } from '../types';
 import {
@@ -44,7 +45,7 @@ import {
   buildDuplicateVideoMenu,
   canPlayDuplicateGroupKeeper,
 } from './contextMenuBuilders';
-import { Ban, Check, CheckCircle2, Play, SkipForward, Trash2 } from 'lucide-react';
+import { Ban, Check, CheckCircle2, CopyCheck, Play, RefreshCw, SkipForward, SlidersHorizontal, Trash2 } from 'lucide-react';
 import './DuplicateGroupsView.css';
 import { openVideoExternally, revealInExplorer } from '../appCommands';
 import { KEEPER_RULE_LABELS } from '../keybind-defaults';
@@ -615,9 +616,25 @@ function DuplicateVirtualRowRenderer({
   );
 }
 
-function DuplicateGroupsView() {
+export interface DuplicateGroupsViewProps {
+  onFindDuplicates?: () => void;
+  onSwitchDuplicateMethod?: () => void;
+  onOpenDuplicateSettings?: () => void;
+}
+
+function DuplicateGroupsView({
+  onFindDuplicates,
+  onSwitchDuplicateMethod,
+  onOpenDuplicateSettings,
+}: DuplicateGroupsViewProps) {
   const videos = useStore((s) => s.videos);
   const groups = useStore((s) => s.duplicateGroups);
+  const duplicatesEnabled = useStore((s) => s.settings.duplicates.enabled);
+  const isFindingDuplicates = useStore((s) => s.isFindingDuplicates);
+  const duplicateProgress = useStore((s) => s.duplicateProgress);
+  const duplicateRun = useStore((s) => s.duplicateRun);
+  const otherMethod = useStore(otherDuplicateMethod);
+  const queuedActions = useStore((s) => s.queuedActions);
   const viewMode = useStore((s) => s.duplicateViewMode);
   const reviewMode = useStore((s) => s.reviewMode);
   const setVideoStatusesBatch = useStore((s) => s.setVideoStatusesBatch);
@@ -626,6 +643,8 @@ function DuplicateGroupsView() {
   const protectSkipped = useStore((s) => s.settings.duplicates.protectSkipped);
   const duplicatePathFilter = useStore((s) => s.duplicatePathFilter);
   const duplicateMinSimilarity = useStore((s) => s.duplicateMinSimilarity);
+  const setDuplicatePathFilter = useStore((s) => s.setDuplicatePathFilter);
+  const setDuplicateMinSimilarity = useStore((s) => s.setDuplicateMinSimilarity);
   const duplicateSortBy = useStore((s) => s.duplicateSortBy);
   const duplicateSortOrder = useStore((s) => s.duplicateSortOrder);
   const setDuplicateGroups = useStore((s) => s.setDuplicateGroups);
@@ -1340,10 +1359,109 @@ function DuplicateGroupsView() {
   );
 
   if (activeGroups.length === 0) {
+    const findingPartialClips = isPartialClipsRunning(isFindingDuplicates, duplicateProgress?.stage ?? null);
+    const findingDuplicates = isFindingDuplicates && !findingPartialClips;
+    const queuedDuplicates = queuedActions.some((action) => queuedActionKey(action) === 'find-duplicates');
+    const queuedOtherMethod = queuedActions.some(
+      (action) => queuedActionKey(action) === `switch-duplicate-method:${otherMethod}`,
+    );
+    const tooFewVideos = videos.length < 2;
+
+    if (!duplicatesEnabled) {
+      return (
+        <div className="duplicate-empty">
+          <CopyCheck size={28} aria-hidden="true" />
+          <h2>Duplicate detection is disabled</h2>
+          <p>Enable duplicate detection in Duplicate Settings to search this session.</p>
+          {onOpenDuplicateSettings && (
+            <div className="duplicate-empty-actions">
+              <button type="button" className="duplicate-action-btn secondary" onClick={onOpenDuplicateSettings}>
+                <SlidersHorizontal size={14} />
+                Duplicate Settings
+              </button>
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    if (findingDuplicates) {
+      return (
+        <div className="duplicate-empty">
+          <RefreshCw size={26} className="duplicate-empty-spin" aria-hidden="true" />
+          <h2>Finding duplicates...</h2>
+          <p>
+            {duplicateProgress
+              ? `${duplicateProgress.stage}${duplicateProgress.total > 0 ? ` (${duplicateProgress.current} / ${duplicateProgress.total})` : ''}`
+              : 'Scanning loaded videos...'}
+          </p>
+        </div>
+      );
+    }
+
+    if (duplicateRun) {
+      return (
+        <div className="duplicate-empty">
+          <CopyCheck size={28} aria-hidden="true" />
+          <h2>No duplicate groups found</h2>
+          <p>No videos met the current duplicate threshold. Try the other comparison method or adjust Duplicate Settings.</p>
+          <div className="duplicate-empty-actions">
+            {onFindDuplicates && (
+              <button
+                type="button"
+                className="duplicate-action-btn"
+                onClick={onFindDuplicates}
+                disabled={tooFewVideos}
+              >
+                <RefreshCw size={14} />
+                {queuedDuplicates ? 'Queued: Run Again' : 'Run Again'}
+              </button>
+            )}
+            {onSwitchDuplicateMethod && (
+              <button
+                type="button"
+                className="duplicate-action-btn secondary"
+                onClick={onSwitchDuplicateMethod}
+                disabled={tooFewVideos}
+              >
+                {queuedOtherMethod ? `Queued: ${DUPLICATE_METHOD_NAMES[otherMethod]}` : `Run Again with ${DUPLICATE_METHOD_NAMES[otherMethod]}`}
+              </button>
+            )}
+            {onOpenDuplicateSettings && (
+              <button type="button" className="duplicate-action-btn secondary" onClick={onOpenDuplicateSettings}>
+                <SlidersHorizontal size={14} />
+                Duplicate Settings
+              </button>
+            )}
+          </div>
+        </div>
+      );
+    }
+
     return (
       <div className="duplicate-empty">
-        <h2>No duplicate groups</h2>
-        <p>Run duplicate detection from the sidebar to build groups.</p>
+        <CopyCheck size={28} aria-hidden="true" />
+        <h2>Find duplicate videos</h2>
+        <p>Scan this session to group identical or visually similar videos and suggest which copy to keep.</p>
+        <div className="duplicate-empty-actions">
+          {onFindDuplicates && (
+            <button
+              type="button"
+              className="duplicate-action-btn"
+              onClick={onFindDuplicates}
+              disabled={tooFewVideos}
+            >
+              <CopyCheck size={14} />
+              {queuedDuplicates ? 'Queued: Find Duplicates' : 'Find Duplicates'}
+            </button>
+          )}
+          {onOpenDuplicateSettings && (
+            <button type="button" className="duplicate-action-btn secondary" onClick={onOpenDuplicateSettings}>
+              <SlidersHorizontal size={14} />
+              Duplicate Settings
+            </button>
+          )}
+        </div>
       </div>
     );
   }
@@ -1356,6 +1474,18 @@ function DuplicateGroupsView() {
           <div className="duplicate-empty duplicate-empty-panel">
             <h2>No groups match the current filters</h2>
             <p>Adjust the duplicate filters in the sidebar to show more groups.</p>
+            <div className="duplicate-empty-actions">
+              <button
+                type="button"
+                className="duplicate-action-btn"
+                onClick={() => {
+                  setDuplicatePathFilter('');
+                  setDuplicateMinSimilarity(0);
+                }}
+              >
+                Reset Filters
+              </button>
+            </div>
           </div>
         ) : dimensions.height > 0 && dimensions.width > 0 ? (
           <List
