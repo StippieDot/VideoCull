@@ -1549,6 +1549,14 @@
   flex-wrap: wrap;
 }
 
+.slider-row-disabled {
+  opacity: 0.45;
+}
+
+.slider-row-disabled .view-range-shell {
+  pointer-events: none;
+}
+
 .view-slider-label {
   width: 100%;
   font-size: 10px;

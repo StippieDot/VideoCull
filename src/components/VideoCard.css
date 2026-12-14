@@ -59,6 +59,11 @@
   box-shadow: 0 0 0 3px rgba(96, 165, 250, 0.35), var(--shadow-md) !important;
 }
 
+.video-card.card-focused {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
 /* ── Thumbnail Area ── */
 .card-thumb-area {
   position: relative;

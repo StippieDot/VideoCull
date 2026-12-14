@@ -836,6 +836,7 @@ export default function Sidebar({
   const partialClipsEnabled = useStore((s) => s.settings.duplicates.partialClips !== 'off');
   const cardScale = useStore((s) => s.cardScale);
   const setCardScale = useStore((s) => s.setCardScale);
+  const gridViewMode = useStore((s) => s.gridViewMode);
   const groupByFolder = useStore((s) => s.groupByFolder);
   const setGroupByFolder = useStore((s) => s.setGroupByFolder);
   const folderSortBy = useStore((s) => s.folderSortBy);
@@ -1462,12 +1463,16 @@ export default function Sidebar({
                       onChange={(e) => setSortBy(e.target.value as SortField)}
                     >
                       <option value="name">Name</option>
+                      <option value="status">Status</option>
                       <option value="size">Size</option>
                       <option value="duration">Duration</option>
                       <option value="date">Date</option>
+                      <option value="type">Type</option>
                       {features.ratings && <option value="rating">Rating</option>}
                       {features.codecBadges && <option value="resolution">Resolution</option>}
+                      {features.codecBadges && <option value="codec">Codec</option>}
                       {features.codecBadges && <option value="fps">FPS</option>}
+                      {features.codecBadges && <option value="bitrate">Bitrate</option>}
                     </select>
                   </div>
                 </div>
@@ -1479,12 +1484,17 @@ export default function Sidebar({
                     onChange={(e) => setSortBy(e.target.value as SortField)}
                   >
                     <option value="name">Name</option>
+                    <option value="folder">Folder</option>
+                    <option value="status">Status</option>
                     <option value="size">Size</option>
                     <option value="duration">Duration</option>
                     <option value="date">Date</option>
+                    <option value="type">Type</option>
                     {features.ratings && <option value="rating">Rating</option>}
                     {features.codecBadges && <option value="resolution">Resolution</option>}
+                    {features.codecBadges && <option value="codec">Codec</option>}
                     {features.codecBadges && <option value="fps">FPS</option>}
+                    {features.codecBadges && <option value="bitrate">Bitrate</option>}
                   </select>
                   <button
                     className="btn btn-icon"
@@ -1511,7 +1521,10 @@ export default function Sidebar({
 
           {showView && (
             <div className="sidebar-section-content">
-              <div className="slider-row">
+              <div
+                className={`slider-row${gridViewMode === 'list' ? ' slider-row-disabled' : ''}`}
+                title={gridViewMode === 'list' ? 'Card size applies in Grid view' : undefined}
+              >
                 <span className="view-slider-label">Card size</span>
                 <div
                   className="range-slider view-range-shell"
@@ -1519,11 +1532,13 @@ export default function Sidebar({
                 >
                   <input
                     type="range"
+                    aria-label="Card size"
                     className="range-input"
                     min={0.6}
                     max={2}
                     step={0.1}
                     value={cardScale}
+                    disabled={gridViewMode === 'list'}
                     onChange={(e) => setCardScale(Number(e.target.value))}
                   />
                 </div>

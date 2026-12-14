@@ -48,7 +48,7 @@ function sameStrings(a: string[], b: string[]): boolean {
   return a.length === b.length && a.every((value, index) => value === b[index]);
 }
 
-const SORT_FIELDS = ['name', 'size', 'duration', 'date', 'rating', 'resolution', 'fps'] as const satisfies readonly SortField[];
+const SORT_FIELDS = ['name', 'size', 'duration', 'date', 'rating', 'resolution', 'fps', 'status', 'codec', 'bitrate', 'type', 'folder'] as const satisfies readonly SortField[];
 
 function blurPointerActivatedButton(event: MouseEvent) {
   if (event.detail === 0) return;
@@ -107,39 +107,46 @@ export default function App() {
   const [paletteQuery, setPaletteQuery] = useState<string | null>(null);
   const closePalette = useCallback(() => setPaletteQuery(null), []);
   const [showDocumentation, setShowDocumentation] = useState(false);
-  const [sidebarCollapsed, setSidebarCollapsed] = usePersistedFlag('sidebar.collapsed', false);
-  const [folderPaneOpen, setFolderPaneOpen] = usePersistedFlag('folder-pane.open', false);
+  const [userSidebarCollapsed, setUserSidebarCollapsed] = usePersistedFlag('sidebar.collapsed', false);
+  const [sidebarAutoCollapsed, setSidebarAutoCollapsed] = useState(false);
+  const sidebarCollapsed = userSidebarCollapsed || sidebarAutoCollapsed;
+  const [folderPaneOpen, setFolderPaneOpen] = useState(false);
   const hasFolders = useStore((s) => hasSubfoldersOrMultipleRoots(s.videos, s.directories));
   const folderPaneVisible = Boolean(directory && videoCount > 0 && !duplicateGroupsMode && folderPaneOpen && hasFolders);
-  const startupNarrowCheckDoneRef = useRef(false);
+  const userSidebarCollapsedRef = useRef(userSidebarCollapsed);
+  userSidebarCollapsedRef.current = userSidebarCollapsed;
+  const handleSidebarCollapsedChange = useCallback((nextCollapsed: boolean) => {
+    setUserSidebarCollapsed(nextCollapsed);
+    setSidebarAutoCollapsed(false);
+  }, [setUserSidebarCollapsed]);
+  const prevFolderPaneVisibleRef = useRef(false);
   useEffect(() => {
-    if (startupNarrowCheckDoneRef.current || !folderPaneVisible) return;
-    startupNarrowCheckDoneRef.current = true;
-    if (!sidebarCollapsed && window.innerWidth < FOLDER_PANE_AUTO_COLLAPSE_WIDTH) {
-      setSidebarCollapsed(true);
+    if (!folderPaneVisible) {
+      setSidebarAutoCollapsed(false);
+    } else if (!prevFolderPaneVisibleRef.current && !userSidebarCollapsedRef.current && window.innerWidth < FOLDER_PANE_AUTO_COLLAPSE_WIDTH) {
+      setSidebarAutoCollapsed(true);
     }
-  }, [folderPaneVisible, setSidebarCollapsed, sidebarCollapsed]);
+    prevFolderPaneVisibleRef.current = folderPaneVisible;
+  }, [folderPaneVisible]);
   const wasNarrowRef = useRef(
     typeof window !== 'undefined' && window.innerWidth < FOLDER_PANE_AUTO_COLLAPSE_WIDTH,
   );
   useEffect(() => {
     const handleResize = () => {
       const isNarrow = window.innerWidth < FOLDER_PANE_AUTO_COLLAPSE_WIDTH;
-      if (isNarrow && !wasNarrowRef.current && folderPaneVisible && !sidebarCollapsed) {
-        setSidebarCollapsed(true);
+      if (isNarrow && !wasNarrowRef.current && folderPaneVisible && !userSidebarCollapsedRef.current) {
+        setSidebarAutoCollapsed(true);
+      } else if (!isNarrow) {
+        setSidebarAutoCollapsed(false);
       }
       wasNarrowRef.current = isNarrow;
     };
     window.addEventListener('resize', handleResize);
     return () => window.removeEventListener('resize', handleResize);
-  }, [folderPaneVisible, setSidebarCollapsed, sidebarCollapsed]);
+  }, [folderPaneVisible]);
   const handleToggleFolderPane = useCallback(() => {
-    const nextOpen = !folderPaneOpen;
-    setFolderPaneOpen(nextOpen);
-    if (nextOpen && hasFolders && window.innerWidth < FOLDER_PANE_AUTO_COLLAPSE_WIDTH) {
-      setSidebarCollapsed(true);
-    }
-  }, [folderPaneOpen, hasFolders, setFolderPaneOpen, setSidebarCollapsed]);
+    setFolderPaneOpen((open) => !open);
+  }, []);
   const [isPrivate, setIsPrivate] = useState(false);
   const [isDragOver, setIsDragOver] = useState(false);
   const [dropModalPath, setDropModalPath] = useState<string | null>(null);
@@ -992,7 +999,7 @@ export default function App() {
             onOpenDuplicateSettings={() => openSettings('duplicates')}
             onMarkShortVideos={() => setShowShortVideos(true)}
             collapsed={sidebarCollapsed}
-            onCollapsedChange={setSidebarCollapsed}
+            onCollapsedChange={handleSidebarCollapsedChange}
             folderPaneOpen={folderPaneOpen}
             onToggleFolderPane={handleToggleFolderPane}
             globalMute={globalMute}

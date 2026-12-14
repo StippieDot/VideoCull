@@ -675,4 +675,19 @@ describe('Sidebar recent folder behavior', () => {
     expect(useStore.getState().duplicateGroupsMode).toBe(false);
     expect(screen.queryByRole('group', { name: 'Workspace' })).toBeNull();
   });
+
+  test('disables Card size slider when gridViewMode is list', () => {
+    useStore.setState({
+      directory: 'D:\\Media',
+      directories: ['D:\\Media'],
+      videos: [makeVideo('v1')],
+      filteredVideos: [makeVideo('v1')],
+      stats: { ...useStore.getState().stats, total: 1, pending: 1 },
+      gridViewMode: 'list',
+    });
+
+    renderSidebar();
+    const cardSizeSlider = screen.getByRole('slider', { name: 'Card size' }) as HTMLInputElement;
+    expect(cardSizeSlider.disabled).toBe(true);
+  });
 });

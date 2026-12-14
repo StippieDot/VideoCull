@@ -12,6 +12,7 @@ interface VideoCardProps {
   video: Video;
   style?: React.CSSProperties;
   isSelected?: boolean;
+  isFocused?: boolean;
   showSelectionControls?: boolean;
   onClick?: (video: Video, event: React.MouseEvent) => void;
   onPlay?: (video: Video, event: React.MouseEvent, startAt?: number) => void;
@@ -24,7 +25,7 @@ interface VideoCardProps {
   metricFlags?: Record<string, 'best' | 'equal' | 'worse'>;
 }
 
-export default function VideoCard({ video, style, isSelected = false, showSelectionControls = false, onClick, onPlay, onToggleSelect, onContextMenu, onDragStart, resolutionTitle, metricFlags }: VideoCardProps) {
+export default function VideoCard({ video, style, isSelected = false, isFocused = false, showSelectionControls = false, onClick, onPlay, onToggleSelect, onContextMenu, onDragStart, resolutionTitle, metricFlags }: VideoCardProps) {
   const metric = (key: string) => (metricFlags?.[key] ? `metric-${metricFlags[key]}` : undefined);
   const [isVisible, setIsVisible] = useState(false);
   const cardRef = useRef<HTMLDivElement>(null);
@@ -130,7 +131,7 @@ export default function VideoCard({ video, style, isSelected = false, showSelect
   return (
     <div
       ref={cardRef}
-      className={`video-card ${statusClass} ${video.offline ? 'card-offline' : ''} ${isSelected ? 'card-selected' : ''} ${features.favorites ? 'has-favorite-control' : ''} ${showSelectionControls ? 'has-selection-control' : ''}`}
+      className={`video-card ${statusClass} ${video.offline ? 'card-offline' : ''} ${isSelected ? 'card-selected' : ''} ${isFocused ? 'card-focused' : ''} ${features.favorites ? 'has-favorite-control' : ''} ${showSelectionControls ? 'has-selection-control' : ''}`}
       style={style}
       onMouseDown={(e) => {
         if (e.shiftKey) e.preventDefault();

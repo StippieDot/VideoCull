@@ -8,6 +8,7 @@ import { vi } from 'vitest';
 import GridMode, { __test__ } from '../../../src/components/GridMode';
 import CommandPalette from '../../../src/components/CommandPalette';
 import { finishOutboundFileDrag } from '../../../src/fileDrag';
+import { LIST_COLUMNS_STORAGE_KEY } from '../../../src/listColumns';
 import useStore from '../../../src/store';
 import { makeVideo } from '../../helpers/videoFactory';
 
@@ -446,5 +447,205 @@ describe('GridMode search', () => {
       filePaths: ['D:\\Media\\Delta.mp4'],
       thumbnailPath: 'C:\\Cache\\d.jpg',
     });
+  });
+
+  test('renders docked header bar, switches between Grid and List view, and supports Compare 2', async () => {
+    const onCompareVideos = vi.fn();
+    useStore.getState().setVideos([
+      makeVideo('trip', { filename: 'Trip.mp4', path: 'D:\\Media\\Trip.mp4' }),
+      makeVideo('meeting', { filename: 'Meeting.mp4', path: 'D:\\Media\\Meeting.mp4' }),
+    ]);
+
+    render(
+      <GridMode
+        onReviewFolder={vi.fn()}
+        onRegenerateThumbnails={vi.fn().mockResolvedValue(undefined)}
+        onCompareVideos={onCompareVideos}
+      />,
+    );
+
+    expect(document.querySelector('.grid-header-bar')).toBeTruthy();
+    const gridBtn = screen.getByRole('button', { name: 'Grid view' });
+    const listBtn = screen.getByRole('button', { name: 'List view' });
+    expect(useStore.getState().gridViewMode).toBe('grid');
+    expect(gridBtn.getAttribute('aria-pressed')).toBe('true');
+    expect(listBtn.getAttribute('aria-pressed')).toBe('false');
+
+    await userEvent.click(listBtn);
+    expect(listBtn.getAttribute('aria-pressed')).toBe('true');
+    expect(useStore.getState().gridViewMode).toBe('list');
+    expect(document.querySelector('.grid-list-columns')).toBeTruthy();
+    expect(document.querySelectorAll('.video-list-row')).toHaveLength(2);
+
+    useStore.getState().setGridSelectionIds(new Set(['trip', 'meeting']));
+    const compareBtn = await screen.findByRole('button', { name: 'Compare 2' });
+    await userEvent.click(compareBtn);
+    expect(onCompareVideos).toHaveBeenCalledWith(['meeting', 'trip']);
+
+    await userEvent.click(gridBtn);
+    expect(useStore.getState().gridViewMode).toBe('grid');
+    expect(document.querySelector('.grid-list-columns')).toBeNull();
+  });
+
+  test('supports keyboard navigation, triage, rating, undo, and Review launch across Grid and List views', async () => {
+    useStore.getState().setVideos([
+      makeVideo('a', { filename: 'A.mp4', status: 'pending' }),
+      makeVideo('b', { filename: 'B.mp4', status: 'pending' }),
+      makeVideo('c', { filename: 'C.mp4', status: 'pending' }),
+    ]);
+    useStore.getState().setStatusFilter('pending');
+
+    renderGrid();
+
+    fireEvent.keyDown(window, { key: 'ArrowRight' });
+
+    // Mark focused 'a' as Keep -> leaves pending filter and advances focus to 'b'.
+    fireEvent.keyDown(window, { key: 'k' });
+    expect(useStore.getState().videos.find((v) => v.id === 'a')?.status).toBe('keep');
+    expect(useStore.getState().filteredVideos.map((v) => v.id)).toEqual(['b', 'c']);
+
+    // Rate focused 'b' 4 stars and favorite it.
+    fireEvent.keyDown(window, { key: '4' });
+    fireEvent.keyDown(window, { key: 'v' });
+    expect(useStore.getState().videos.find((v) => v.id === 'b')).toMatchObject({ rating: 4, favorite: true });
+
+    // Undo restores favorite, then rating, then Keep on 'a'.
+    fireEvent.keyDown(window, { key: 'z' });
+    expect(useStore.getState().videos.find((v) => v.id === 'b')?.favorite).toBe(false);
+    fireEvent.keyDown(window, { key: 'z' });
+    expect(useStore.getState().videos.find((v) => v.id === 'b')?.rating).toBe(0);
+
+    // Move focus to 'c' with End, mark Delete, and verify Escape clears focus when nothing else is active.
+    fireEvent.keyDown(window, { key: 'End' });
+    fireEvent.keyDown(window, { key: 'd' });
+    expect(useStore.getState().videos.find((v) => v.id === 'c')?.status).toBe('delete');
+
+    // Enter on remaining focused 'b' enters Review Mode.
+    fireEvent.keyDown(window, { key: 'Enter' });
+    expect(useStore.getState().reviewMode).toBe(true);
+    act(() => useStore.getState().setReviewMode(false));
+
+    // Escape clears active focus when search and selection are empty.
+    expect(document.querySelector('.grid-mode')?.getAttribute('aria-activedescendant')).toBe('grid-item-b');
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(document.querySelector('.grid-mode')?.getAttribute('aria-activedescendant')).toBeNull();
+
+    // When focus is on search input, triage keys do not trigger grid actions.
+    const searchbox = screen.getByRole('searchbox', { name: /search videos/i });
+    searchbox.focus();
+    fireEvent.keyDown(searchbox, { key: 'd' });
+    expect(useStore.getState().videos.find((v) => v.id === 'b')?.status).toBe('pending');
+  });
+
+  test('moveGridFocus clamps across grouped partial rows and skips headers', () => {
+    const videos = [
+      makeVideo('a0', { path: 'D:\\Media\\GroupA\\a0.mp4' }),
+      makeVideo('a1', { path: 'D:\\Media\\GroupA\\a1.mp4' }),
+      makeVideo('a2', { path: 'D:\\Media\\GroupA\\a2.mp4' }),
+      makeVideo('b0', { path: 'D:\\Media\\GroupB\\b0.mp4' }),
+      makeVideo('b1', { path: 'D:\\Media\\GroupB\\b1.mp4' }),
+    ];
+    const { rows } = __test__.buildGridRows(videos, 2, true, ['D:\\Media']);
+    expect(__test__.moveGridFocus(rows, 'a1', 'down')).toEqual({ videoId: 'a2', rowIndex: 2 });
+    expect(__test__.moveGridFocus(rows, 'a2', 'down')).toEqual({ videoId: 'b0', rowIndex: 4 });
+    expect(__test__.moveGridFocus(rows, 'b1', 'up')).toEqual({ videoId: 'a2', rowIndex: 2 });
+    expect(__test__.moveGridFocus(rows, 'a2', 'right')).toEqual({ videoId: 'b0', rowIndex: 4 });
+    expect(__test__.moveGridFocus(rows, 'b0', 'left')).toEqual({ videoId: 'a2', rowIndex: 2 });
+    expect(__test__.moveGridFocus(rows, null, 'down', 3)).toEqual({ videoId: 'b0', rowIndex: 4 });
+  });
+
+  test('supports clickable column sorting, persisted column picker, and column resize in Details view', async () => {
+    window.localStorage.removeItem(LIST_COLUMNS_STORAGE_KEY);
+    useStore.getState().setGridViewMode('list');
+    useStore.getState().setVideos([
+      makeVideo('small', { filename: 'small.mkv', sizeBytes: 100, videoCodec: 'hevc', totalBitrate: 1_000_000, status: 'delete' }),
+      makeVideo('large', { filename: 'large.mp4', sizeBytes: 5000, videoCodec: 'av1', totalBitrate: 8_000_000, status: 'keep' }),
+    ]);
+
+    renderGrid();
+
+    // Folder, Date, Bitrate, and Type start hidden by default.
+    expect(screen.queryByRole('columnheader', { name: 'Folder' })).toBeNull();
+    expect(screen.queryByRole('columnheader', { name: 'Date' })).toBeNull();
+    expect(screen.queryByRole('columnheader', { name: 'Bitrate' })).toBeNull();
+    expect(screen.queryByRole('columnheader', { name: 'Type' })).toBeNull();
+
+    // Header Group by folder button toggles folder grouping directly from List view.
+    const groupBtn = screen.getByRole('button', { name: 'Group by folder' });
+    const initialGrouped = useStore.getState().groupByFolder;
+    expect(groupBtn.getAttribute('aria-pressed')).toBe(String(initialGrouped));
+    await userEvent.click(groupBtn);
+    expect(useStore.getState().groupByFolder).toBe(!initialGrouped);
+    expect(groupBtn.getAttribute('aria-pressed')).toBe(String(!initialGrouped));
+    await userEvent.click(groupBtn);
+    expect(useStore.getState().groupByFolder).toBe(initialGrouped);
+
+    // Sort by Size descending on first click, ascending on second click.
+    await userEvent.click(screen.getByRole('button', { name: 'Size' }));
+    expect(useStore.getState().sortBy).toBe('size');
+    expect(useStore.getState().sortOrder).toBe('desc');
+    expect(screen.getByRole('columnheader', { name: 'Size' }).getAttribute('aria-sort')).toBe('descending');
+    expect(useStore.getState().filteredVideos.map((v) => v.id)).toEqual(['large', 'small']);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Size' }));
+    expect(useStore.getState().sortOrder).toBe('asc');
+    expect(screen.getByRole('columnheader', { name: 'Size' }).getAttribute('aria-sort')).toBe('ascending');
+    expect(useStore.getState().filteredVideos.map((v) => v.id)).toEqual(['small', 'large']);
+
+    // Sort by Codec and Status (visible by default).
+    await userEvent.click(screen.getByRole('button', { name: 'Codec' }));
+    expect(useStore.getState().sortBy).toBe('codec');
+    expect(useStore.getState().filteredVideos.map((v) => v.id)).toEqual(['large', 'small']);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Status' }));
+    expect(useStore.getState().sortBy).toBe('status');
+    expect(useStore.getState().filteredVideos.map((v) => v.id)).toEqual(['large', 'small']);
+
+    // Toggle Folder, Bitrate, Type on and FPS off via Choose columns menu (persisted).
+    await userEvent.click(screen.getByRole('button', { name: 'Choose columns' }));
+    await userEvent.click(await screen.findByRole('menuitemcheckbox', { name: 'Folder' }));
+    await userEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Bitrate' }));
+    await userEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Type' }));
+    await userEvent.click(screen.getByRole('menuitemcheckbox', { name: 'FPS' }));
+    expect(screen.getByRole('columnheader', { name: 'Folder' })).toBeTruthy();
+    expect(screen.getByRole('columnheader', { name: 'Bitrate' })).toBeTruthy();
+    expect(screen.getByRole('columnheader', { name: 'Type' })).toBeTruthy();
+    expect(screen.queryByRole('columnheader', { name: 'FPS' })).toBeNull();
+    const saved = JSON.parse(window.localStorage.getItem(LIST_COLUMNS_STORAGE_KEY)!);
+    expect(saved.visible.folder).toBe(true);
+    expect(saved.visible.bitrate).toBe(true);
+    expect(saved.visible.type).toBe(true);
+    expect(saved.visible.fps).toBe(false);
+
+    // Sort by newly enabled Bitrate and Type headers.
+    await userEvent.click(screen.getByRole('button', { name: 'Bitrate' }));
+    expect(useStore.getState().sortBy).toBe('bitrate');
+    expect(useStore.getState().filteredVideos.map((v) => v.id)).toEqual(['large', 'small']);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Type' }));
+    expect(useStore.getState().sortBy).toBe('type');
+    expect(useStore.getState().filteredVideos.map((v) => v.id)).toEqual(['small', 'large']);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Choose columns' }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Reset columns' }));
+    expect(screen.queryByRole('columnheader', { name: 'Folder' })).toBeNull();
+    expect(screen.queryByRole('columnheader', { name: 'Bitrate' })).toBeNull();
+    expect(screen.queryByRole('columnheader', { name: 'Type' })).toBeNull();
+    expect(screen.queryByRole('columnheader', { name: 'Date' })).toBeNull();
+    expect(screen.getByRole('columnheader', { name: 'FPS' })).toBeTruthy();
+
+    // Dragging Size column resizer updates width and persists; double-clicking resets to 86px.
+    const sizeHeader = screen.getByRole('columnheader', { name: 'Size' });
+    const sizeResizer = screen.getByRole('separator', { name: 'Resize Size column' });
+    fireEvent.pointerDown(sizeResizer, { clientX: 100 });
+    fireEvent(window, Object.assign(new Event('pointermove'), { clientX: 130 }));
+    fireEvent(window, new Event('pointerup'));
+    expect((sizeHeader as HTMLElement).style.width).toBe('116px');
+    expect(JSON.parse(window.localStorage.getItem(LIST_COLUMNS_STORAGE_KEY)!).widths.size).toBe(116);
+
+    fireEvent.doubleClick(sizeResizer);
+    expect((sizeHeader as HTMLElement).style.width).toBe('86px');
+
+    window.localStorage.removeItem(LIST_COLUMNS_STORAGE_KEY);
   });
 });

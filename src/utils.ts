@@ -296,6 +296,21 @@ export function formatFps(fps: number | null | undefined): string {
   return `${Number.isInteger(fps) ? fps : fps.toFixed(2)}fps`;
 }
 
+export function formatBitrate(bps: number | null | undefined): string {
+  if (!bps || !Number.isFinite(bps) || bps <= 0) return '--';
+  if (bps >= 1_000_000) return `${(bps / 1_000_000).toFixed(bps >= 10_000_000 ? 1 : 2)} Mbps`;
+  return `${Math.round(bps / 1_000)} kbps`;
+}
+
+export function formatFileType(video: Pick<Video, 'filename' | 'containerFormat'>): string {
+  const dotIdx = video.filename.lastIndexOf('.');
+  if (dotIdx > 0 && dotIdx < video.filename.length - 1) {
+    return video.filename.slice(dotIdx + 1).toUpperCase();
+  }
+  const container = video.containerFormat?.split(',')[0]?.trim();
+  return container ? container.toUpperCase() : '--';
+}
+
 /** "1 video", "3 videos". */
 export function plural(count: number, word: string): string {
   return `${count.toLocaleString()} ${word}${count === 1 ? '' : 's'}`;
@@ -309,13 +324,23 @@ export function getFolderLabel(video: Video, rootDirs: string[]): string {
   if (rootDirs.length === 0) return dir;
 
   // A drive root is loaded as "P:\" while its videos' folders read "P:" and "P:\Clips".
-  const rootDir = rootDirs.map((root) => root.replace(/[\\/]+$/, '')).find((root) => dir === root || dir.startsWith(root + sep));
+  const dirFolded = foldPathCase(dir);
+  const rootDir = rootDirs
+    .map((root) => root.replace(/[\\/]+$/, ''))
+    .find((root) => {
+      const rootFolded = foldPathCase(root);
+      return dirFolded === rootFolded || dirFolded.startsWith(rootFolded + sep);
+    });
   if (!rootDir) return dir;
 
   const rootName = rootDir.split(/[/\\]/).filter(Boolean).slice(-1)[0] || rootDir;
-  if (dir === rootDir) return rootDirs.length > 1 ? `${rootName} / Root` : 'Root';
+  if (dirFolded === foldPathCase(rootDir)) return rootDirs.length > 1 ? `${rootName} / Root` : 'Root';
 
-  const relative = dir.substring(rootDir.length + 1);
+  const relative = dir
+    .substring(rootDir.length + 1)
+    .split(/[\\/]+/)
+    .filter(Boolean)
+    .join(' / ');
   if (rootDirs.length <= 1) return relative || 'Root';
   return relative ? `${rootName} / ${relative}` : `${rootName} / Root`;
 }

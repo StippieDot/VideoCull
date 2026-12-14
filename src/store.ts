@@ -2,7 +2,7 @@ import { rebuildDuplicateGroups } from './duplicateGroupRebuild';
 import { describeDuplicateRun, restoreStoredResults, toStoredResults } from './duplicateResultsPersistence';
 import { create } from 'zustand';
 import type {
-  AppSettings, DuplicateComparisonMode, DuplicateGroup,
+  AppSettings, DuplicateComparisonMode, DuplicateGroup, GridViewMode,
   Video, VideoStatus, VideoStats, SidebarAggregates, VideoStore, ThumbReadyEvent,
   ScanProgress, ThumbProgress, UndoEntry,
   StatusFilter, SortField, SortOrder, FolderSortField, FolderFilter, RatingFilter,
@@ -13,7 +13,15 @@ import { DEFAULT_DUPLICATE_SETTINGS, DEFAULT_FEATURES, DEFAULT_KEYBINDS, DEFAULT
 import { checkSessionFolders, folderKey, pruneRecentSessions, rememberSession, sameSessionFolders, sessionKey } from './sessions';
 import { recordDevPerf } from './perf-dev';
 import { changeAffectsCurrentView, patchFilteredVideosPreservingOrder, type InvalidationField } from './store-invalidation';
-import { detectVideoCompatibility, folderInsideTest, formatRecentPath, isFolderInside, normalizeFolder } from './utils';
+import {
+  detectVideoCompatibility,
+  folderInsideTest,
+  formatCodecLabel,
+  formatFileType,
+  formatRecentPath,
+  isFolderInside,
+  normalizeFolder,
+} from './utils';
 import { getPreloadedColorTheme } from './theme';
 import { buildUndoEntry, editsFor, reviewFieldsOf, STATUS_LABELS, type ReviewEdit } from './undo-history';
 import {
@@ -190,6 +198,27 @@ function computeFiltered(state: FilterInputs & Pick<VideoStore, 'sortBy' | 'sort
       }
       case 'fps':
         return (a.fps ?? 0) - (b.fps ?? 0);
+      case 'status': {
+        const statusRank: Record<VideoStatus, number> = { keep: 0, pending: 1, skipped: 2, delete: 3 };
+        const diff = statusRank[a.status] - statusRank[b.status];
+        return diff !== 0 ? diff : NAME_COLLATOR.compare(a.filename, b.filename);
+      }
+      case 'codec': {
+        const cmp = NAME_COLLATOR.compare(formatCodecLabel(a.videoCodec), formatCodecLabel(b.videoCodec));
+        return cmp !== 0 ? cmp : NAME_COLLATOR.compare(a.filename, b.filename);
+      }
+      case 'bitrate': {
+        const diff = (a.totalBitrate ?? a.videoBitrate ?? 0) - (b.totalBitrate ?? b.videoBitrate ?? 0);
+        return diff !== 0 ? diff : NAME_COLLATOR.compare(a.filename, b.filename);
+      }
+      case 'type': {
+        const cmp = NAME_COLLATOR.compare(formatFileType(a), formatFileType(b));
+        return cmp !== 0 ? cmp : NAME_COLLATOR.compare(a.filename, b.filename);
+      }
+      case 'folder': {
+        const cmp = FOLDER_COLLATOR.compare(getFolder(a), getFolder(b));
+        return cmp !== 0 ? cmp : NAME_COLLATOR.compare(a.filename, b.filename);
+      }
     }
   };
 
@@ -695,6 +724,7 @@ const useStore = create<VideoStore>((set, get) => ({
   lastDuplicateMethod: null,
   gridSelectionIds: new Set(),
   gridSelectionAnchorId: null,
+  gridViewMode: 'grid',
   // ── Card sizing ──
   cardScale: 1,
 
@@ -1046,9 +1076,12 @@ const useStore = create<VideoStore>((set, get) => ({
       const changedMetadataDate = previousVideo.metadataDate !== nextVideo.metadataDate;
       const changedResolution = previousVideo.width !== nextVideo.width || previousVideo.height !== nextVideo.height;
       const changedFps = previousVideo.fps !== nextVideo.fps;
+      const changedCodec = previousVideo.videoCodec !== nextVideo.videoCodec;
+      const changedBitrate = (previousVideo.totalBitrate ?? previousVideo.videoBitrate) !== (nextVideo.totalBitrate ?? nextVideo.videoBitrate);
+      const changedType = previousVideo.containerFormat !== nextVideo.containerFormat;
       const changedCompatibility = previousVideo.compatible !== nextVideo.compatible;
       const changedMetadata =
-        previousVideo.videoCodec !== nextVideo.videoCodec ||
+        changedCodec ||
         previousVideo.audioCodec !== nextVideo.audioCodec ||
         previousVideo.videoBitrate !== nextVideo.videoBitrate ||
         previousVideo.audioBitrate !== nextVideo.audioBitrate ||
@@ -1057,7 +1090,7 @@ const useStore = create<VideoStore>((set, get) => ({
         previousVideo.metadataVersion !== nextVideo.metadataVersion ||
         previousVideo.metadataFailedAt !== nextVideo.metadataFailedAt ||
         previousVideo.metadataFailureReason !== nextVideo.metadataFailureReason ||
-        previousVideo.containerFormat !== nextVideo.containerFormat;
+        changedType;
 
       if (!changedThumbnails && !changedDuration && !changedMetadataDate && !changedResolution && !changedFps && !changedCompatibility && !changedMetadata) {
         continue;
@@ -1068,6 +1101,9 @@ const useStore = create<VideoStore>((set, get) => ({
       if (changedMetadataDate) changedFields.add('metadataDate');
       if (changedResolution) changedFields.add('resolution');
       if (changedFps) changedFields.add('fps');
+      if (changedCodec) changedFields.add('codec');
+      if (changedBitrate) changedFields.add('bitrate');
+      if (changedType) changedFields.add('type');
       if (changedCompatibility) changedFields.add('compatible');
 
       videos[vIdx] = nextVideo;
@@ -1514,6 +1550,7 @@ const useStore = create<VideoStore>((set, get) => ({
   },
   clearQueuedActions: () => set((state) => (state.queuedActions.length === 0 ? state : { queuedActions: [] })),
   setDuplicateViewMode: (duplicateViewMode) => set({ duplicateViewMode }),
+  setGridViewMode: (gridViewMode) => set({ gridViewMode }),
   setDuplicatePathFilter: (duplicatePathFilter) => set({ duplicatePathFilter }),
   setDuplicateMinSimilarity: (duplicateMinSimilarity) => set({ duplicateMinSimilarity: Math.max(0, Math.min(100, duplicateMinSimilarity)) }),
   setDuplicateSortBy: (duplicateSortBy) => set((state) => ({
@@ -1797,7 +1834,7 @@ const useStore = create<VideoStore>((set, get) => ({
       : state.videos;
     const nextSortBy =
       (!mergedSettings.features.ratings && state.sortBy === 'rating') ||
-      (!mergedSettings.features.codecBadges && (state.sortBy === 'resolution' || state.sortBy === 'fps'))
+      (!mergedSettings.features.codecBadges && (state.sortBy === 'resolution' || state.sortBy === 'fps' || state.sortBy === 'codec' || state.sortBy === 'bitrate'))
         ? 'name'
         : (defaultSortChanged ? mergedSettings.defaultSortBy : state.sortBy);
     const newState = {

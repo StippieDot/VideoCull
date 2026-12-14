@@ -11,7 +11,10 @@ export type InvalidationField =
   | 'status'
   | 'duplicate'
   | 'resolution'
-  | 'fps';
+  | 'fps'
+  | 'codec'
+  | 'bitrate'
+  | 'type';
 
 export type ViewInvalidationState = Pick<
   VideoStore,
@@ -67,7 +70,7 @@ export function changeAffectsCurrentView(
         if (state.incompatibleFilter) return true;
         break;
       case 'status':
-        if (state.statusFilter !== 'all') return true;
+        if (state.statusFilter !== 'all' || state.sortBy === 'status') return true;
         break;
       case 'duplicate':
         if (state.duplicateFilter || state.duplicateGroupsMode) return true;
@@ -77,6 +80,15 @@ export function changeAffectsCurrentView(
         break;
       case 'fps':
         if (state.sortBy === 'fps') return true;
+        break;
+      case 'codec':
+        if (state.sortBy === 'codec') return true;
+        break;
+      case 'bitrate':
+        if (state.sortBy === 'bitrate') return true;
+        break;
+      case 'type':
+        if (state.sortBy === 'type') return true;
         break;
       default:
         return true;

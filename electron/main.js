@@ -375,6 +375,8 @@ function createWindow(initialTheme = 'dark', micaTitleBar = true) {
 
   mainWindow.once('ready-to-show', () => {
     storeWindowReady = isWindowsStore;
+    // Open maximized by default while keeping the 1400x900 restore bounds from BrowserWindow options.
+    mainWindow.maximize();
     mainWindow.show();
     if (isWindowsStore) sendToRenderer('store-transition-ready', true);
     if (pendingProfileWarning) {

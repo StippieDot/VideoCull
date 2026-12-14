@@ -91,6 +91,11 @@ const SORT_LABELS = {
   rating: 'Rating',
   resolution: 'Resolution',
   fps: 'FPS',
+  status: 'Status',
+  codec: 'Codec',
+  bitrate: 'Bitrate',
+  type: 'Type',
+  folder: 'Folder',
 };
 /** @param {unknown} value @returns {value is keyof typeof SORT_LABELS} */
 const isSortField = (value) => typeof value === 'string' && Object.prototype.hasOwnProperty.call(SORT_LABELS, value);

@@ -259,7 +259,7 @@ export type MenuAction =
   | 'toggle-group-by-folder' | 'toggle-mute' | 'toggle-privacy' | 'toggle-theme' | 'undo' | 'redo' | 'zoom-in' | 'zoom-out'
   | `sort:${SortField}` | `sort-order:${SortOrder}` | `open-recent:${string}` | `reveal-folder:${string}` | `remove-folder:${string}`;
 
-export type SortField = 'name' | 'size' | 'duration' | 'date' | 'rating' | 'resolution' | 'fps';
+export type SortField = 'name' | 'size' | 'duration' | 'date' | 'rating' | 'resolution' | 'fps' | 'status' | 'codec' | 'bitrate' | 'type' | 'folder';
 export type FolderSortField = 'name' | 'size';
 export type SortOrder = 'asc' | 'desc';
 export type StatusFilter = 'all' | VideoStatus;
@@ -268,6 +268,7 @@ export type CacheLocationMode = 'centralised' | 'per-drive' | 'distributed';
 export type DuplicateMatchType = 'exact' | 'phash' | 'visual' | 'mixed' | null;
 export type DuplicateComparisonMode = 'phash' | 'visual';
 export type DuplicateViewMode = 'rows' | 'gallery';
+export type GridViewMode = 'grid' | 'list';
 export type DuplicateSortField = 'similarity' | 'groupSize' | 'totalSize';
 export type PartialClipSortField = 'sharedLength' | 'similarity' | 'videoCount' | 'spaceToFree' | 'totalSize';
 /** What a partial clip card shows, as its badge names it: Same video, Fully inside, Shares, Same sound. */
@@ -704,6 +705,7 @@ export interface VideoStore {
   lastDuplicateMethod: DuplicateComparisonMode | null;
   gridSelectionIds: Set<string>;
   gridSelectionAnchorId: string | null;
+  gridViewMode: GridViewMode;
   // Card sizing
   cardScale: number;
 
@@ -800,6 +802,7 @@ export interface VideoStore {
   shiftQueuedAction: () => QueuedAction | null;
   clearQueuedActions: () => void;
   setDuplicateViewMode: (mode: DuplicateViewMode) => void;
+  setGridViewMode: (mode: GridViewMode) => void;
   setDuplicatePathFilter: (pathFilter: string) => void;
   setDuplicateMinSimilarity: (similarity: number) => void;
   setDuplicateSortBy: (sortBy: DuplicateSortField) => void;
