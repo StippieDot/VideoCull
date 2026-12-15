@@ -465,6 +465,7 @@ export function createSessionController(callbacks: SessionControllerCallbacks) {
       );
       const metadataTasks = groupVideos.filter(needsMetadataRefresh);
       if (metadataTasks.length > 0) {
+        if (scanId !== scanIdCounter) return;
         let completedTasks = 0;
         genProgressBase = 0;
         genProgressTotal = metadataTasks.length;
@@ -472,6 +473,7 @@ export function createSessionController(callbacks: SessionControllerCallbacks) {
         useStore.getState().setIsGenerating(true);
         useStore.getState().setGenProgress({ current: 0, total: metadataTasks.length, phase: 'metadata' });
         for (const group of groups) {
+          if (scanId !== scanIdCounter) return;
           const needMetadata = group.videos.filter(needsMetadataRefresh);
           if (needMetadata.length === 0) continue;
           genProgressBase = completedTasks;
@@ -482,6 +484,7 @@ export function createSessionController(callbacks: SessionControllerCallbacks) {
           }
         }
       }
+      if (scanId !== scanIdCounter) return;
       const scannedVideoIds = new Set(groupVideos.map((video) => video.id));
       const videosAfterMetadata = useStore.getState().videos;
       const unreadableCount = videosAfterMetadata.filter((video) => scannedVideoIds.has(video.id) && hasRecentMetadataFailure(video)).length;
@@ -501,6 +504,7 @@ export function createSessionController(callbacks: SessionControllerCallbacks) {
         useStore.getState().setIsGenerating(false);
       }
       if (thumbnailTasks.length > 0) {
+        if (scanId !== scanIdCounter) return;
         const thumbnailTaskIds = new Set(thumbnailTasks.map((v) => v.id));
         const rebuiltCount = thumbnailTasks.filter((v) => (v.thumbnails?.length ?? 0) > 0).length;
         const createdCount = thumbnailTasks.length - rebuiltCount;
@@ -512,6 +516,7 @@ export function createSessionController(callbacks: SessionControllerCallbacks) {
         useStore.getState().setGenProgress({ current: 0, total: thumbnailTasks.length, phase: 'thumbnails' });
         const groupsAfterMetadata = groupVideosByLoadedRoot(thumbnailTasks, dirPaths, dirPaths[0] ?? null);
         for (const [root, videosForRoot] of groupsAfterMetadata) {
+          if (scanId !== scanIdCounter) return;
           genProgressBase = completedTasks;
           await window.electronAPI.generateThumbnails(videosForRoot, root);
           completedTasks += videosForRoot.length;
@@ -719,18 +724,39 @@ export function createSessionController(callbacks: SessionControllerCallbacks) {
           action.kind === 'find-duplicates' || action.kind === 'switch-duplicate-method'
         ));
         if (duplicateConfig.enabled && duplicateConfig.runAfterScan && window.electronAPI && offlineFolders.length === 0 && !latest.isFindingDuplicates && !hasQueuedDuplicateRun) {
-          const currentVideos = useStore.getState().videos;
-          if (currentVideos.length >= 2) {
+          const scope = duplicateConfig.defaultScope === 'filtered' ? 'filtered' : 'all';
+          const scopeVideos = scope === 'filtered' ? latest.filteredVideos : latest.videos;
+          if (scopeVideos.length >= 2) {
             const duplicateRunId = ++duplicateRunIdCounter;
             useStore.getState().setIsFindingDuplicates(true);
-            useStore.getState().setDuplicateProgress({ stage: 'Preparing', current: 0, total: currentVideos.length });
-            const result = await window.electronAPI.findDuplicates(currentVideos, { settings: duplicateConfig });
-            if (scanId === scanIdCounter && duplicateRunId === duplicateRunIdCounter && result.status === 'ok') {
-              useStore.getState().applyDuplicateResult(result, { videos: currentVideos, scope: 'all' });
-              useStore.getState().setLastDuplicateMethod(duplicateConfig.comparisonMode);
-            }
-            if (duplicateRunId === duplicateRunIdCounter) {
-              useStore.getState().setIsFindingDuplicates(false);
+            useStore.getState().setDuplicateProgress({ stage: 'Preparing', current: 0, total: scopeVideos.length });
+            try {
+              const result = await window.electronAPI.findDuplicates(scopeVideos, { settings: duplicateConfig });
+              if (scanId === scanIdCounter && duplicateRunId === duplicateRunIdCounter) {
+                const afterDup = useStore.getState();
+                if (result.status === 'ok') {
+                  afterDup.applyDuplicateResult(result, { videos: scopeVideos, scope });
+                  afterDup.setLastDuplicateMethod(duplicateConfig.comparisonMode);
+                } else if (result.status !== 'cancelled') {
+                  afterDup.pushToast({
+                    title: 'Duplicate detection failed',
+                    detail: result.error ?? 'Unexpected error.',
+                    kind: 'error',
+                  });
+                }
+              }
+            } catch (dupErr) {
+              if (scanId === scanIdCounter && duplicateRunId === duplicateRunIdCounter) {
+                useStore.getState().pushToast({
+                  title: 'Duplicate detection failed',
+                  detail: dupErr instanceof Error ? dupErr.message : 'Unexpected error.',
+                  kind: 'error',
+                });
+              }
+            } finally {
+              if (duplicateRunId === duplicateRunIdCounter) {
+                useStore.getState().setIsFindingDuplicates(false);
+              }
             }
           }
         }
@@ -786,20 +812,30 @@ export function createSessionController(callbacks: SessionControllerCallbacks) {
 
     try {
       let completedGroups = 0;
+      const failedRoots: Array<{ root: string; count: number }> = [];
       for (const [root, videosForRoot] of selectedGroups) {
+        if (useStore.getState().directory !== activeDirectory) return;
         genProgressBase = completedGroups;
         const ok = await window.electronAPI.generateThumbnails(videosForRoot, root, { force: true });
         if (!ok) {
-          useStore.getState().pushToast({
-            title: 'Regeneration failed',
-            detail: `${videosForRoot.length} selected ${videosForRoot.length === 1 ? 'video was' : 'videos were'} not processed in ${formatRecentPath(root)}.`,
-            kind: 'error',
-            dedupeKey: `thumbs-regenerate-failed:${Array.from(selectedIds).join('|')}`,
-          });
-          return;
+          failedRoots.push({ root, count: videosForRoot.length });
         }
         completedGroups += videosForRoot.length;
         useStore.getState().setGenProgress({ current: completedGroups, total: uniqueSelected.length, phase: 'thumbnails' });
+      }
+
+      if (failedRoots.length > 0) {
+        const failedCount = failedRoots.reduce((sum, entry) => sum + entry.count, 0);
+        const rootSummary = failedRoots.length === 1
+          ? formatRecentPath(failedRoots[0]!.root)
+          : `${failedRoots.length} folders`;
+        useStore.getState().pushToast({
+          title: 'Regeneration failed',
+          detail: `${failedCount} selected ${failedCount === 1 ? 'video was' : 'videos were'} not processed in ${rootSummary}.`,
+          kind: 'error',
+          dedupeKey: `thumbs-regenerate-failed:${Array.from(selectedIds).join('|')}`,
+        });
+        return;
       }
 
       const incomplete = countIncompleteSelected();

@@ -124,8 +124,10 @@ export default function SettingsModal({ initialTab = 'general', tabRequestId = 0
     return window.electronAPI.onUpdateStatus((info) => setUpdateInfo(info));
   }, []);
 
+  const isSearching = searchQuery.trim().length > 0;
+
   useEffect(() => {
-    if (!isOpen || searchQuery.length === 0) return;
+    if (!isOpen || !isSearching) return;
     const handleEscapeClearSearch = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.shiftKey) return;
       if (document.body.getAttribute('data-capturing-keybind') === 'true') return;
@@ -138,7 +140,7 @@ export default function SettingsModal({ initialTab = 'general', tabRequestId = 0
     };
     window.addEventListener('keydown', handleEscapeClearSearch, true);
     return () => window.removeEventListener('keydown', handleEscapeClearSearch, true);
-  }, [isOpen, searchQuery.length]);
+  }, [isOpen, isSearching]);
 
   const searchMatches = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
@@ -314,7 +316,24 @@ export default function SettingsModal({ initialTab = 'general', tabRequestId = 0
       }
     }
     try {
-      updateSettings(localSettings);
+      const normalizedCustomEnd = Math.max(5, Math.min(100, Math.round(localSettings.duplicates.customEndPercent)));
+      const normalizedCustomStart = Math.max(
+        0,
+        Math.min(Math.round(localSettings.duplicates.customStartPercent), normalizedCustomEnd - 5),
+      );
+      const settingsToSave: AppSettings =
+        normalizedCustomStart === localSettings.duplicates.customStartPercent
+        && normalizedCustomEnd === localSettings.duplicates.customEndPercent
+          ? localSettings
+          : {
+            ...localSettings,
+            duplicates: {
+              ...localSettings.duplicates,
+              customStartPercent: normalizedCustomStart,
+              customEndPercent: normalizedCustomEnd,
+            },
+          };
+      updateSettings(settingsToSave);
       await saveSettings();
       close();
       if (cacheToast) pushToast(cacheToast);
@@ -434,8 +453,6 @@ export default function SettingsModal({ initialTab = 'general', tabRequestId = 0
     }
   };
 
-  const isSearching = searchQuery.trim().length > 0;
-
   return (
     <ModalDialog
       open={isOpen}
@@ -444,7 +461,7 @@ export default function SettingsModal({ initialTab = 'general', tabRequestId = 0
       backdropClassName="dialog-overlay settings-overlay"
       className="dialog-window settings-window"
       closeOnBackdrop={false}
-      closeOnEscape={searchQuery.length === 0}
+      closeOnEscape={!isSearching}
       scopeId="settings"
     >
       <div className="dialog-header settings-dialog-header">

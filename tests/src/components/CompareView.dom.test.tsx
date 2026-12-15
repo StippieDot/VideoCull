@@ -120,6 +120,14 @@ describe('CompareView and Sync Play helpers', () => {
       initialOffsetBSecs: -22.5,
       segments: [],
     });
+    expect(findPartialClipSync('m', 'z', [], {
+      m: { offsetSecs: 10, anchorMasterSecs: 30 },
+      z: { offsetSecs: 4, anchorMasterSecs: 0 },
+    })).toEqual({
+      initialTimeSecs: 10,
+      initialOffsetBSecs: -6,
+      segments: [],
+    });
     expect(findPartialClipSync('m', 'missing', [sampleClip])).toBeNull();
   });
 

@@ -70,7 +70,7 @@ export function findPartialClipSync(
   const laneB = syncOffsetsById?.[bId];
   if (laneA && laneB) {
     const offsetBSecs = roundTenth(laneB.offsetSecs - laneA.offsetSecs);
-    const initialMaster = laneB.anchorMasterSecs || laneA.anchorMasterSecs;
+    const initialMaster = laneB.anchorMasterSecs ?? laneA.anchorMasterSecs;
     const initialTimeSecs = Math.max(0, roundTenth(initialMaster + laneA.offsetSecs));
     return {
       initialTimeSecs,

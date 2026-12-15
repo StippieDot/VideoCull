@@ -878,8 +878,12 @@ export default function Sidebar({
   const pendingSidebarFocusRef = useRef<'expand' | 'collapse' | null>(null);
   const [switcherAt, setSwitcherAt] = useState<{ x: number; y: number } | null>(null);
   const [internalCollapsed, setInternalCollapsed] = usePersistedFlag('sidebar.collapsed', false);
-  const sidebarCollapsed = collapsed ?? internalCollapsed;
-  const setSidebarCollapsed = onCollapsedChange ?? setInternalCollapsed;
+  const isCollapsedControlled = collapsed !== undefined;
+  const sidebarCollapsed = isCollapsedControlled ? collapsed : internalCollapsed;
+  const setSidebarCollapsed = useCallback((next: boolean) => {
+    if (!isCollapsedControlled) setInternalCollapsed(next);
+    onCollapsedChange?.(next);
+  }, [isCollapsedControlled, onCollapsedChange, setInternalCollapsed]);
 
   useEffect(() => {
     const pending = pendingSidebarFocusRef.current;

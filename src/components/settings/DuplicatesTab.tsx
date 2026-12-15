@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { ArrowDown, ArrowUp, ChevronDown, ChevronRight } from 'lucide-react';
 import type { AppSettings } from '../../types';
 import { DEFAULT_DUPLICATE_SETTINGS, KEEPER_RULE_LABELS } from '../../keybind-defaults';
@@ -19,6 +19,10 @@ const isLowSimilarity = (mode: AppSettings['duplicates']['comparisonMode'], valu
   mode === 'visual' ? value < 90 : value < 80
 );
 
+type SimilarityThresholdKey = 'finalSimilarityThreshold' | 'phashSimilarityThreshold' | 'visualSimilarityThreshold';
+
+const clampInt = (value: number, min: number, max: number) => Math.max(min, Math.min(max, Math.round(value)));
+
 export default function DuplicatesTab({
   localSettings,
   codecListOpen,
@@ -29,23 +33,42 @@ export default function DuplicatesTab({
   onDuplicatesPatch,
 }: DuplicatesTabProps) {
   const ignoredDuplicatePairCount = localSettings.duplicates.ignoredDuplicatePairs?.length ?? 0;
+  const [draftSimilarity, setDraftSimilarity] = useState<Partial<Record<SimilarityThresholdKey, string>>>({});
+  const [draftWindow, setDraftWindow] = useState<Partial<Record<'customStartPercent' | 'customEndPercent', string>>>({});
 
   const renderSimilarityInput = (
-    key: 'finalSimilarityThreshold' | 'phashSimilarityThreshold' | 'visualSimilarityThreshold',
+    key: SimilarityThresholdKey,
     mode: AppSettings['duplicates']['comparisonMode'],
     label?: string,
   ) => {
     const value = localSettings.duplicates[key];
+    const draft = draftSimilarity[key];
     const low = isLowSimilarity(mode, value);
     return (
       <input
         type="number"
         min="0"
         max="100"
-        value={value}
+        value={draft ?? String(value)}
         aria-label={label}
         aria-describedby={low ? 'duplicate-similarity-warning' : undefined}
-        onChange={(e) => onDuplicateChange(key, Number(e.target.value))}
+        onChange={(e) => {
+          const raw = e.target.value;
+          setDraftSimilarity((prev) => ({ ...prev, [key]: raw }));
+          if (raw.trim() === '') return;
+          const parsed = Number(raw);
+          if (Number.isFinite(parsed)) {
+            onDuplicateChange(key, clampInt(parsed, 0, 100));
+          }
+        }}
+        onBlur={() => {
+          setDraftSimilarity((prev) => {
+            if (!(key in prev)) return prev;
+            const next = { ...prev };
+            delete next[key];
+            return next;
+          });
+        }}
         className={low ? 'number-input is-low' : 'number-input'}
       />
     );
@@ -517,9 +540,75 @@ export default function DuplicatesTab({
                   <SettingRow wide label="Custom sampling window" help="Skips repeated intros, outros or watermarks.">
                     {(id) => (
                       <div className="flex-row duplicates-inline-value">
-                        <input id={id} type="number" min="0" max="95" value={localSettings.duplicates.customStartPercent} onChange={(e) => onDuplicateChange('customStartPercent', Number(e.target.value))} className="number-input" />
+                        <input
+                          id={id}
+                          type="number"
+                          min="0"
+                          max="95"
+                          value={draftWindow.customStartPercent ?? String(localSettings.duplicates.customStartPercent)}
+                          onChange={(e) => {
+                            const raw = e.target.value;
+                            setDraftWindow((prev) => {
+                              const next = { ...prev, customStartPercent: raw };
+                              delete next.customEndPercent;
+                              return next;
+                            });
+                            if (raw.trim() === '') return;
+                            const parsed = Number(raw);
+                            if (!Number.isFinite(parsed)) return;
+                            const nextStart = clampInt(parsed, 0, 95);
+                            onDuplicatesPatch((prev) => ({
+                              ...prev,
+                              customStartPercent: nextStart,
+                              customEndPercent: Math.max(prev.customEndPercent, nextStart + 5),
+                            }));
+                          }}
+                          onBlur={() => {
+                            setDraftWindow((prev) => {
+                              if (!('customStartPercent' in prev)) return prev;
+                              const next = { ...prev };
+                              delete next.customStartPercent;
+                              return next;
+                            });
+                          }}
+                          className="number-input"
+                        />
                         <span>% start</span>
-                        <input aria-label="Custom sampling window end" type="number" min="5" max="100" value={localSettings.duplicates.customEndPercent} onChange={(e) => onDuplicateChange('customEndPercent', Number(e.target.value))} className="number-input" />
+                        <input
+                          aria-label="Custom sampling window end"
+                          type="number"
+                          min="5"
+                          max="100"
+                          value={draftWindow.customEndPercent ?? String(localSettings.duplicates.customEndPercent)}
+                          onChange={(e) => {
+                            const raw = e.target.value;
+                            setDraftWindow((prev) => ({ ...prev, customEndPercent: raw }));
+                            if (raw.trim() === '') return;
+                            const parsed = Number(raw);
+                            if (!Number.isFinite(parsed)) return;
+                            const nextEnd = clampInt(parsed, 5, 100);
+                            onDuplicateChange('customEndPercent', nextEnd);
+                          }}
+                          onBlur={() => {
+                            setDraftWindow((prev) => {
+                              if (!('customEndPercent' in prev) && !('customStartPercent' in prev)) return prev;
+                              return {};
+                            });
+                            onDuplicatesPatch((prev) => {
+                              const nextEnd = clampInt(prev.customEndPercent, 5, 100);
+                              const nextStart = Math.min(prev.customStartPercent, nextEnd - 5);
+                              if (nextEnd === prev.customEndPercent && nextStart === prev.customStartPercent) {
+                                return prev;
+                              }
+                              return {
+                                ...prev,
+                                customEndPercent: nextEnd,
+                                customStartPercent: nextStart,
+                              };
+                            });
+                          }}
+                          className="number-input"
+                        />
                         <span>% end</span>
                       </div>
                     )}

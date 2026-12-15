@@ -773,4 +773,13 @@ describe('Sidebar recent folder behavior', () => {
     expect(container.querySelector('.filter-count')?.textContent).toBe(`1 / ${formattedTotal}`);
     expect(screen.getByRole('button', { name: 'Review 1 filtered' })).toBeTruthy();
   });
+
+  test('toggles internal collapse state even when only onCollapsedChange is provided', async () => {
+    const onCollapsedChange = vi.fn();
+    renderSidebar({ onCollapsedChange });
+
+    await userEvent.click(screen.getByRole('button', { name: 'Collapse sidebar' }));
+    expect(onCollapsedChange).toHaveBeenCalledWith(true);
+    expect(screen.getByRole('button', { name: 'Expand sidebar' })).toBeTruthy();
+  });
 });

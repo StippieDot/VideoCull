@@ -584,4 +584,41 @@ describe('SettingsModal integration behavior', () => {
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(useStore.getState().isSettingsModalOpen).toBe(false);
   });
+
+  test('closes Preferences on Escape when search contains only spaces', async () => {
+    render(<SettingsModal initialTab="general" />);
+
+    const searchInput = screen.getByRole('searchbox', { name: /search settings/i });
+    await userEvent.type(searchInput, '   ');
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(useStore.getState().isSettingsModalOpen).toBe(false);
+  });
+
+  test('lets similarity inputs clear cleanly without firing a false low-similarity warning', async () => {
+    render(<SettingsModal initialTab="duplicates" />);
+
+    const simInput = screen.getByRole('spinbutton', { name: /similarity/i }) as HTMLInputElement;
+    expect(screen.queryByText(/unrelated videos start to match/i)).toBeNull();
+    await userEvent.clear(simInput);
+    expect(simInput.value).toBe('');
+    expect(screen.queryByText(/unrelated videos start to match/i)).toBeNull();
+    fireEvent.blur(simInput);
+    expect(simInput.value).toBe('90');
+  });
+
+  test('prevents saving an inverted custom sampling window', async () => {
+    render(<SettingsModal initialTab="duplicates" />);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Advanced' }));
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: /sampling window/i }), 'custom');
+    const startInput = screen.getByRole('spinbutton', { name: 'Custom sampling window' }) as HTMLInputElement;
+    const endInput = screen.getByRole('spinbutton', { name: 'Custom sampling window end' }) as HTMLInputElement;
+    fireEvent.change(startInput, { target: { value: '90' } });
+    fireEvent.blur(startInput);
+    fireEvent.change(endInput, { target: { value: '10' } });
+    await userEvent.click(screen.getByRole('button', { name: 'Save Preferences' }));
+
+    expect(useStore.getState().settings.duplicates.customStartPercent).toBe(5);
+    expect(useStore.getState().settings.duplicates.customEndPercent).toBe(10);
+  });
 });
