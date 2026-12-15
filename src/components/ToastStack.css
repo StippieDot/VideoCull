@@ -28,7 +28,7 @@
   color: var(--text-primary);
   box-shadow: var(--shadow-md);
   pointer-events: auto;
-  animation: toast-enter 260ms cubic-bezier(0.16, 1, 0.3, 1);
+  animation: toast-enter 220ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .toast-success { --toast-tone: var(--color-keep); }

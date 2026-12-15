@@ -189,7 +189,7 @@
 
 .list-row-sub {
   font-size: 11px;
-  color: var(--text-tertiary);
+  color: var(--text-muted);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -198,7 +198,7 @@
 .list-row-status-pill {
   padding: 2px 8px;
   border-radius: 6px;
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 500;
   line-height: 1.3;
 }

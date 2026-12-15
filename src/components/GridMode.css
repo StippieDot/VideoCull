@@ -362,14 +362,12 @@
   align-items: center;
   gap: 4px;
   padding: 4px 8px;
-  border-radius: 999px;
+  border-radius: 6px;
   background: var(--bg-surface);
   border: 1px solid var(--border);
   color: var(--text-secondary);
-  font-size: 10px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  font-size: 11px;
+  font-weight: 500;
 }
 
 .grid-group-review-btn:hover {
@@ -379,16 +377,20 @@
 }
 
 .grid-group-count {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--bg-surface-hover);
+  border: 1px solid var(--border);
   font-size: 11px;
   font-weight: 500;
-  color: var(--text-tertiary);
-  background: var(--bg-surface-hover);
-  padding: 1px 8px;
-  border-radius: 99px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
 }
 
 .grid-group-size {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-tertiary);
   font-variant-numeric: tabular-nums;
 }
@@ -408,18 +410,16 @@
   bottom: 20px;
   right: 16px;
   z-index: 12;
-  width: 30px;
-  height: 30px;
+  width: 32px;
+  height: 32px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: 50%;
-  background: var(--bg-toolbar);
+  border-radius: 8px;
+  background: var(--bg-popover);
   border: 1px solid var(--border);
   color: var(--text-secondary);
   box-shadow: var(--shadow-sm);
-  backdrop-filter: var(--blur-sm);
-  -webkit-backdrop-filter: var(--blur-sm);
 }
 
 .grid-next-folder-btn:hover {
@@ -435,20 +435,19 @@
   transform: translateX(-50%);
   display: flex;
   align-items: center;
-  gap: 14px;
-  padding: 12px 14px;
-  border-radius: 999px;
-  background: var(--bg-toolbar-strong);
-  border: 1px solid var(--border);
-  box-shadow: var(--shadow-lg), var(--glass-glow);
-  backdrop-filter: var(--blur-md);
-  -webkit-backdrop-filter: var(--blur-md);
+  gap: 12px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--bg-popover);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-lg);
   z-index: 15;
 }
 
 .grid-batch-count {
   font-size: 12px;
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
   color: var(--text-primary);
   white-space: nowrap;
 }
@@ -456,13 +455,13 @@
 .grid-batch-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
 }
 
 .grid-batch-btn {
-  padding: 7px 11px;
+  padding: 6px 10px;
   font-size: 12px;
-  border-radius: 999px;
+  border-radius: 6px;
 }
 
 .grid-batch-keep:hover {

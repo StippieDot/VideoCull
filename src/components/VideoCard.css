@@ -15,7 +15,6 @@
 .video-card:hover {
   border-color: var(--border-active);
   box-shadow: var(--shadow-md);
-  transform: translateY(-2px); /* Tighter hover motion */
 }
 
 /* Status Borders */
@@ -56,7 +55,7 @@
 .video-card.card-selected {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
-  box-shadow: 0 0 0 3px rgba(96, 165, 250, 0.35), var(--shadow-md) !important;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 32%, transparent), var(--shadow-md) !important;
 }
 
 .video-card.card-focused {
@@ -113,6 +112,7 @@
   opacity: 1;
 }
 
+/* Dark thumbnail overlay: always use high-contrast pink regardless of app theme. */
 .card-favorite-btn.active,
 .card-favorite-btn:hover {
   color: #ff5c8a;
@@ -194,13 +194,14 @@
   border-radius: 50%;
   background: rgba(255, 255, 255, 0.15); /* Clean semi-transparent circle instead of full glass/border */
   color: white;
-  transition: all var(--spring);
+  transition: background var(--transition), transform var(--transition);
 }
 .card-play-btn:hover {
-  background: var(--accent-gradient);
-  color: #fff;
-  transform: scale(1.1);
-  box-shadow: var(--accent-glow);
+  background: var(--accent);
+  color: var(--text-on-accent);
+}
+.card-play-btn:active {
+  transform: scale(0.96);
 }
 
 /* ── Info ── */
@@ -226,7 +227,8 @@
   display: flex;
   align-items: center;
   gap: 4px;
-  font-size: 10px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
   color: var(--text-tertiary);
   margin-top: 2px;
 }
@@ -247,21 +249,20 @@
   border: 1px solid var(--border);
   background: var(--bg-surface-hover);
   color: var(--text-secondary);
-  font-size: 9px;
+  font-size: 10px;
   font-weight: 600;
   line-height: 1.4;
-  text-transform: uppercase;
 }
 
 /* Best and worse values within a duplicate group, as the list view marks them. */
 .card-meta .metric-best,
 .card-badge.metric-best {
   color: var(--color-keep);
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .card-badge.metric-best {
-  border-color: rgba(71, 176, 120, 0.4);
+  border-color: color-mix(in srgb, var(--color-keep) 40%, transparent);
 }
 
 .card-meta .metric-worse,
@@ -295,7 +296,7 @@
 
 .card-star-btn.active,
 .card-star-btn:hover {
-  color: #f5a623;
+  color: var(--color-rating);
 }
 
 .card-stars:has(.card-star-btn:hover) .card-star-btn {
@@ -307,7 +308,7 @@
 .card-stars:has(.card-star-btn:nth-child(3):hover) .card-star-btn:nth-child(-n+3),
 .card-stars:has(.card-star-btn:nth-child(4):hover) .card-star-btn:nth-child(-n+4),
 .card-stars:has(.card-star-btn:nth-child(5):hover) .card-star-btn:nth-child(-n+5) {
-  color: #f5a623;
+  color: var(--color-rating);
 }
 
 .card-stars:has(.card-star-btn:nth-child(1):hover) .card-star-btn:nth-child(-n+1) svg,
@@ -316,10 +317,6 @@
 .card-stars:has(.card-star-btn:nth-child(4):hover) .card-star-btn:nth-child(-n+4) svg,
 .card-stars:has(.card-star-btn:nth-child(5):hover) .card-star-btn:nth-child(-n+5) svg {
   fill: currentColor;
-}
-
-.card-star-btn:hover {
-  transform: translateY(-1px);
 }
 
 /* ── Action Buttons ── */
@@ -343,13 +340,12 @@
   background: var(--bg-surface-hover);
   border: 1px solid transparent;
   color: var(--text-secondary);
-  transition: all var(--transition);
+  transition: background var(--transition), color var(--transition), border-color var(--transition);
 }
 .card-btn:hover {
   background: var(--bg-surface-active);
   color: var(--text-primary);
   border-color: var(--border);
-  transform: translateY(-1px);
 }
 .card-btn-keep {
   /* Keep default styling */

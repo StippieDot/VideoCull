@@ -116,7 +116,7 @@
 }
 
 .folder-pane-search input::placeholder {
-  color: var(--text-tertiary);
+  color: var(--text-placeholder);
 }
 
 .folder-pane-search-clear {
@@ -211,7 +211,7 @@
   align-items: center;
   gap: 10px;
   text-align: center;
-  color: var(--text-tertiary);
+  color: var(--text-muted);
   font-size: 12px;
 }
 

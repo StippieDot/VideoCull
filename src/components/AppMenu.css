@@ -71,7 +71,7 @@
 }
 
 .app-menu-item.muted .app-menu-label {
-  color: var(--text-tertiary);
+  color: var(--text-muted);
 }
 
 /* Lists such as a folder's subfolders can run into the hundreds. */
@@ -82,7 +82,7 @@
 
 .app-menu-empty {
   padding: 8px 10px;
-  color: var(--text-tertiary);
+  color: var(--text-muted);
   font-size: 12px;
 }
 

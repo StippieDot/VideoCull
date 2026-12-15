@@ -68,14 +68,18 @@
   --color-skip-glow: 0 0 #0000;
   --color-pending: rgba(255, 255, 255, 0.56);
   --color-pending-dim: rgba(255, 255, 255, 0.05);
+  --color-favorite: #ff5c8a;
+  --color-rating: #f5a623;
 
   /* Typography */
   --text-primary: #ffffff;
   --text-secondary: rgba(255, 255, 255, 0.65);
   --text-tertiary: rgba(255, 255, 255, 0.56);
+  /* Quieter than --text-tertiary for notes, help text, hints, and secondary annotations. */
+  --text-muted: rgba(255, 255, 255, 0.4);
   --text-on-accent: #ffffff;
   --text-on-keep: #00150d;
-  --text-placeholder: rgba(255, 255, 255, 0.54);
+  --text-placeholder: rgba(255, 255, 255, 0.4);
   /* Matches --text-secondary; data URIs cannot read CSS variables. */
   --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23ffffff' stroke-opacity='0.65' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5'/%3E%3C/svg%3E");
 
@@ -88,8 +92,8 @@
   --radius-sm: 6px;
   --radius-md: 10px;
   --radius-lg: 16px;
-  --transition: 180ms ease;
-  --spring: 200ms ease-out;
+  --transition: 150ms cubic-bezier(0.22, 1, 0.36, 1);
+  --spring: 180ms cubic-bezier(0.22, 1, 0.36, 1);
 
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   color: var(--text-primary);
@@ -145,11 +149,14 @@
   --color-skip-glow: 0 0 #0000;
   --color-pending: rgba(30, 27, 52, 0.65);
   --color-pending-dim: rgba(30, 27, 52, 0.045);
+  --color-favorite: #d6336c;
+  --color-rating: #b87400;
 
   --text-primary: #211e31;
   --text-secondary: rgba(33, 30, 49, 0.76);
   --text-tertiary: rgba(33, 30, 49, 0.64);
-  --text-placeholder: rgba(33, 30, 49, 0.62);
+  --text-muted: rgba(33, 30, 49, 0.54);
+  --text-placeholder: rgba(33, 30, 49, 0.5);
   --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23211e31' stroke-opacity='0.76' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5'/%3E%3C/svg%3E");
   --text-on-keep: #ffffff;
 

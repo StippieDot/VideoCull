@@ -60,46 +60,41 @@
   top: 46px;
   right: 24px;
   transform: translateY(-50%);
-  width: 44px;
-  height: 44px;
+  width: 40px;
+  height: 40px;
   display: flex;
   align-items: center;
   justify-content: center;
   border-radius: 50%;
   background: var(--bg-surface);
-  border: 1px solid var(--border); /* Glass border */
-  backdrop-filter: var(--blur-md);
-  -webkit-backdrop-filter: var(--blur-md);
+  border: 1px solid var(--border);
   color: var(--text-secondary);
-  transition: var(--transition);
+  transition: background var(--transition), color var(--transition), border-color var(--transition);
   z-index: 10;
-  box-shadow: var(--shadow-sm), var(--glass-glow);
+  box-shadow: var(--shadow-sm);
 }
 .review-close:hover {
   background: var(--bg-surface-hover);
   color: var(--text-primary);
-  transform: translateY(-50%) scale(1.05);
   border-color: var(--border-hover);
 }
 
-/* ── Counter ── */
+/* Counter */
 .review-counter {
   position: absolute;
   top: 46px;
   left: 50%;
   transform: translateX(-50%) translateY(-50%);
   font-size: 12px;
-  font-weight: 500; /* Lighter weight for premium feel */
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
   color: var(--text-primary);
   background: var(--bg-surface);
   border: 1px solid var(--border);
-  padding: 8px 14px;
-  border-radius: 20px;
-  backdrop-filter: var(--blur-md);
-  -webkit-backdrop-filter: var(--blur-md);
-  letter-spacing: 0.02em;
+  padding: 6px 14px;
+  border-radius: 8px;
   z-index: 10;
-  box-shadow: var(--shadow-sm), var(--glass-glow);
+  box-shadow: var(--shadow-sm);
   max-width: min(72vw, 560px);
   text-align: center;
 }
@@ -163,14 +158,12 @@
   position: relative;
   width: min(100%, var(--review-media-width, 760px));
   max-width: 760px;
-  border-radius: var(--radius-lg); /* Slightly more rounded */
+  border-radius: var(--radius-lg);
   overflow: hidden;
-  box-shadow: var(--shadow-lg), var(--glass-glow);
-  border: 1px solid var(--border); /* Glass border */
-  background: rgba(5, 5, 8, 0.5); /* Deep translucent */
-  backdrop-filter: var(--blur-md);
-  -webkit-backdrop-filter: var(--blur-md);
-  transition: max-width var(--spring), box-shadow var(--spring), transform var(--spring);
+  box-shadow: var(--shadow-lg);
+  border: 1px solid var(--border);
+  background: var(--media-bg);
+  transition: max-width var(--spring), box-shadow var(--spring), border-color var(--spring);
   --media-border-radius: var(--radius-lg);
   --media-border-color: transparent; /* .review-thumbs draws the border */
   --media-accent-color: var(--accent);
@@ -180,8 +173,8 @@
 .review-thumbs.playing {
   width: min(100%, var(--review-media-width, 1400px));
   max-width: none;
-  box-shadow: 0 40px 80px -12px rgba(0, 0, 0, 0.9), var(--glass-glow);
-  border-color: rgba(255, 255, 255, 0.1);
+  box-shadow: var(--shadow-lg);
+  border-color: var(--border-strong);
 }
 
 
@@ -238,8 +231,8 @@
 
 .review-favorite-btn.active,
 .review-favorite-btn:hover {
-  color: #ff5c8a;
-  border-color: rgba(255, 92, 138, 0.45);
+  color: var(--color-favorite);
+  border-color: color-mix(in srgb, var(--color-favorite) 45%, transparent);
 }
 
 .review-meta-row {
@@ -256,6 +249,7 @@
   gap: 5px;
   font-size: 13px;
   color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
 }
 
 .review-meta-badge {
@@ -263,9 +257,8 @@
   border-radius: 4px;
   border: 1px solid var(--border);
   background: var(--bg-surface);
-  font-size: 10px;
-  font-weight: 600;
-  text-transform: uppercase;
+  font-size: 11px;
+  font-weight: 500;
 }
 
 .review-stars {
@@ -283,12 +276,12 @@
   align-items: center;
   justify-content: center;
   color: var(--text-tertiary);
-  transition: color var(--transition), transform var(--transition);
+  transition: color var(--transition);
 }
 
 .review-star-btn.active,
 .review-star-btn:hover {
-  color: #f5a623;
+  color: var(--color-rating);
 }
 
 .review-stars:has(.review-star-btn:hover) .review-star-btn {
@@ -300,7 +293,7 @@
 .review-stars:has(.review-star-btn:nth-child(3):hover) .review-star-btn:nth-child(-n+3),
 .review-stars:has(.review-star-btn:nth-child(4):hover) .review-star-btn:nth-child(-n+4),
 .review-stars:has(.review-star-btn:nth-child(5):hover) .review-star-btn:nth-child(-n+5) {
-  color: #f5a623;
+  color: var(--color-rating);
 }
 
 .review-stars:has(.review-star-btn:nth-child(1):hover) .review-star-btn:nth-child(-n+1) svg,
@@ -309,10 +302,6 @@
 .review-stars:has(.review-star-btn:nth-child(4):hover) .review-star-btn:nth-child(-n+4) svg,
 .review-stars:has(.review-star-btn:nth-child(5):hover) .review-star-btn:nth-child(-n+5) svg {
   fill: currentColor;
-}
-
-.review-star-btn:hover {
-  transform: translateY(-1px);
 }
 
 /* ── Nav Arrows ── */
@@ -381,13 +370,12 @@
   color: var(--text-secondary);
   font-size: 12px;
   font-weight: 500;
-  transition: var(--transition);
+  transition: background var(--transition), color var(--transition);
   min-width: 80px;
 }
 .review-action-btn:hover:not(:disabled) {
   background: var(--bg-surface-hover);
   color: var(--text-primary);
-  transform: translateY(-2px);
 }
 .review-action-btn:disabled {
   opacity: 0.35;
@@ -399,7 +387,7 @@
   border-radius: 3px;
   background: var(--bg-app);
   font-size: 10px;
-  font-family: 'Inter', monospace;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
   color: var(--text-tertiary);
   border: 1px solid var(--border);
 }
@@ -451,9 +439,7 @@
   align-items: center;
   justify-content: center;
   gap: 16px;
-  background: rgba(8, 8, 13, 0.88);
-  backdrop-filter: var(--blur-md);
-  -webkit-backdrop-filter: var(--blur-md);
+  background: var(--bg-popover);
   z-index: 20;
   border-radius: inherit;
 }
@@ -502,7 +488,6 @@
   color: var(--text-primary);
 }
 
-/* ── Bookmark count badge (thumbnail view) ── */
 .review-bookmark-count {
   position: absolute;
   bottom: 8px;
@@ -510,19 +495,18 @@
   display: flex;
   align-items: center;
   gap: 4px;
-  background: rgba(0, 0, 0, 0.7);
-  color: var(--accent, #a78bfa);
+  background: var(--bg-popover);
+  color: var(--accent);
   font-size: 11px;
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
   padding: 4px 8px;
   border-radius: 6px;
   pointer-events: none;
-  backdrop-filter: blur(8px);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+  border: 1px solid var(--border-strong);
 }
 
-/* ── Bookmark bar (shown while playing) ── */
+/* Bookmark bar (shown while playing) */
 .review-bookmark-bar {
   display: flex;
   align-items: center;
@@ -532,8 +516,7 @@
   flex-wrap: nowrap;
   overflow-x: auto;
   padding: 8px 12px;
-  background: var(--bg-toolbar);
-  backdrop-filter: blur(12px);
+  background: var(--bg-surface);
   border-radius: 10px;
   border: 1px solid var(--border);
   box-shadow: var(--shadow-md);
@@ -638,72 +621,64 @@
   align-items: center;
   gap: 6px;
   padding: 6px 12px;
-  border-radius: 8px;
+  border-radius: 6px;
   background: var(--bg-control);
   border: 1px solid var(--border-strong);
   color: var(--text-primary);
   font-size: 12px;
   font-weight: 500;
   cursor: pointer;
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: background var(--transition), border-color var(--transition), color var(--transition);
   white-space: nowrap;
   flex-shrink: 0;
 }
 
 .review-bookmark-btn:hover {
-  background: linear-gradient(135deg, rgba(251, 191, 36, 0.2) 0%, rgba(251, 191, 36, 0.05) 100%);
-  border-color: rgba(251, 191, 36, 0.4);
-  color: #fbbf24;
-  transform: translateY(-1px);
-  box-shadow: 0 4px 12px rgba(251, 191, 36, 0.15);
-}
-
-.review-bookmark-btn:active {
-  transform: translateY(0);
+  background: var(--color-skip-dim);
+  border-color: color-mix(in srgb, var(--color-skip) 45%, transparent);
+  color: var(--color-skip);
 }
 
 /* Bookmark chips */
 .review-bookmark-chips {
   display: flex;
   flex-wrap: nowrap;
-  gap: 10px;
+  gap: 8px;
   align-items: center;
 }
 
 .review-bookmark-chip {
   display: inline-flex;
   align-items: center;
-  background: rgba(251, 191, 36, 0.12);
-  border: 1px solid rgba(251, 191, 36, 0.3);
-  border-radius: 20px;
+  background: var(--color-skip-dim);
+  border: 1px solid color-mix(in srgb, var(--color-skip) 35%, transparent);
+  border-radius: 6px;
   overflow: hidden;
-  font-size: 11px;
-  transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+  font-size: 12px;
+  transition: background var(--transition), border-color var(--transition);
   flex-shrink: 0;
-  box-shadow: 0 2px 8px rgba(251, 191, 36, 0.05);
 }
 
 .review-bookmark-chip:hover {
-  background: rgba(251, 191, 36, 0.2);
-  border-color: rgba(251, 191, 36, 0.5);
-  transform: translateY(-2px);
-  box-shadow: 0 6px 16px rgba(251, 191, 36, 0.15);
+  background: color-mix(in srgb, var(--color-skip) 20%, transparent);
+  border-color: color-mix(in srgb, var(--color-skip) 55%, transparent);
 }
 
 .chip-seek {
-  padding: 5px 10px;
-  color: #fbbf24;
+  padding: 4px 10px;
+  color: var(--color-skip);
   cursor: pointer;
   background: transparent;
   border: none;
   font-size: 12px;
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
   font-family: inherit;
-  transition: color 0.2s;
+  transition: color var(--transition);
 }
 
 .chip-seek:hover {
-  color: #fff;
+  color: var(--text-primary);
 }
 
 .chip-remove {
@@ -713,34 +688,34 @@
   padding: 0;
   width: 0;
   opacity: 0;
-  color: rgba(255, 255, 255, 0.7);
+  color: var(--text-secondary);
   cursor: pointer;
   background: transparent;
   border: none;
   border-left: 1px solid transparent;
-  transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: width var(--transition), opacity var(--transition), background var(--transition), color var(--transition);
 }
 
 .review-bookmark-chip:hover .chip-remove {
   width: 24px;
   opacity: 1;
   padding: 0 4px;
-  border-left-color: rgba(251, 191, 36, 0.3);
+  border-left-color: color-mix(in srgb, var(--color-skip) 35%, transparent);
 }
 
 .chip-remove:hover {
-  background: rgba(255, 92, 108, 0.2);
-  color: #ff5c6c;
+  background: var(--color-delete-dim);
+  color: var(--color-delete);
 }
 
-/* ── Finished ── */
+/* Finished */
 .review-finished {
   width: min(520px, calc(100vw - 32px));
   padding: 28px;
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   background: var(--bg-surface);
-  box-shadow: var(--shadow-lg), var(--glass-glow);
+  box-shadow: var(--shadow-lg);
   text-align: center;
   color: var(--text-secondary);
 }
@@ -748,10 +723,8 @@
 .review-finished-kicker {
   margin-bottom: 8px;
   color: var(--accent);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-size: 12px;
+  font-weight: 600;
 }
 
 .review-finished h2 {
@@ -779,15 +752,15 @@
   margin-bottom: 4px;
   color: var(--text-primary);
   font-size: 22px;
-  font-weight: 800;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
   line-height: 1;
 }
 
 .review-summary-item label {
   color: var(--text-tertiary);
-  font-size: 11px;
-  font-weight: 600;
-  text-transform: uppercase;
+  font-size: 12px;
+  font-weight: 500;
 }
 
 .review-summary-item.summary-keep span {

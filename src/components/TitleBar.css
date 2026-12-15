@@ -108,7 +108,7 @@
   height: 24px;
   min-width: 0;
   margin-right: 4px;
-  border-radius: 12px;
+  border-radius: 6px;
   background: var(--bg-control);
 }
 
@@ -119,9 +119,9 @@
   gap: 6px;
   min-width: 0;
   height: 100%;
-  padding: 0 4px 0 10px;
+  padding: 0 4px 0 8px;
   border: none;
-  border-radius: 12px;
+  border-radius: 6px;
   background: transparent;
   color: inherit;
   font: inherit;
@@ -131,7 +131,7 @@
 
 /* Without a pause button after it (scanning cannot pause), the pill's right edge needs the same room as its left. */
 .title-bar-status-button:last-child {
-  padding-right: 10px;
+  padding-right: 8px;
 }
 
 .title-bar-status-button:hover,
@@ -229,13 +229,14 @@
   gap: 5px;
   height: 24px;
   margin-right: 4px;
-  padding: 0 10px;
+  padding: 0 8px;
   border: none;
-  border-radius: 12px;
+  border-radius: 6px;
   background: var(--color-delete-dim);
   color: var(--color-delete);
   font: inherit;
   font-size: 12px;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
   cursor: default;
   -webkit-app-region: no-drag;
@@ -244,7 +245,7 @@
 .title-bar-marked:hover,
 .title-bar-marked:focus-visible {
   background: var(--color-delete);
-  color: var(--text-on-accent, #fff);
+  color: var(--text-on-accent);
   outline: none;
 }
 

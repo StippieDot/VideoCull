@@ -16,9 +16,9 @@
   flex-direction: column;
   overflow: hidden;
   border: 1px solid var(--border-strong);
-  border-radius: 14px;
+  border-radius: 12px;
   background: var(--bg-popover);
-  box-shadow: var(--glass-shadow);
+  box-shadow: var(--shadow-lg);
 }
 
 .command-palette-search {
@@ -51,8 +51,8 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 7px 10px;
-  border-radius: 8px;
+  padding: 8px 10px;
+  border-radius: 6px;
   color: var(--text-primary);
   font-size: 13px;
   cursor: default;
@@ -63,7 +63,7 @@
 }
 
 .command-palette-item.disabled {
-  color: var(--text-tertiary);
+  color: var(--text-muted);
 }
 
 .command-palette-check {
@@ -82,18 +82,23 @@
 }
 
 .command-palette-parent {
-  color: var(--text-tertiary);
+  color: var(--text-muted);
 }
 
 .command-palette-item kbd {
-  font: inherit;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--bg-control);
+  border: 1px solid var(--border);
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
   font-size: 11px;
+  font-variant-numeric: tabular-nums;
   color: var(--text-tertiary);
 }
 
 .command-palette-empty {
   padding: 14px 10px;
-  color: var(--text-tertiary);
+  color: var(--text-muted);
   font-size: 13px;
 }
 
@@ -111,6 +116,6 @@
 .command-palette-footer {
   padding: 7px 14px;
   border-top: 1px solid var(--border);
-  color: var(--text-tertiary);
+  color: var(--text-muted);
   font-size: 11px;
 }

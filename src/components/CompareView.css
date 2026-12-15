@@ -39,7 +39,7 @@
 
 .compare-subtitle {
   font-size: 12px;
-  color: var(--text-tertiary);
+  color: var(--text-muted);
   font-variant-numeric: tabular-nums;
 }
 
@@ -251,7 +251,7 @@
 .compare-pane-path {
   min-width: 0;
   font-size: 12px;
-  color: var(--text-tertiary);
+  color: var(--text-muted);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -339,7 +339,7 @@
 }
 
 .compare-play-btn:hover:not(:disabled) {
-  background: var(--accent-hover);
+  background: color-mix(in srgb, var(--accent) 86%, #000);
 }
 
 .compare-play-btn:disabled {

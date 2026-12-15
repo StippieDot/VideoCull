@@ -5,7 +5,7 @@
 
 .partial-clips-empty {
   margin: 24px 20px;
-  color: var(--text-tertiary);
+  color: var(--text-muted);
   font-size: 13px;
 }
 
@@ -45,7 +45,7 @@
   width: 82px;
   height: 46px;
   border-radius: 5px;
-  background: #0b0a10;
+  background: var(--media-bg);
 }
 
 /* The keeper says so in the row label, in the green of duplicate review's keeper badge. */
@@ -76,8 +76,7 @@
   flex-shrink: 0;
   color: var(--text-tertiary);
   font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  font-weight: 500;
 }
 
 .partial-clip-role.master {
@@ -173,8 +172,8 @@
 }
 
 .partial-clip-actions .duplicate-play-btn {
-  width: 30px;
-  height: 30px;
+  width: 32px;
+  height: 32px;
   flex-shrink: 0;
 }
 
