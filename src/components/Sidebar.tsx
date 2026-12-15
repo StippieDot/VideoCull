@@ -1147,6 +1147,17 @@ export default function Sidebar({
           {PRODUCT.displayName}
         </h1>
         <div className="sidebar-header-actions">
+          {globalMuteEnabled && (
+            <button
+              className={`sidebar-icon-btn ${globalMute ? 'active' : ''}`}
+              onClick={onToggleGlobalMute}
+              title={`${globalMute ? 'Unmute' : 'Mute'} in-app playback (${globalMuteLabel})`}
+              aria-label="Mute in-app playback"
+              aria-pressed={globalMute}
+            >
+              {globalMute ? <VolumeX size={15} /> : <Volume2 size={15} />}
+            </button>
+          )}
           <button
             className="sidebar-icon-btn"
             onClick={onToggleTheme}
@@ -1163,16 +1174,7 @@ export default function Sidebar({
           >
             <CircleHelp size={15} />
           </button>
-          {globalMuteEnabled && (
-            <button
-              className={`sidebar-icon-btn ${globalMute ? 'active' : ''}`}
-              onClick={onToggleGlobalMute}
-              title={`${globalMute ? 'Unmute' : 'Mute'} in-app playback (${globalMuteLabel})`}
-              aria-label={globalMute ? 'Unmute in-app playback' : 'Mute in-app playback'}
-            >
-              {globalMute ? <VolumeX size={15} /> : <Volume2 size={15} />}
-            </button>
-          )}
+          <span className="sidebar-header-divider" aria-hidden="true" />
           <button
             ref={collapseBtnRef}
             className="sidebar-icon-btn"

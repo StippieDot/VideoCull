@@ -690,4 +690,30 @@ describe('Sidebar recent folder behavior', () => {
     const cardSizeSlider = screen.getByRole('slider', { name: 'Card size' }) as HTMLInputElement;
     expect(cardSizeSlider.disabled).toBe(true);
   });
+
+  test('keeps Workspace switcher above Folder block and orders header tray controls functionally', () => {
+    const videos = [makeVideo('v1'), makeVideo('v2')];
+    useStore.setState({
+      directory: 'D:\\Media',
+      directories: ['D:\\Media'],
+      videos,
+      filteredVideos: videos,
+      stats: { ...useStore.getState().stats, total: 2, pending: 2 },
+    });
+
+    const { container } = renderSidebar({ globalMuteEnabled: true, globalMute: true });
+
+    const folderRegion = screen.getByRole('region', { name: 'Folder' });
+    const workspaceGroup = screen.getByRole('group', { name: 'Workspace' });
+    expect(Boolean(workspaceGroup.compareDocumentPosition(folderRegion) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+
+    const headerButtons = Array.from(container.querySelectorAll<HTMLButtonElement>('.sidebar-header-actions button'));
+    expect(headerButtons.map((btn) => btn.getAttribute('aria-label'))).toEqual([
+      'Mute in-app playback',
+      'Switch to light mode',
+      'Open documentation',
+      'Collapse sidebar',
+    ]);
+    expect(headerButtons[0]?.getAttribute('aria-pressed')).toBe('true');
+  });
 });
