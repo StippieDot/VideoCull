@@ -10,8 +10,10 @@
 }
 
 .folder-pane-header {
-  padding: 12px 14px;
-  min-height: 51px;
+  height: 52px;
+  box-sizing: border-box;
+  flex-shrink: 0;
+  padding: 0 16px;
   border-bottom: 1px solid var(--border);
   display: flex;
   align-items: center;
@@ -22,7 +24,7 @@
 .folder-pane-title {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   min-width: 0;
   font-size: 13px;
   font-weight: 600;
@@ -30,30 +32,26 @@
 }
 
 .folder-pane-count {
-  padding: 1px 6px;
-  border-radius: 999px;
-  background: var(--bg-subtle);
-  border: 1px solid var(--border);
   color: var(--text-tertiary);
-  font-size: 10.5px;
-  font-weight: 600;
+  font-size: 12px;
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
 
 .folder-pane-actions {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 4px;
   flex-shrink: 0;
 }
 
 .folder-pane-icon-btn {
-  width: 26px;
-  height: 26px;
+  width: 28px;
+  height: 28px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: var(--radius-sm);
+  border-radius: 6px;
   border: 0;
   background: transparent;
   color: var(--text-secondary);
@@ -81,7 +79,7 @@
 }
 
 .folder-pane-toolbar {
-  padding: 10px 12px;
+  padding: 12px;
   border-bottom: 1px solid var(--border);
   display: flex;
   flex-direction: column;
@@ -91,10 +89,10 @@
 .folder-pane-search {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 0 8px;
-  height: 30px;
-  border-radius: var(--radius-sm);
+  gap: 8px;
+  padding: 0 8px 0 10px;
+  height: 32px;
+  border-radius: 8px;
   background: var(--bg-subtle);
   border: 1px solid var(--border);
   color: var(--text-tertiary);
@@ -147,12 +145,12 @@
 }
 
 .folder-pane-chip {
-  padding: 3px 9px;
-  border-radius: 999px;
+  padding: 4px 10px;
+  border-radius: 6px;
   border: 1px solid var(--border);
   background: var(--bg-subtle);
   color: var(--text-secondary);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   cursor: pointer;
   transition: var(--transition);
@@ -202,7 +200,7 @@
 }
 
 .folder-pane-row-wrap {
-  padding: 1px 6px;
+  padding: 2px 8px;
   box-sizing: border-box;
 }
 
@@ -333,7 +331,7 @@
 .folder-tree-pending {
   display: inline-block;
   padding: 1px 6px;
-  border-radius: 999px;
+  border-radius: 6px;
   background: var(--bg-control);
   color: var(--text-secondary);
 }

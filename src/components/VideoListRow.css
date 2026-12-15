@@ -98,13 +98,13 @@
 }
 
 .list-row-select {
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   flex-shrink: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: 5px;
+  border-radius: 6px;
   color: var(--text-tertiary);
   opacity: 0.5;
   transition: opacity 120ms ease, color 120ms ease, background 120ms ease;
@@ -128,8 +128,8 @@
 
 .list-row-thumb {
   position: relative;
-  width: 52px;
-  height: 30px;
+  width: 56px;
+  height: 32px;
   flex-shrink: 0;
   border-radius: 4px;
   overflow: hidden;
@@ -179,7 +179,7 @@
 }
 
 .list-row-name {
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 500;
   color: var(--text-primary);
   overflow: hidden;
@@ -188,7 +188,7 @@
 }
 
 .list-row-sub {
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--text-tertiary);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -196,11 +196,11 @@
 }
 
 .list-row-status-pill {
-  padding: 2px 7px;
-  border-radius: 999px;
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 1.2;
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.3;
 }
 
 .list-row-status-pill.status-keep {
@@ -224,9 +224,8 @@
 }
 
 .list-row-type-tag {
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
+  font-size: 12px;
+  font-weight: 500;
   color: var(--text-secondary);
 }
 
@@ -240,7 +239,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: 5px;
+  border-radius: 6px;
   color: var(--text-tertiary);
   transition: color 120ms ease, background 120ms ease;
 }
@@ -251,7 +250,7 @@
 }
 
 .list-row-fav.active {
-  color: var(--color-favorite, #f43f5e);
+  color: var(--color-delete);
 }
 
 .list-row-rating {
@@ -274,7 +273,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: 5px;
+  border-radius: 6px;
   border: 1px solid transparent;
   background: var(--bg-subtle);
   color: var(--text-tertiary);

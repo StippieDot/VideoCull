@@ -894,8 +894,9 @@ input[type="range"] {
   align-items: center;
   gap: 8px;
   margin-left: auto;
-  padding: 5px 10px;
-  border-radius: 6px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 8px;
   border: 1px solid var(--border-color);
   background: var(--bg-subtle);
   color: var(--text-tertiary);

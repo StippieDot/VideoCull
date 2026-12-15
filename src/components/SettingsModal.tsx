@@ -454,7 +454,7 @@ export default function SettingsModal({ initialTab = 'general', tabRequestId = 0
           <input
             type="search"
             className="settings-search-input"
-            placeholder="Search settings..."
+            placeholder="Search settings"
             aria-label="Search settings"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}

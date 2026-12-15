@@ -83,7 +83,7 @@ function FolderPaneRow({
           aria-pressed={isActive}
           title={allTitle}
         >
-          <Folders size={13} className="folder-tree-icon" />
+          <Folders size={14} className="folder-tree-icon" />
           <span className="folder-tree-name">All folders</span>
           <span className="folder-tree-meta">
             <span className={pendingCount > 0 ? 'folder-tree-pending' : 'folder-tree-total'}>
@@ -113,7 +113,7 @@ function FolderPaneRow({
           aria-pressed={isActive}
           title={`${node.path} · ${node.directCount.toLocaleString()} root ${node.directCount === 1 ? 'video' : 'videos'}`}
         >
-          <FileVideo size={13} className="folder-tree-icon" />
+          <FileVideo size={14} className="folder-tree-icon" />
           <span className="folder-tree-name">Root files</span>
           <span className="folder-tree-meta">
             <span className="folder-tree-total">{node.directCount.toLocaleString()}</span>
@@ -157,7 +157,7 @@ function FolderPaneRow({
           aria-pressed={isActive}
           title={`${node.path} · ${node.totalCount.toLocaleString()} ${node.totalCount === 1 ? 'video' : 'videos'} (${formatSize(node.totalBytes)})`}
         >
-          {isActive ? <FolderOpen size={13} className="folder-tree-icon" /> : <Folder size={13} className="folder-tree-icon" />}
+          {isActive ? <FolderOpen size={14} className="folder-tree-icon" /> : <Folder size={14} className="folder-tree-icon" />}
           <span className="folder-tree-name">{node.name}</span>
           <span className="folder-tree-meta">
             {node.pendingCount > 0 ? (
@@ -371,7 +371,7 @@ export default function FolderTree({
     <aside className="folder-pane" aria-label="Folder explorer">
       <div className="folder-pane-header">
         <div className="folder-pane-title">
-          <FolderTreeIcon size={15} aria-hidden="true" />
+          <FolderTreeIcon size={16} aria-hidden="true" />
           <span>Folders</span>
           <span className="folder-pane-count">{countLabel}</span>
         </div>
@@ -402,7 +402,7 @@ export default function FolderTree({
 
       <div className="folder-pane-toolbar">
         <div className="folder-pane-search">
-          <Search size={13} aria-hidden="true" />
+          <Search size={14} aria-hidden="true" />
           <input
             type="text"
             value={searchQuery}
@@ -413,7 +413,7 @@ export default function FolderTree({
                 setSearchQuery('');
               }
             }}
-            placeholder="Filter folders..."
+            placeholder="Filter folders"
             aria-label="Filter folders"
           />
           {searchQuery && (
@@ -467,7 +467,7 @@ export default function FolderTree({
           <List
             className="folder-pane-list"
             rowCount={rows.length}
-            rowHeight={30}
+            rowHeight={32}
             defaultHeight={480}
             overscanCount={10}
             rowComponent={FolderPaneRow}

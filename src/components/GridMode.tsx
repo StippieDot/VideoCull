@@ -69,7 +69,7 @@ const BASE_CARD_HEIGHT = 360;
 const GAP = 12;
 const HEADER_HEIGHT = 44;
 const LIST_ROW_HEIGHT = 48;
-const LIST_COLUMNS_BAR_HEIGHT = 30;
+const LIST_COLUMNS_BAR_HEIGHT = 32;
 
 let persistedGridScroll = { directory: null as string | null, viewMode: null as GridViewMode | null, offset: 0 };
 
@@ -1567,7 +1567,7 @@ export default function GridMode({ onReviewFolder, onRegenerateThumbnails, onCom
         </span>
         <div className="grid-header-controls">
           <label className="grid-search-field">
-            <Search size={15} aria-hidden="true" />
+            <Search size={14} aria-hidden="true" />
             <input
               ref={searchInputRef}
               type="search"
@@ -1592,7 +1592,7 @@ export default function GridMode({ onReviewFolder, onRegenerateThumbnails, onCom
                 aria-pressed={groupByFolder}
                 title={groupByFolder ? 'Grouped by folder (click for flat list)' : 'Group by folder'}
               >
-                <FolderOpen size={13} />
+                <FolderOpen size={14} />
                 <span>Group by folder</span>
               </button>
               <button
@@ -1605,7 +1605,7 @@ export default function GridMode({ onReviewFolder, onRegenerateThumbnails, onCom
                 aria-expanded={columnMenu !== null}
                 title="Choose columns"
               >
-                <SlidersHorizontal size={13} />
+                <SlidersHorizontal size={14} />
                 <span>Columns</span>
               </button>
             </>

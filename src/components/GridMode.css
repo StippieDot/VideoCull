@@ -10,7 +10,8 @@
 }
 
 .grid-header-bar {
-  height: 51px;
+  height: 52px;
+  box-sizing: border-box;
   flex-shrink: 0;
   border-bottom: 1px solid var(--border);
   padding: 0 16px;
@@ -32,14 +33,9 @@
 .grid-result-count {
   display: inline-flex;
   align-items: center;
-  height: 28px;
-  padding: 0 10px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--bg-subtle);
-  color: var(--text-secondary);
+  color: var(--text-tertiary);
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 500;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
@@ -50,12 +46,12 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 0 8px 0 11px;
+  padding: 0 6px 0 12px;
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: 8px;
   background: var(--bg-subtle);
   color: var(--text-tertiary);
-  transition: border-color var(--transition), background var(--transition), box-shadow var(--transition);
+  transition: border-color var(--transition), background var(--transition);
 }
 
 .grid-view-toggle {
@@ -63,6 +59,8 @@
   align-items: center;
   gap: 2px;
   padding: 3px;
+  height: 32px;
+  box-sizing: border-box;
   border-radius: 8px;
   background: var(--bg-subtle);
   border: 1px solid var(--border);
@@ -92,16 +90,16 @@
 }
 
 .grid-columns-btn {
-  height: 30px;
-  padding: 0 9px;
+  height: 32px;
+  padding: 0 10px;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  border-radius: 7px;
+  gap: 6px;
+  border-radius: 8px;
   border: 1px solid var(--border);
   background: var(--bg-subtle);
   color: var(--text-secondary);
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 500;
   transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
 }
@@ -133,7 +131,7 @@
 }
 
 .grid-list-columns {
-  height: 30px;
+  height: 32px;
   flex-shrink: 0;
   overflow: hidden;
   border-bottom: 1px solid var(--border);
@@ -157,10 +155,8 @@
   align-items: center;
   min-width: 0;
   color: var(--text-tertiary);
-  font-size: 10.5px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
+  font-size: 12px;
+  font-weight: 500;
 }
 
 .list-col-header.list-col-sorted {
@@ -224,7 +220,7 @@
   top: 4px;
   bottom: 4px;
   right: 0;
-  width: 7px;
+  width: 8px;
   transform: translateX(50%);
   cursor: col-resize;
   z-index: 2;
@@ -253,8 +249,8 @@
 
 .grid-search-field:focus-within {
   border-color: var(--accent);
+  outline: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
   background: var(--bg-toolbar-strong);
-  box-shadow: 0 0 0 2px var(--accent-dim), var(--glass-glow);
   color: var(--text-secondary);
 }
 
@@ -291,7 +287,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: 50%;
+  border-radius: 5px;
   border: 1px solid transparent;
   background: transparent;
   color: var(--text-tertiary);

@@ -13,7 +13,7 @@
 }
 
 .compare-header {
-  height: 42px;
+  height: 44px;
   padding: 0 16px;
   display: flex;
   align-items: center;
@@ -27,41 +27,37 @@
 .compare-header-left {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   min-width: 0;
 }
 
 .compare-header-left h2 {
   margin: 0;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
-  letter-spacing: -0.01em;
 }
 
 .compare-subtitle {
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: var(--bg-subtle);
-  border: 1px solid var(--border);
-  font-size: 11px;
-  color: var(--text-secondary);
+  font-size: 12px;
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
 }
 
 .compare-header-actions {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
 }
 
 .compare-ghost-btn,
 .compare-close-btn {
   height: 28px;
-  padding: 0 9px;
+  padding: 0 10px;
   border-radius: 6px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 5px;
+  gap: 6px;
   font-size: 12px;
   color: var(--text-secondary);
   transition: background 120ms ease, color 120ms ease;
@@ -96,7 +92,7 @@
 }
 
 .compare-pane-bar {
-  height: 36px;
+  height: 40px;
   padding: 0 12px;
   display: flex;
   align-items: center;
@@ -109,16 +105,15 @@
 
 .compare-pane-tag {
   font-size: 11px;
-  font-weight: 700;
+  font-weight: 600;
   color: var(--text-tertiary);
-  letter-spacing: 0.04em;
   flex-shrink: 0;
 }
 
 .compare-pane-name {
   flex: 1;
   min-width: 0;
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 500;
   color: var(--text-primary);
   overflow: hidden;
@@ -129,9 +124,9 @@
 .compare-pane-select {
   flex: 1;
   min-width: 0;
-  height: 26px;
+  height: 28px;
   padding: 0 8px;
-  border-radius: 5px;
+  border-radius: 6px;
   border: 1px solid var(--border);
   background: var(--bg-elevated);
   color: var(--text-primary);
@@ -140,11 +135,11 @@
 }
 
 .compare-keeper-badge {
-  padding: 1px 7px;
-  border-radius: 999px;
+  padding: 2px 8px;
+  border-radius: 6px;
   background: var(--color-keep-dim);
   color: var(--color-keep);
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 600;
   flex-shrink: 0;
 }
@@ -158,7 +153,7 @@
 .compare-mini-btn {
   width: 24px;
   height: 24px;
-  border-radius: 5px;
+  border-radius: 6px;
   color: var(--text-tertiary);
   display: inline-flex;
   align-items: center;
@@ -199,10 +194,10 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 12px;
   padding: 8px 12px;
-  border-radius: 7px;
-  background: color-mix(in srgb, var(--bg-surface) 92%, #000);
+  border-radius: 8px;
+  background: var(--bg-elevated);
   border: 1px solid var(--border-strong);
   font-size: 12px;
   color: var(--text-secondary);
@@ -211,14 +206,14 @@
 .compare-external-btn {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 4px 9px;
-  font-size: 11px;
+  gap: 6px;
+  padding: 4px 10px;
+  font-size: 12px;
   flex-shrink: 0;
 }
 
 .compare-spec-strip {
-  height: 30px;
+  height: 32px;
   padding: 0 12px;
   display: flex;
   align-items: center;
@@ -235,7 +230,7 @@
   align-items: center;
   gap: 6px;
   flex-shrink: 0;
-  font-size: 11.5px;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -255,7 +250,7 @@
 
 .compare-pane-path {
   min-width: 0;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-tertiary);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -329,22 +324,22 @@
 }
 
 .compare-play-btn {
-  height: 30px;
+  height: 32px;
   padding: 0 12px;
   margin-right: 4px;
-  border-radius: 6px;
+  border-radius: 8px;
   display: inline-flex;
   align-items: center;
   gap: 6px;
   font-size: 12px;
   font-weight: 600;
   background: var(--accent);
-  color: var(--accent-contrast, #fff);
-  transition: filter 120ms ease, opacity 120ms ease;
+  color: var(--text-on-accent);
+  transition: background 120ms ease, opacity 120ms ease;
 }
 
 .compare-play-btn:hover:not(:disabled) {
-  filter: brightness(1.08);
+  background: var(--accent-hover);
 }
 
 .compare-play-btn:disabled {
@@ -353,13 +348,13 @@
 }
 
 .compare-tool-btn {
-  height: 28px;
+  height: 32px;
   padding: 0 8px;
-  border-radius: 6px;
+  border-radius: 8px;
   display: inline-flex;
   align-items: center;
-  gap: 3px;
-  font-size: 11.5px;
+  gap: 4px;
+  font-size: 12px;
   font-weight: 500;
   color: var(--text-secondary);
   transition: background 120ms ease, color 120ms ease;
@@ -423,10 +418,10 @@
 }
 
 .compare-offset-popover button {
-  height: 26px;
+  height: 28px;
   padding: 0 8px;
-  border-radius: 5px;
-  font-size: 11.5px;
+  border-radius: 4px;
+  font-size: 12px;
   color: var(--text-secondary);
   display: inline-flex;
   align-items: center;
@@ -439,16 +434,21 @@
   color: var(--text-primary);
 }
 
-.compare-offset-autosync {
-  color: var(--accent) !important;
+.compare-offset-popover .compare-offset-autosync {
+  color: var(--accent);
   background: var(--accent-dim);
   font-weight: 600;
 }
 
+.compare-offset-popover .compare-offset-autosync:hover {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 24%, transparent);
+}
+
 .compare-offset-popover-readout {
-  min-width: 50px;
+  min-width: 52px;
   text-align: center;
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   color: var(--text-primary);
@@ -464,10 +464,10 @@
 .compare-decision-btn {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  height: 30px;
-  padding: 0 13px;
-  border-radius: 6px;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 8px;
   font-size: 12px;
   font-weight: 600;
   border: 1px solid var(--border);
@@ -492,20 +492,22 @@
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  padding: 2px;
-  border-radius: 6px;
+  height: 32px;
+  padding: 3px;
+  box-sizing: border-box;
+  border-radius: 8px;
   border: 1px solid var(--border);
   background: var(--bg-subtle);
 }
 
 .compare-audio-switch button {
   height: 24px;
-  padding: 0 7px;
-  border-radius: 4px;
+  padding: 0 8px;
+  border-radius: 5px;
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--text-secondary);
   transition: background 120ms ease, color 120ms ease;
 }

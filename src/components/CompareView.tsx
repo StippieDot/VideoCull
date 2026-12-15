@@ -756,7 +756,7 @@ export default function CompareView() {
         </div>
         <div className="compare-header-actions">
           <button type="button" className="compare-ghost-btn" onClick={handleSwapSides} title="Swap left and right videos (S)">
-            <ArrowLeftRight size={13} />
+            <ArrowLeftRight size={14} />
             Swap sides
           </button>
           <button type="button" className="compare-close-btn" onClick={closeCompare} title="Close (Esc)" aria-label="Close comparison">
@@ -808,7 +808,7 @@ export default function CompareView() {
               title="Step back 1 frame (,)"
               aria-label="Step back 1 frame"
             >
-              <ChevronLeft size={13} />
+              <ChevronLeft size={14} />
               <span>1f</span>
             </button>
             <button
@@ -820,7 +820,7 @@ export default function CompareView() {
               aria-label="Step forward 1 frame"
             >
               <span>1f</span>
-              <ChevronRight size={13} />
+              <ChevronRight size={14} />
             </button>
 
             <button
@@ -837,7 +837,7 @@ export default function CompareView() {
               title="Playback speed"
             >
               <span>{playbackRate}x</span>
-              <ChevronDown size={12} aria-hidden="true" />
+              <ChevronDown size={14} aria-hidden="true" />
             </button>
 
             <div className="compare-offset-anchor" ref={offsetWrapRef}>
@@ -849,7 +849,7 @@ export default function CompareView() {
                 aria-expanded={offsetOpen}
                 title="Adjust Video B sync offset"
               >
-                <Clock size={12} />
+                <Clock size={14} />
                 <span>Offset</span>
                 <span className="compare-offset-badge" data-testid="compare-offset-value">{formatOffsetLabel(offsetBSecs)}</span>
               </button>
@@ -882,7 +882,7 @@ export default function CompareView() {
                       title="Reset offset"
                       aria-label="Reset B offset"
                     >
-                      <RotateCcw size={12} />
+                      <RotateCcw size={14} />
                     </button>
                   )}
                 </div>
@@ -896,7 +896,7 @@ export default function CompareView() {
               className="compare-decision-btn keep-a"
               onClick={() => handlePairDecision(videoA, videoB)}
             >
-              <Check size={13} />
+              <Check size={14} />
               Keep A · Delete B
             </button>
             <button
@@ -911,7 +911,7 @@ export default function CompareView() {
               className="compare-decision-btn keep-b"
               onClick={() => handlePairDecision(videoB, videoA)}
             >
-              <Check size={13} />
+              <Check size={14} />
               Keep B · Delete A
             </button>
           </div>
@@ -926,7 +926,7 @@ export default function CompareView() {
                 aria-label="Audio A"
                 title="Listen to video A (A)"
               >
-                <Volume2 size={12} />
+                <Volume2 size={14} />
                 <span>A</span>
               </button>
               <button
@@ -937,7 +937,7 @@ export default function CompareView() {
                 aria-label="Audio B"
                 title="Listen to video B (B)"
               >
-                <Volume2 size={12} />
+                <Volume2 size={14} />
                 <span>B</span>
               </button>
               <button
@@ -947,7 +947,7 @@ export default function CompareView() {
                 aria-label="Mute both"
                 title="Mute both (M)"
               >
-                <VolumeX size={12} />
+                <VolumeX size={14} />
               </button>
             </div>
 

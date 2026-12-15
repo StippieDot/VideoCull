@@ -344,7 +344,7 @@ export default function DeleteStagingModal() {
                 type="search"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Filter marked videos..."
+                placeholder="Filter marked videos"
                 aria-label="Filter marked videos"
               />
             </label>
