@@ -364,3 +364,15 @@
 .card-selected .card-hover-overlay {
   opacity: 0.18;
 }
+
+:root[data-theme='light'] .card-btn:not(.active) {
+  background: var(--bg-elevated);
+  border-color: var(--border);
+  color: var(--text-secondary);
+}
+
+:root[data-theme='light'] .card-btn:not(.active):hover {
+  background: var(--bg-surface-hover);
+  color: var(--text-primary);
+  border-color: var(--border-strong);
+}

@@ -671,3 +671,39 @@
 .grid-batch-clear:hover {
   color: var(--text-primary);
 }
+
+:root[data-theme='light'] .grid-group-header-list {
+  background: var(--bg-secondary);
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border-strong);
+}
+
+:root[data-theme='light'] .grid-group-header-list .grid-group-label {
+  color: var(--text-primary);
+}
+
+:root[data-theme='light'] .grid-group-count {
+  background: var(--bg-surface);
+}
+
+:root[data-theme='light'] .grid-search-field:not(:focus-within),
+:root[data-theme='light'] .grid-sort-group,
+:root[data-theme='light'] .grid-folder-group,
+:root[data-theme='light'] .grid-card-size,
+:root[data-theme='light'] .grid-columns-btn:not(:hover):not(.active),
+:root[data-theme='light'] .grid-view-toggle {
+  background: var(--bg-surface);
+  box-shadow: 0 1px 2px rgba(24, 22, 42, 0.06);
+}
+
+:root[data-theme='light'] .grid-group-btn.active {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--bg-surface));
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+}
+
+:root[data-theme='light'] .grid-view-btn.active {
+  background: var(--accent-dim);
+  color: var(--accent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 32%, transparent);
+}
