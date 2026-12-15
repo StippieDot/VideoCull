@@ -688,6 +688,12 @@ describe('GridMode search', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Folder sort direction: descending' }));
     expect(useStore.getState().folderSortOrder).toBe('asc');
 
+    await userEvent.click(screen.getByRole('button', { name: /^Sort folders/i }));
+    await userEvent.click(await screen.findByRole('menuitemradio', { name: 'Unreviewed count' }));
+    expect(useStore.getState().folderSortBy).toBe('unreviewed');
+    expect(useStore.getState().folderSortOrder).toBe('desc');
+    expect(screen.getByRole('button', { name: 'Sort folders, currently Unreviewed' })).toBeTruthy();
+
     // Video sort menu applies smart default descending order when picking Size.
     await userEvent.click(screen.getByRole('button', { name: /^Sort videos/i }));
     await userEvent.click(await screen.findByRole('menuitemradio', { name: 'Size' }));

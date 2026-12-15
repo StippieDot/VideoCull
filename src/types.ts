@@ -261,7 +261,7 @@ export type MenuAction =
   | `sort:${SortField}` | `sort-order:${SortOrder}` | `open-recent:${string}` | `reveal-folder:${string}` | `remove-folder:${string}`;
 
 export type SortField = 'name' | 'size' | 'duration' | 'date' | 'rating' | 'resolution' | 'fps' | 'status' | 'codec' | 'bitrate' | 'type' | 'folder';
-export type FolderSortField = 'name' | 'size';
+export type FolderSortField = 'name' | 'size' | 'unreviewed';
 export type SortOrder = 'asc' | 'desc';
 
 export interface ViewSortState {

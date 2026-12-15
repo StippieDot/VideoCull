@@ -13,7 +13,7 @@ import {
 } from 'react';
 import { List } from 'react-window';
 import type { ListImperativeAPI, RowComponentProps } from 'react-window';
-import type { GridViewMode, Video } from '../types';
+import type { FolderSortField, GridViewMode, Video } from '../types';
 import useStore, { hasActiveFilters, hasNonSearchFilters, runWithUndoAction } from '../store';
 import useActiveValue from '../hooks/useActiveValue';
 import {
@@ -72,6 +72,11 @@ import { openVideoExternally, revealInExplorer } from '../appCommands';
 
 const BASE_CARD_WIDTH = 450;
 const BASE_CARD_HEIGHT = 360;
+const FOLDER_SORT_LABELS: Record<FolderSortField, string> = {
+  name: 'Name',
+  size: 'Size',
+  unreviewed: 'Unreviewed',
+};
 const GAP = 12;
 const HEADER_HEIGHT = 44;
 const LIST_ROW_HEIGHT = 48;
@@ -1380,6 +1385,18 @@ export default function GridMode({ onReviewFolder, onRegenerateThumbnails, onCom
         if (switched) setFolderSortOrder('desc');
       },
     },
+    {
+      type: 'item',
+      key: 'folder-sort:unreviewed',
+      label: 'Unreviewed count',
+      checked: folderSortBy === 'unreviewed',
+      radio: true,
+      onSelect: () => {
+        const switched = folderSortBy !== 'unreviewed';
+        setFolderSortBy('unreviewed');
+        if (switched) setFolderSortOrder('desc');
+      },
+    },
     { type: 'separator', key: 'sep-folder-order' },
     { type: 'item', key: 'folder-order:asc', label: 'Ascending', checked: folderSortOrder === 'asc', radio: true, onSelect: () => setFolderSortOrder('asc') },
     { type: 'item', key: 'folder-order:desc', label: 'Descending', checked: folderSortOrder === 'desc', radio: true, onSelect: () => setFolderSortOrder('desc') },
@@ -1717,13 +1734,13 @@ export default function GridMode({ onReviewFolder, onRegenerateThumbnails, onCom
                   type="button"
                   className={`grid-sort-trigger grid-folder-sort-trigger${folderSortMenu ? ' active' : ''}`}
                   onClick={toggleFolderSortMenu}
-                  aria-label={`Sort folders, currently ${folderSortBy === 'size' ? 'Size' : 'Name'}`}
+                  aria-label={`Sort folders, currently ${FOLDER_SORT_LABELS[folderSortBy]}`}
                   aria-haspopup="menu"
                   aria-expanded={folderSortMenu !== null}
-                  title={`Folders sorted by ${folderSortBy === 'size' ? 'Size' : 'Name'} (${folderSortOrder === 'asc' ? 'ascending' : 'descending'})`}
+                  title={`Folders sorted by ${FOLDER_SORT_LABELS[folderSortBy]} (${folderSortOrder === 'asc' ? 'ascending' : 'descending'})`}
                 >
                   <span className="grid-folder-sort-prefix">Folders:</span>
-                  <span>{folderSortBy === 'size' ? 'Size' : 'Name'}</span>
+                  <span>{FOLDER_SORT_LABELS[folderSortBy]}</span>
                   <ChevronDown size={12} aria-hidden="true" />
                 </button>
                 <button

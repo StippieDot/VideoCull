@@ -234,12 +234,14 @@ function computeFiltered(state: FilterInputs & Pick<VideoStore, 'sortBy' | 'sort
   };
 
   if (state.groupByFolder) {
-    let folderSizeMap: Map<string, number> | null = null;
-    if (state.folderSortBy === 'size') {
-      folderSizeMap = new Map();
+    let folderMetricMap: Map<string, number> | null = null;
+    if (state.folderSortBy === 'size' || state.folderSortBy === 'unreviewed') {
+      folderMetricMap = new Map();
       for (const v of state.videos) {
+        if (state.folderSortBy === 'unreviewed' && v.status !== 'pending') continue;
         const folder = getFolder(v);
-        folderSizeMap.set(folder, (folderSizeMap.get(folder) || 0) + v.sizeBytes);
+        const delta = state.folderSortBy === 'size' ? v.sizeBytes : 1;
+        folderMetricMap.set(folder, (folderMetricMap.get(folder) || 0) + delta);
       }
     }
 
@@ -252,14 +254,16 @@ function computeFiltered(state: FilterInputs & Pick<VideoStore, 'sortBy' | 'sort
     }
     const folderEntries = Array.from(videosByFolder.entries());
     folderEntries.sort(([folderA], [folderB]) => {
-      let folderCmp = 0;
-      if (state.folderSortBy === 'size' && folderSizeMap) {
-        folderCmp = (folderSizeMap.get(folderA) || 0) - (folderSizeMap.get(folderB) || 0);
-        if (folderCmp === 0) folderCmp = FOLDER_COLLATOR.compare(folderA, folderB);
-      } else {
-        folderCmp = FOLDER_COLLATOR.compare(folderA, folderB);
+      if (folderMetricMap) {
+        const metricCmp = (folderMetricMap.get(folderA) || 0) - (folderMetricMap.get(folderB) || 0);
+        if (metricCmp !== 0) {
+          return state.folderSortOrder === 'asc' ? metricCmp : -metricCmp;
+        }
+        // Keep tied metric folders in A-to-Z order even when sorting descending.
+        return FOLDER_COLLATOR.compare(folderA, folderB);
       }
-      return state.folderSortOrder === 'asc' ? folderCmp : -folderCmp;
+      const nameCmp = FOLDER_COLLATOR.compare(folderA, folderB);
+      return state.folderSortOrder === 'asc' ? nameCmp : -nameCmp;
     });
 
     filtered = [];

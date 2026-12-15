@@ -71,7 +71,9 @@ export function changeAffectsCurrentView(
         if (state.incompatibleFilter) return true;
         break;
       case 'status':
-        if (state.statusFilter !== 'all' || state.sortBy === 'status') return true;
+        if (state.statusFilter !== 'all' || state.sortBy === 'status' || (state.groupByFolder && state.folderSortBy === 'unreviewed')) {
+          return true;
+        }
         break;
       case 'duplicate':
         if (state.duplicateFilter || state.duplicateGroupsMode) return true;

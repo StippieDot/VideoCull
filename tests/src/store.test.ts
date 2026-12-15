@@ -94,6 +94,42 @@ describe('store filtering and grouping behavior', () => {
     expect(filtered.map((video) => video.id)).toEqual(['b', 'c', 'a']);
   });
 
+  test('orders grouped results by unreviewed (pending) count with A-to-Z tie-breaker', () => {
+    const videos = [
+      makeVideo('a1', { path: 'C:\\alpha\\a1.mp4', status: 'pending' }),
+      makeVideo('a2', { path: 'C:\\alpha\\a2.mp4', status: 'keep' }),
+      makeVideo('b1', { path: 'C:\\beta\\b1.mp4', status: 'pending' }),
+      makeVideo('b2', { path: 'C:\\beta\\b2.mp4', status: 'pending' }),
+      makeVideo('c1', { path: 'C:\\gamma\\c1.mp4', status: 'keep' }),
+      makeVideo('d1', { path: 'C:\\delta\\d1.mp4', status: 'skipped' }),
+    ];
+
+    const desc = __test__.computeFiltered(
+      makeFilterState({
+        videos,
+        groupByFolder: true,
+        folderSortBy: 'unreviewed',
+        folderSortOrder: 'desc',
+        sortBy: 'name',
+        sortOrder: 'asc',
+      })
+    );
+    // beta (2), alpha (1), then delta & gamma tied at 0 ordered A-to-Z.
+    expect(desc.map((video) => video.id)).toEqual(['b1', 'b2', 'a1', 'a2', 'd1', 'c1']);
+
+    const asc = __test__.computeFiltered(
+      makeFilterState({
+        videos,
+        groupByFolder: true,
+        folderSortBy: 'unreviewed',
+        folderSortOrder: 'asc',
+        sortBy: 'name',
+        sortOrder: 'asc',
+      })
+    );
+    expect(asc.map((video) => video.id)).toEqual(['d1', 'c1', 'a1', 'a2', 'b1', 'b2']);
+  });
+
   test('orders resolution sort by actual pixel count regardless of orientation', () => {
     const videos = [
       makeVideo('sd', { width: 854, height: 480, path: 'C:\\one\\sd.mp4' }),

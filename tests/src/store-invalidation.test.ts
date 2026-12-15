@@ -55,6 +55,18 @@ test('size changes affect grouped views when folder size sorting is active', () 
   ).toBe(true);
 });
 
+test('status changes affect grouped views only when unreviewed folder sorting is active', () => {
+  expect(
+    changeAffectsCurrentView(['status'], { ...baseState, groupByFolder: true, folderSortBy: 'unreviewed' })
+  ).toBe(true);
+  expect(
+    changeAffectsCurrentView(['status'], { ...baseState, groupByFolder: true, folderSortBy: 'name' })
+  ).toBe(false);
+  expect(
+    changeAffectsCurrentView(['status'], { ...baseState, groupByFolder: false, folderSortBy: 'unreviewed' })
+  ).toBe(false);
+});
+
 test('status changes do not affect all-status views and preserve order on patch', () => {
   expect(changeAffectsCurrentView(['status'], baseState)).toBe(false);
 
