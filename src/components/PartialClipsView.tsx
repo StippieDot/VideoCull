@@ -654,7 +654,7 @@ function LaneBar({ lane, masterSecs, uncovered, betterPicture }: {
   );
 }
 
-function ClipVideoRow({ lane, masterSecs, uncovered, splittable, flags, scopeIds, onContextMenu, keeper, onSetKeeper, betterPicture, isSelected, onToggleSelection, onCompare }: {
+function ClipVideoRow({ lane, masterSecs, uncovered, splittable, flags, scopeIds, onContextMenu, keeper, onSetKeeper, betterPicture, isSelected, onToggleSelection }: {
   lane: Lane;
   /** This row is the card's keeper: chosen by hand, or suggested. */
   keeper: 'selected' | 'suggested' | null;
@@ -663,7 +663,6 @@ function ClipVideoRow({ lane, masterSecs, uncovered, splittable, flags, scopeIds
   betterPicture: boolean;
   isSelected: boolean;
   onToggleSelection: (videoId: string) => void;
-  onCompare?: () => void;
   masterSecs: number;
   uncovered: { start: number; end: number }[];
   /** More than two videos: each row can take its own pair out of the card. */
@@ -746,16 +745,6 @@ function ClipVideoRow({ lane, masterSecs, uncovered, splittable, flags, scopeIds
         >
           <Play size={14} />
         </button>
-        {onCompare && (
-          <button
-            className="duplicate-play-btn"
-            onClick={onCompare}
-            title="Compare with longest video at matching time"
-            aria-label={`Compare ${video.filename}`}
-          >
-            <Columns2 size={14} />
-          </button>
-        )}
         {splittable && via && (
           <button
             className="duplicate-play-btn"
@@ -911,7 +900,6 @@ const ClipCard = memo(function ClipCard({ card, index, videosById, edgeSecs, onV
           betterPicture={card.betterPictureIds.includes(lane.video.id)}
           isSelected={selectedIds.has(lane.video.id)}
           onToggleSelection={onToggleSelection}
-          onCompare={lane !== master ? () => compareWithMaster(lane) : undefined}
         />
       ))}
     </article>
