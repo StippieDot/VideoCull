@@ -221,6 +221,7 @@ export interface SidebarAggregates {
   maxDurationSeconds: number;
   duplicateCount: number;
   incompatibleCount: number;
+  resolutionCounts: Record<ResolutionBucket, number>;
 }
 
 export type ToastKind = 'info' | 'success' | 'warning' | 'error';
@@ -259,15 +260,36 @@ export type MenuAction =
   | 'toggle-group-by-folder' | 'toggle-mute' | 'toggle-privacy' | 'toggle-theme' | 'undo' | 'redo' | 'zoom-in' | 'zoom-out'
   | `sort:${SortField}` | `sort-order:${SortOrder}` | `open-recent:${string}` | `reveal-folder:${string}` | `remove-folder:${string}`;
 
-export type SortField = 'name' | 'size' | 'duration' | 'date' | 'rating' | 'resolution' | 'fps';
-export type FolderSortField = 'name' | 'size';
+export type SortField = 'name' | 'size' | 'duration' | 'date' | 'rating' | 'resolution' | 'fps' | 'status' | 'codec' | 'bitrate' | 'type' | 'folder';
+export type FolderSortField = 'name' | 'size' | 'unreviewed';
 export type SortOrder = 'asc' | 'desc';
+
+export interface ViewSortState {
+  sortBy: SortField;
+  sortOrder: SortOrder;
+  groupByFolder: boolean;
+  folderSortBy: FolderSortField;
+  folderSortOrder: SortOrder;
+}
 export type StatusFilter = 'all' | VideoStatus;
 export type RatingFilter = 0 | 1 | 2 | 3 | 4 | 5;
+export type ResolutionBucket = '4k+' | '1440p' | '1080p' | '720p' | 'sd';
 export type CacheLocationMode = 'centralised' | 'per-drive' | 'distributed';
 export type DuplicateMatchType = 'exact' | 'phash' | 'visual' | 'mixed' | null;
 export type DuplicateComparisonMode = 'phash' | 'visual';
 export type DuplicateViewMode = 'rows' | 'gallery';
+export type GridViewMode = 'grid' | 'list';
+
+export interface CompareSession {
+  aId: string;
+  bId: string;
+  candidateIds?: string[];
+  syncOffsetsById?: Record<string, { offsetSecs: number; anchorMasterSecs: number }>;
+  initialOffsetBSecs?: number;
+  initialTimeSecs?: number;
+  suggestedKeeperId?: string | null;
+  title?: string;
+}
 export type DuplicateSortField = 'similarity' | 'groupSize' | 'totalSize';
 export type PartialClipSortField = 'sharedLength' | 'similarity' | 'videoCount' | 'spaceToFree' | 'totalSize';
 /** What a partial clip card shows, as its badge names it: Same video, Fully inside, Shares, Same sound. */
@@ -616,6 +638,7 @@ export interface VideoStore {
 
   // Videos
   videos: Video[];
+  videosById: Record<string, Video>;
   filteredVideos: Video[];
 
   // Scanning
@@ -647,6 +670,7 @@ export interface VideoStore {
   favoritesFilter: boolean;
   incompatibleFilter: boolean;
   duplicateFilter: boolean;
+  resolutionFilter: ResolutionBucket[];
   groupByFolder: boolean;
   folderSortBy: FolderSortField;
   folderSortOrder: SortOrder;
@@ -654,6 +678,7 @@ export interface VideoStore {
   // Settings
   settings: AppSettings;
   isSettingsModalOpen: boolean;
+  deleteStagingOpen: boolean;
 
   // View Mode
   reviewMode: boolean;
@@ -702,6 +727,9 @@ export interface VideoStore {
   lastDuplicateMethod: DuplicateComparisonMode | null;
   gridSelectionIds: Set<string>;
   gridSelectionAnchorId: string | null;
+  gridViewMode: GridViewMode;
+  viewSortState: Record<GridViewMode, ViewSortState>;
+  compareSession: CompareSession | null;
   // Card sizing
   cardScale: number;
 
@@ -738,6 +766,7 @@ export interface VideoStore {
   setVideos: (videos: Video[], options?: { keepView?: boolean }) => void;
   updateVideoThumbnailsBatch: (batch: ThumbReadyEvent[]) => void;
   setVideoStatus: (videoId: string, status: VideoStatus) => void;
+  applyStatusEdits: (label: string, edits: Array<{ videoId: string; status: VideoStatus }>) => void;
   /** Sets the videos to Pending and clears their bookmarks, and their rating and favourite when shown. */
   resetVideoDecisions: (videoIds: string[]) => void;
   /** Reverts the newest edit and says so in a toast; null when there is nothing to undo. */
@@ -746,7 +775,7 @@ export interface VideoStore {
   redo: () => UndoEntry | null;
   setSearchQuery: (query: string) => void;
   setStatusFilter: (filter: StatusFilter) => void;
-  setSortBy: (sortBy: SortField) => void;
+  setSortBy: (sortBy: SortField, sortOrder?: SortOrder) => void;
   setSortOrder: (sortOrder: SortOrder) => void;
   setMinSizeFilter: (minSize: number) => void;
   setSizeFilterRange: (minSize: number, maxSize: number | null) => void;
@@ -757,6 +786,8 @@ export interface VideoStore {
   setFavoritesFilter: (val: boolean) => void;
   setIncompatibleFilter: (val: boolean) => void;
   setDuplicateFilter: (val: boolean) => void;
+  toggleResolutionFilter: (bucket: ResolutionBucket) => void;
+  setResolutionFilter: (buckets: ResolutionBucket[]) => void;
   clearFilters: () => void;
   setGroupByFolder: (val: boolean) => void;
   setGridTopFolder: (folderPath: string | null) => void;
@@ -798,6 +829,9 @@ export interface VideoStore {
   shiftQueuedAction: () => QueuedAction | null;
   clearQueuedActions: () => void;
   setDuplicateViewMode: (mode: DuplicateViewMode) => void;
+  setGridViewMode: (mode: GridViewMode) => void;
+  openCompare: (aId: string, bId: string, options?: Omit<CompareSession, 'aId' | 'bId'>) => void;
+  closeCompare: () => void;
   setDuplicatePathFilter: (pathFilter: string) => void;
   setDuplicateMinSimilarity: (similarity: number) => void;
   setDuplicateSortBy: (sortBy: DuplicateSortField) => void;
@@ -837,6 +871,7 @@ export interface VideoStore {
 
   // Settings Actions
   setIsSettingsModalOpen: (val: boolean) => void;
+  setDeleteStagingOpen: (open: boolean) => void;
   updateSettings: (newSettings: Partial<AppSettings>) => void;
   saveSettings: () => Promise<void>;
   loadSettings: () => Promise<void>;

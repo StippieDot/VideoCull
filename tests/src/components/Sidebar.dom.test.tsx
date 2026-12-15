@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ComponentProps } from 'react';
 import { vi } from 'vitest';
@@ -65,7 +65,6 @@ function renderSidebar(props: Partial<ComponentProps<typeof Sidebar>> = {}) {
       onOpenDuplicateSettings={vi.fn()}
       onMarkShortVideos={vi.fn()}
       onOpenDocumentation={vi.fn()}
-      onRequestPermanentDelete={vi.fn().mockResolvedValue(false)}
       globalMute={false}
       globalMuteEnabled={false}
       globalMuteLabel="M"
@@ -79,6 +78,7 @@ function renderSidebar(props: Partial<ComponentProps<typeof Sidebar>> = {}) {
 
 describe('Sidebar recent folder behavior', () => {
   beforeEach(() => {
+    window.localStorage.clear();
     installElectronApiMock();
     resetPerfDevMock();
     const store = getStoreApi();
@@ -335,8 +335,8 @@ describe('Sidebar recent folder behavior', () => {
     const onFindDuplicates = vi.fn();
     const videos = [makeVideo('a'), makeVideo('b')];
     useStore.setState({
-      directory: 'D:\Media',
-      directories: ['D:\Media'],
+      directory: 'D:\\Media',
+      directories: ['D:\\Media'],
       videos,
       filteredVideos: videos,
       stats: { ...useStore.getState().stats, total: 2, pending: 2 },
@@ -348,11 +348,13 @@ describe('Sidebar recent folder behavior', () => {
       queuedActions: [{ id: 'q-1', kind: 'find-duplicates' }],
     });
     renderSidebar({ onFindDuplicates });
-    expect(screen.getAllByText('Finding partial clips...')).toHaveLength(1);
     const runAgain = screen.getByRole('button', { name: 'Queued: Run Again' }) as HTMLButtonElement;
     expect(runAgain.disabled).toBe(false);
     await userEvent.click(runAgain);
     expect(onFindDuplicates).toHaveBeenCalledTimes(1);
+
+    await userEvent.click(screen.getByRole('button', { name: /^Clips/ }));
+    expect(screen.getAllByText('Finding partial clips...')).toHaveLength(1);
   });
 
   test('unchecked near misses are named, with the action that checks them', async () => {
@@ -406,7 +408,8 @@ describe('Sidebar recent folder behavior', () => {
     expect(screen.queryByRole('button', { name: 'Check remaining near misses' })).toBeNull();
   });
 
-  test('Find Partial Clips is offered only when the setting is on, and its list opens from the sidebar', async () => {
+  test('workspace switcher opens Duplicates and Clips without auto-scanning, and Clips hosts partial clip search', async () => {
+    const onFindDuplicates = vi.fn();
     const onFindPartialClips = vi.fn();
     const videos = [makeVideo('a'), makeVideo('b')];
     useStore.setState({
@@ -416,28 +419,38 @@ describe('Sidebar recent folder behavior', () => {
       filteredVideos: videos,
       stats: { ...useStore.getState().stats, total: 2, pending: 2 },
     });
-    const { unmount } = renderSidebar({ onFindPartialClips });
+    const { unmount } = renderSidebar({ onFindDuplicates, onFindPartialClips });
+    expect(screen.queryByRole('button', { name: 'Find Duplicates' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Find Partial Clips' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Clips/ })).toBeNull();
+
+    // Switching to Duplicates via Workspace Switcher does not auto-run Find Duplicates.
+    await userEvent.click(screen.getByRole('button', { name: /^Duplicates/ }));
+    expect(useStore.getState()).toMatchObject({ duplicateGroupsMode: true, partialClipsMode: false });
+    expect(onFindDuplicates).not.toHaveBeenCalled();
     unmount();
 
     useStore.setState({
+      duplicateGroupsMode: false,
+      partialClipsMode: false,
       settings: { ...useStore.getState().settings, duplicates: { ...useStore.getState().settings.duplicates, partialClips: 'sound' } },
     });
-    const second = renderSidebar({ onFindPartialClips });
+    renderSidebar({ onFindDuplicates, onFindPartialClips });
+
+    // Switching to Clips via Workspace Switcher does not auto-run Find Partial Clips.
+    await userEvent.click(screen.getByRole('button', { name: /^Clips/ }));
+    expect(useStore.getState()).toMatchObject({ partialClipsMode: true, duplicateGroupsMode: true });
+    expect(onFindPartialClips).not.toHaveBeenCalled();
+
     await userEvent.click(screen.getByRole('button', { name: 'Find Partial Clips' }));
     expect(onFindPartialClips).toHaveBeenCalledTimes(1);
-    second.unmount();
 
-    // Once a list exists, the search is offered in the duplicate view, not in the grid.
-    useStore.setState({ partialClips: [] });
-    renderSidebar({ onFindPartialClips });
-    expect(screen.queryByRole('button', { name: 'Find Partial Clips' })).toBeNull();
-    await userEvent.click(screen.getByRole('button', { name: 'Partial Clips (0)' }));
-    expect(useStore.getState()).toMatchObject({ partialClipsMode: true, duplicateGroupsMode: true });
     // The similarity filter is for groups; partial clips sort by their own fields.
-    expect(screen.getByRole('button', { name: /Partial clips/ }).getAttribute('aria-pressed')).toBe('true');
+    act(() => {
+      useStore.setState({ partialClips: [] });
+    });
+    expect(screen.getByRole('button', { name: /^Clips/ }).getAttribute('aria-pressed')).toBe('true');
     expect(screen.queryByText('Minimum similarity')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Run Again' })).toBeNull();
     // The kind pills start off, which shows every entry; a pill limits the list to its kind.
     const sameSound = screen.getByRole('button', { name: /^Same sound/ });
     expect(sameSound.getAttribute('aria-pressed')).toBe('false');
@@ -447,12 +460,12 @@ describe('Sidebar recent folder behavior', () => {
     expect(useStore.getState().partialClipSortBy).toBe('similarity');
     await userEvent.click(screen.getByRole('button', { name: 'Reset duplicate filters' }));
     expect(useStore.getState().partialClipSortBy).toBe('sharedLength');
-    // The switch goes back to the groups, and leaving for the grid leaves the list too.
+    // Switcher moves back to Duplicates and Library cleanly.
     await userEvent.click(screen.getByRole('button', { name: /^Duplicates/ }));
     expect(useStore.getState().partialClipsMode).toBe(false);
     expect(screen.getByText('Minimum similarity')).toBeTruthy();
-    await userEvent.click(screen.getByRole('button', { name: /Partial clips/ }));
-    await userEvent.click(screen.getByRole('button', { name: 'Back to Grid' }));
+    await userEvent.click(screen.getByRole('button', { name: /^Clips/ }));
+    await userEvent.click(screen.getByRole('button', { name: /^Library/ }));
     expect(useStore.getState()).toMatchObject({ partialClipsMode: false, duplicateGroupsMode: false });
   });
 
@@ -493,7 +506,7 @@ describe('Sidebar recent folder behavior', () => {
     expect((screen.getByRole('button', { name: /scanning/i }) as HTMLButtonElement).disabled).toBe(true);
   });
 
-  test('renders duplicate section cleanly when videos transition from 0 to 2', () => {
+  test('renders workspace switcher cleanly when videos transition from 0 to 2', () => {
     const videos = [makeVideo('a'), makeVideo('b')];
     useStore.setState({
       directory: 'D:\\Media',
@@ -504,7 +517,7 @@ describe('Sidebar recent folder behavior', () => {
     });
 
     renderSidebar();
-    expect(screen.queryByRole('button', { name: 'Find Duplicates' })).toBeNull();
+    expect(screen.queryByRole('group', { name: 'Workspace' })).toBeNull();
 
     act(() => {
       useStore.setState({
@@ -514,6 +527,259 @@ describe('Sidebar recent folder behavior', () => {
       });
     });
 
-    expect(screen.getByRole('button', { name: 'Find Duplicates' })).toBeTruthy();
+    expect(screen.getByRole('group', { name: 'Workspace' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^Duplicates/ })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Find Duplicates' })).toBeNull();
+  });
+
+  test('collapses to a 48px rail with workspace switcher, quick status filters, and delete staging trigger', async () => {
+    const keepVideo = makeVideo('k', { status: 'keep' });
+    const deleteVideo = makeVideo('d', { status: 'delete', sizeBytes: 1024 });
+    useStore.setState({
+      directory: 'D:\\Media',
+      directories: ['D:\\Media'],
+      videos: [keepVideo, deleteVideo],
+      filteredVideos: [keepVideo, deleteVideo],
+      stats: {
+        total: 2,
+        pending: 0,
+        keep: 1,
+        skipped: 0,
+        delete: 1,
+        totalSize: 2048,
+        deleteSize: 1024,
+      },
+    });
+
+    renderSidebar();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Collapse sidebar' }));
+    expect(screen.getByRole('complementary', { name: 'Collapsed sidebar' })).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Expand sidebar' }));
+
+    await userEvent.click(screen.getByRole('button', { name: 'Show keep videos' }));
+    expect(useStore.getState().statusFilter).toBe('keep');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Show delete videos' }));
+    expect(useStore.getState().statusFilter).toBe('delete');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Show all videos' }));
+    expect(useStore.getState().statusFilter).toBe('all');
+
+    await userEvent.click(screen.getByRole('button', { name: /delete 1 video/i }));
+    expect(useStore.getState().deleteStagingOpen).toBe(true);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Duplicates workspace' }));
+    expect(useStore.getState().duplicateGroupsMode).toBe(true);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Expand sidebar' }));
+    expect(screen.queryByRole('complementary', { name: 'Collapsed sidebar' })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Collapse sidebar' }));
+  });
+
+  test('hides Folder explorer toggle on flat sessions and shows it in expanded and rail views for nested folders', async () => {
+    const flatVideo = makeVideo('flat', {}, 'D:\\Media');
+    const onToggleFolderPane = vi.fn();
+    useStore.setState({
+      directory: 'D:\\Media',
+      directories: ['D:\\Media'],
+      videos: [flatVideo],
+      filteredVideos: [flatVideo],
+      stats: { ...useStore.getState().stats, total: 1, pending: 1 },
+    });
+
+    const makeProps = (folderPaneOpen: boolean): ComponentProps<typeof Sidebar> => ({
+      onRescan: vi.fn(),
+      onDirectoryPicked: vi.fn(),
+      onNotify: vi.fn(),
+      onOpenSettings: vi.fn(),
+      onCloseSession: vi.fn(),
+      onFindDuplicates: vi.fn(),
+      onSwitchDuplicateMethod: vi.fn(),
+      onCheckNearMisses: vi.fn(),
+      onFindPartialClips: vi.fn(),
+      onOpenDuplicateSettings: vi.fn(),
+      onMarkShortVideos: vi.fn(),
+      onOpenDocumentation: vi.fn(),
+      folderPaneOpen,
+      onToggleFolderPane,
+      globalMute: false,
+      globalMuteEnabled: false,
+      globalMuteLabel: 'M',
+      onToggleGlobalMute: vi.fn(),
+      theme: 'dark',
+      onToggleTheme: vi.fn(),
+    });
+
+    const { rerender } = renderSidebar({ folderPaneOpen: false, onToggleFolderPane });
+    expect(screen.queryByRole('button', { name: 'Toggle folder explorer' })).toBeNull();
+
+    const nestedA = makeVideo('n1', {}, 'D:\\Media\\Trip');
+    const nestedB = makeVideo('n2', {}, 'D:\\Media\\Trip\\Day2');
+    act(() => {
+      useStore.setState({
+        videos: [flatVideo, nestedA, nestedB],
+        filteredVideos: [flatVideo, nestedA, nestedB],
+        stats: { ...useStore.getState().stats, total: 3, pending: 3 },
+      });
+    });
+    rerender(<Sidebar {...makeProps(false)} />);
+
+    const expandedToggle = screen.getByRole('button', { name: 'Toggle folder explorer' });
+    expect(expandedToggle.getAttribute('aria-pressed')).toBe('false');
+    await userEvent.click(expandedToggle);
+    expect(onToggleFolderPane).toHaveBeenCalledTimes(1);
+
+    rerender(<Sidebar {...makeProps(true)} />);
+    expect(screen.getByRole('button', { name: 'Toggle folder explorer' }).getAttribute('aria-pressed')).toBe('true');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Collapse sidebar' }));
+    const railToggle = screen.getByRole('button', { name: 'Toggle folder explorer' });
+    expect(railToggle.getAttribute('aria-pressed')).toBe('true');
+    await userEvent.click(railToggle);
+    expect(onToggleFolderPane).toHaveBeenCalledTimes(2);
+  });
+
+  test('hides workspace switcher when duplicate detection is disabled in Library mode, but keeps it until leaving Duplicates or Clips', async () => {
+    const videos = [makeVideo('v1'), makeVideo('v2')];
+    const currentSettings = useStore.getState().settings;
+    useStore.setState({
+      directory: 'D:\\Media',
+      directories: ['D:\\Media'],
+      videos,
+      filteredVideos: videos,
+      stats: { ...useStore.getState().stats, total: 2, pending: 2 },
+      duplicateGroupsMode: false,
+      partialClipsMode: false,
+      settings: {
+        ...currentSettings,
+        duplicates: { ...currentSettings.duplicates, enabled: false },
+      },
+    });
+
+    renderSidebar();
+
+    expect(screen.queryByRole('group', { name: 'Workspace' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Library/ })).toBeNull();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Collapse sidebar' }));
+    expect(screen.queryByRole('button', { name: 'Library workspace' })).toBeNull();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Expand sidebar' }));
+    act(() => {
+      useStore.setState({ duplicateGroupsMode: true, partialClipsMode: false });
+    });
+
+    expect(screen.getByRole('group', { name: 'Workspace' })).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: /^Library/ }));
+    expect(useStore.getState().duplicateGroupsMode).toBe(false);
+    expect(screen.queryByRole('group', { name: 'Workspace' })).toBeNull();
+  });
+
+  test('filters by resolution buckets, keeps Duplicates pill visible without Favorites, and clears all filters including search', async () => {
+    const videos = [
+      makeVideo('v-4k', { width: 3840, height: 2160, duplicateGroupId: 'dup-1', compatible: true }),
+      makeVideo('v-hd', { width: 1920, height: 1080, compatible: true }),
+      makeVideo('v-sd', { width: 640, height: 480, compatible: true }),
+    ];
+    useStore.setState({
+      ...useStore.getState(),
+      directory: 'D:\\Media',
+      directories: ['D:\\Media'],
+      settings: {
+        ...useStore.getState().settings,
+        features: { ...useStore.getState().settings.features, favorites: false },
+      },
+    });
+    useStore.getState().setVideos(videos);
+
+    renderSidebar();
+
+    // Sort and View sections no longer live in the sidebar.
+    expect(screen.queryByRole('slider', { name: 'Card size' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Sort$/ })).toBeNull();
+
+    // Duplicates pill still appears even with Favorites disabled and zero incompatible videos.
+    expect(screen.getByRole('button', { name: /Duplicates/i })).toBeTruthy();
+
+    // Resolution filter renders only present tiers with counts and supports multi-select.
+    const resGroup = screen.getByRole('group', { name: 'Resolution filter' });
+    expect(within(resGroup).queryByRole('button', { name: /720p/i })).toBeNull();
+    await userEvent.click(within(resGroup).getByRole('button', { name: /4K\+/i }));
+    await userEvent.click(within(resGroup).getByRole('button', { name: /SD/i }));
+    expect(useStore.getState().filteredVideos.map((v) => v.id)).toEqual(['v-4k', 'v-sd']);
+
+    // Search narrows the count further and Clear all filters resets search, status, folder, and resolution.
+    await act(async () => {
+      useStore.getState().setSearchQuery('v-4k');
+      useStore.getState().setFolderFilter({ path: 'D:\\Media', includeSubfolders: true });
+    });
+    expect(useStore.getState().filteredVideos.map((v) => v.id)).toEqual(['v-4k']);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Clear all filters' }));
+    const cleared = useStore.getState();
+    expect(cleared.searchQuery).toBe('');
+    expect(cleared.resolutionFilter).toEqual([]);
+    expect(cleared.folderFilter).toBeNull();
+    expect(cleared.filteredVideos).toHaveLength(3);
+  });
+
+  test('keeps Workspace switcher above Folder block and orders header tray controls functionally', () => {
+    const videos = [makeVideo('v1'), makeVideo('v2')];
+    useStore.setState({
+      directory: 'D:\\Media',
+      directories: ['D:\\Media'],
+      videos,
+      filteredVideos: videos,
+      stats: { ...useStore.getState().stats, total: 2, pending: 2 },
+    });
+
+    const { container } = renderSidebar({ globalMuteEnabled: true, globalMute: true });
+
+    const folderRegion = screen.getByRole('region', { name: 'Folder' });
+    const workspaceGroup = screen.getByRole('group', { name: 'Workspace' });
+    expect(Boolean(workspaceGroup.compareDocumentPosition(folderRegion) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+
+    const headerButtons = Array.from(container.querySelectorAll<HTMLButtonElement>('.sidebar-header-actions button'));
+    expect(headerButtons.map((btn) => btn.getAttribute('aria-label'))).toEqual([
+      'Mute in-app playback',
+      'Switch to light mode',
+      'Open documentation',
+      'Collapse sidebar',
+    ]);
+    expect(headerButtons[0]?.getAttribute('aria-pressed')).toBe('true');
+  });
+
+  test('formats large counts cleanly and hides the Filters summary pill when unfiltered', async () => {
+    const first = makeVideo('v1', { filename: 'clip1.mp4', width: 1920, height: 1080 });
+    const rest = Array.from({ length: 1200 }, (_, i) =>
+      makeVideo(`m${i}`, { filename: `m${i}.mp4`, width: 1280, height: 720 }),
+    );
+    useStore.setState({ directory: 'D:\\Media', directories: ['D:\\Media'] });
+    useStore.getState().setVideos([first, ...rest]);
+
+    const { container } = renderSidebar();
+
+    const formattedTotal = (1201).toLocaleString();
+    expect(container.querySelector('.stat-total .stat-value')?.textContent).toBe(formattedTotal);
+    expect(container.querySelector('.stat-pending .stat-value')?.textContent).toBe(formattedTotal);
+    expect(screen.getByRole('button', { name: `Review ${formattedTotal} videos` })).toBeTruthy();
+    expect(container.querySelector('.filter-count')).toBeNull();
+
+    await act(async () => {
+      useStore.getState().toggleResolutionFilter('1080p');
+    });
+
+    expect(container.querySelector('.filter-count')?.textContent).toBe(`1 / ${formattedTotal}`);
+    expect(screen.getByRole('button', { name: 'Review 1 filtered' })).toBeTruthy();
+  });
+
+  test('toggles internal collapse state even when only onCollapsedChange is provided', async () => {
+    const onCollapsedChange = vi.fn();
+    renderSidebar({ onCollapsedChange });
+
+    await userEvent.click(screen.getByRole('button', { name: 'Collapse sidebar' }));
+    expect(onCollapsedChange).toHaveBeenCalledWith(true);
+    expect(screen.getByRole('button', { name: 'Expand sidebar' })).toBeTruthy();
   });
 });

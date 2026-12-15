@@ -19,7 +19,7 @@
   border: 1px solid var(--border);
   border-radius: 12px;
   box-shadow: var(--shadow-lg);
-  animation: modal-pop 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  animation: modal-pop 0.18s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @keyframes modal-pop {
@@ -58,10 +58,14 @@
   background: transparent;
   color: var(--text-tertiary);
   cursor: pointer;
-  transition: all 0.15s;
+  transition: background var(--transition), color var(--transition), border-color var(--transition);
 }
 
 .dialog-close-btn:hover {
-  background: var(--bg-hover-danger, rgba(255, 71, 87, 0.18));
+  background: var(--bg-hover-danger);
   color: var(--color-delete);
+}
+
+:root[data-theme='light'] .dialog-header {
+  background: var(--bg-sidebar);
 }

@@ -1,4 +1,4 @@
-import type { FolderFilter, Video } from './types';
+import type { FolderFilter, ResolutionBucket, Video } from './types';
 
 /**
  * Format bytes to a human-readable string.
@@ -261,6 +261,31 @@ export function resolutionTier(width: number | null | undefined, height: number 
   return Math.min(w, h);
 }
 
+export const RESOLUTION_BUCKETS: readonly { id: ResolutionBucket; label: string }[] = [
+  { id: '4k+', label: '4K+' },
+  { id: '1440p', label: '1440p' },
+  { id: '1080p', label: '1080p' },
+  { id: '720p', label: '720p' },
+  { id: 'sd', label: 'SD' },
+];
+
+export function createEmptyResolutionCounts(): Record<ResolutionBucket, number> {
+  return { '4k+': 0, '1440p': 0, '1080p': 0, '720p': 0, sd: 0 };
+}
+
+export function getResolutionBucket(
+  width: number | null | undefined,
+  height: number | null | undefined,
+): ResolutionBucket | null {
+  const tier = resolutionTier(width, height);
+  if (tier <= 0) return null;
+  if (tier >= 4000) return '4k+';
+  if (tier === 1440) return '1440p';
+  if (tier === 1080) return '1080p';
+  if (tier === 720) return '720p';
+  return 'sd';
+}
+
 /**
  * Tooltip for the resolution of a video in a duplicate group that has black bars, such as "1080p picture
  * inside black bars (1080×1974 of a 1080×2340 frame)"; also when the bars leave the label unchanged, so
@@ -296,6 +321,21 @@ export function formatFps(fps: number | null | undefined): string {
   return `${Number.isInteger(fps) ? fps : fps.toFixed(2)}fps`;
 }
 
+export function formatBitrate(bps: number | null | undefined): string {
+  if (!bps || !Number.isFinite(bps) || bps <= 0) return '--';
+  if (bps >= 1_000_000) return `${(bps / 1_000_000).toFixed(bps >= 10_000_000 ? 1 : 2)} Mbps`;
+  return `${Math.round(bps / 1_000)} kbps`;
+}
+
+export function formatFileType(video: Pick<Video, 'filename' | 'containerFormat'>): string {
+  const dotIdx = video.filename.lastIndexOf('.');
+  if (dotIdx > 0 && dotIdx < video.filename.length - 1) {
+    return video.filename.slice(dotIdx + 1).toUpperCase();
+  }
+  const container = video.containerFormat?.split(',')[0]?.trim();
+  return container ? container.toUpperCase() : '--';
+}
+
 /** "1 video", "3 videos". */
 export function plural(count: number, word: string): string {
   return `${count.toLocaleString()} ${word}${count === 1 ? '' : 's'}`;
@@ -309,13 +349,23 @@ export function getFolderLabel(video: Video, rootDirs: string[]): string {
   if (rootDirs.length === 0) return dir;
 
   // A drive root is loaded as "P:\" while its videos' folders read "P:" and "P:\Clips".
-  const rootDir = rootDirs.map((root) => root.replace(/[\\/]+$/, '')).find((root) => dir === root || dir.startsWith(root + sep));
+  const dirFolded = foldPathCase(dir);
+  const rootDir = rootDirs
+    .map((root) => root.replace(/[\\/]+$/, ''))
+    .find((root) => {
+      const rootFolded = foldPathCase(root);
+      return dirFolded === rootFolded || dirFolded.startsWith(rootFolded + sep);
+    });
   if (!rootDir) return dir;
 
   const rootName = rootDir.split(/[/\\]/).filter(Boolean).slice(-1)[0] || rootDir;
-  if (dir === rootDir) return rootDirs.length > 1 ? `${rootName} / Root` : 'Root';
+  if (dirFolded === foldPathCase(rootDir)) return rootDirs.length > 1 ? `${rootName} / Root` : 'Root';
 
-  const relative = dir.substring(rootDir.length + 1);
+  const relative = dir
+    .substring(rootDir.length + 1)
+    .split(/[\\/]+/)
+    .filter(Boolean)
+    .join(' / ');
   if (rootDirs.length <= 1) return relative || 'Root';
   return relative ? `${rootName} / ${relative}` : `${rootName} / Root`;
 }

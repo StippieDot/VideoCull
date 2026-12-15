@@ -26,6 +26,10 @@ vi.mock('../../src/components/Sidebar', async () => {
     onSwitchDuplicateMethod?: () => void;
     onCloseSession?: () => void;
     onToggleTheme?: () => void;
+    collapsed?: boolean;
+    onCollapsedChange?: (collapsed: boolean) => void;
+    folderPaneOpen?: boolean;
+    onToggleFolderPane?: () => void;
   }) => {
     const duplicateProgress = storeModule.default((state) => state.duplicateProgress);
     return ReactModule.createElement(ReactModule.Fragment, null,
@@ -78,6 +82,26 @@ vi.mock('../../src/components/Sidebar', async () => {
           onClick: props.onToggleTheme,
         },
         'Toggle theme'
+      ),
+      ReactModule.createElement(
+        'button',
+        {
+          type: 'button',
+          'data-testid': 'sidebar-toggle-folder-pane',
+          'data-collapsed': String(Boolean(props.collapsed)),
+          'data-folder-open': String(Boolean(props.folderPaneOpen)),
+          onClick: props.onToggleFolderPane,
+        },
+        'Toggle folder pane'
+      ),
+      ReactModule.createElement(
+        'button',
+        {
+          type: 'button',
+          'data-testid': 'sidebar-toggle-collapsed',
+          onClick: () => props.onCollapsedChange?.(!props.collapsed),
+        },
+        'Toggle sidebar collapsed'
       )
     );
   };
@@ -1310,6 +1334,8 @@ describe('App renderer behavior', () => {
       filteredVideos: [deleteVideo],
       stats: { total: 1, pending: 0, skipped: 0, keep: 0, delete: 1, totalSize: 100, deleteSize: 100 },
     }, true);
+    electron.api.scanDirectory.mockResolvedValue([deleteVideo]);
+    electron.api.loadCachedFolder.mockResolvedValue({ videos: [deleteVideo] });
     electron.api.batchDelete.mockResolvedValue([
       { path: deleteVideo.path, success: false, method: 'trash', reason: 'trash-unavailable' },
     ]);
@@ -1318,16 +1344,21 @@ describe('App renderer behavior', () => {
     ]);
 
     render(<App />);
-    const action = electron.emitMenuAction('delete-all');
+    await waitFor(() => expect(useStore.getState().isScanning).toBe(false));
+    await electron.emitMenuAction('delete-all');
+
+    expect(await screen.findByRole('dialog', { name: /delete marked videos/i })).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: /move 1 to recycle bin/i }));
 
     expect(await screen.findByRole('alertdialog', { name: 'Recycle Bin unavailable' })).toBeTruthy();
     expect(screen.getByText(deleteVideo.path)).toBeTruthy();
     expect(electron.api.permanentlyDelete).not.toHaveBeenCalled();
 
     await userEvent.click(screen.getByRole('button', { name: 'Delete permanently' }));
-    await action;
 
-    expect(electron.api.permanentlyDelete).toHaveBeenCalledWith([deleteVideo.path]);
+    await waitFor(() => {
+      expect(electron.api.permanentlyDelete).toHaveBeenCalledWith([deleteVideo.path]);
+    });
   });
 
   test('shows a scan message while old videos are still visible', async () => {
@@ -2195,5 +2226,90 @@ describe("What's New window", () => {
       dataTransfer: { files: [new File([''], 'clip.mp4')], types: ['Files'] },
     });
     expect(await screen.findByText('Please drop a valid folder path. Files are not supported.')).toBeTruthy();
+  });
+
+  test('auto-collapses the sidebar when narrow and re-expands unless collapsed manually, while opening in Library Grid with folder pane closed', async () => {
+    window.localStorage.removeItem('videocull:sidebar.collapsed');
+    window.localStorage.setItem('videocull:folder-pane.open', '1');
+    const store = getStoreApi();
+    const video = makeVideo('nested-a', {}, 'D:\\Media\\Sub');
+    electron.api.scanDirectory.mockResolvedValue([video]);
+    store.setState({
+      ...store.getInitialState(),
+      directory: 'D:\\Media',
+      directories: ['D:\\Media'],
+      videos: [video],
+      filteredVideos: [video],
+      stats: { ...store.getState().stats, total: 1, pending: 1 },
+    }, true);
+
+    const originalDescriptor = Object.getOwnPropertyDescriptor(window, 'innerWidth');
+    const setWidth = (width: number) => {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: width });
+    };
+
+    try {
+      // 1. Opening folder pane at 1439px auto-collapses sidebar; closing folder pane re-expands it cleanly.
+      setWidth(1439);
+      const { unmount } = render(<App />);
+      const toggle = screen.getByTestId('sidebar-toggle-folder-pane');
+      expect(store.getState().duplicateGroupsMode).toBe(false);
+      expect(store.getState().gridViewMode).toBe('grid');
+      expect(toggle.getAttribute('data-collapsed')).toBe('false');
+      expect(toggle.getAttribute('data-folder-open')).toBe('false');
+
+      await userEvent.click(toggle);
+      expect(toggle.getAttribute('data-folder-open')).toBe('true');
+      expect(toggle.getAttribute('data-collapsed')).toBe('true');
+      expect(window.localStorage.getItem('videocull:sidebar.collapsed')).not.toBe('1');
+
+      await userEvent.click(toggle);
+      expect(toggle.getAttribute('data-folder-open')).toBe('false');
+      expect(toggle.getAttribute('data-collapsed')).toBe('false');
+      unmount();
+
+      // 2. Resizing narrow auto-collapses while folder pane is open, and resizing wide re-expands it.
+      window.localStorage.removeItem('videocull:sidebar.collapsed');
+      setWidth(1440);
+      const { unmount: unmountWide } = render(<App />);
+      const wideToggle = screen.getByTestId('sidebar-toggle-folder-pane');
+      await userEvent.click(wideToggle);
+      expect(wideToggle.getAttribute('data-folder-open')).toBe('true');
+      expect(wideToggle.getAttribute('data-collapsed')).toBe('false');
+
+      setWidth(1439);
+      fireEvent(window, new Event('resize'));
+      expect(wideToggle.getAttribute('data-collapsed')).toBe('true');
+
+      setWidth(1440);
+      fireEvent(window, new Event('resize'));
+      expect(wideToggle.getAttribute('data-collapsed')).toBe('false');
+
+      // 3. Manually expanding while auto-collapsed keeps sidebar expanded; manually collapsing keeps it collapsed.
+      setWidth(1439);
+      fireEvent(window, new Event('resize'));
+      expect(wideToggle.getAttribute('data-collapsed')).toBe('true');
+
+      const collapseToggle = screen.getByTestId('sidebar-toggle-collapsed');
+      await userEvent.click(collapseToggle);
+      expect(wideToggle.getAttribute('data-collapsed')).toBe('false');
+
+      await userEvent.click(collapseToggle);
+      expect(wideToggle.getAttribute('data-collapsed')).toBe('true');
+      expect(window.localStorage.getItem('videocull:sidebar.collapsed')).toBe('1');
+
+      await userEvent.click(wideToggle);
+      expect(wideToggle.getAttribute('data-folder-open')).toBe('false');
+      expect(wideToggle.getAttribute('data-collapsed')).toBe('true');
+
+      setWidth(1440);
+      fireEvent(window, new Event('resize'));
+      expect(wideToggle.getAttribute('data-collapsed')).toBe('true');
+      unmountWide();
+    } finally {
+      window.localStorage.removeItem('videocull:sidebar.collapsed');
+      window.localStorage.removeItem('videocull:folder-pane.open');
+      if (originalDescriptor) Object.defineProperty(window, 'innerWidth', originalDescriptor);
+    }
   });
 });

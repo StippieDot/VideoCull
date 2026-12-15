@@ -466,4 +466,22 @@ describe('partial clips list', () => {
     render(<PartialClipsView />);
     expect(screen.getByText('No video contains part of another.')).toBeTruthy();
   });
+
+  test('renders explicit Find Partial Clips action before any partial clip search runs', async () => {
+    const onFindPartialClips = vi.fn();
+    useStore.setState({
+      videos: [makeVideo('a'), makeVideo('b')],
+      partialClips: null,
+      settings: {
+        ...useStore.getState().settings,
+        duplicates: { ...useStore.getState().settings.duplicates, partialClips: 'sound' },
+      },
+    });
+
+    render(<PartialClipsView onFindPartialClips={onFindPartialClips} />);
+
+    expect(screen.getByRole('heading', { name: 'Find partial clips' })).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Find Partial Clips' }));
+    expect(onFindPartialClips).toHaveBeenCalledTimes(1);
+  });
 });

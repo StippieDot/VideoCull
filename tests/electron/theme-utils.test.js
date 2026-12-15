@@ -17,7 +17,7 @@ test('normalizes color themes to the supported light and dark values', () => {
 
 test('provides a matching opaque window background', () => {
   expect(getThemeBackgroundColor('dark')).toBe('#08080d');
-  expect(getThemeBackgroundColor('light')).toBe('#e6e7ec');
+  expect(getThemeBackgroundColor('light')).toBe('#f1f2f6');
 });
 
 test('the window buttons blend into the title bar in both themes', () => {

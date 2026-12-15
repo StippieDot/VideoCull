@@ -79,10 +79,10 @@ describe('useAppMenuState', () => {
     const settings = useStore.getState().settings;
     act(() => useStore.setState({ settings: { ...settings, features: { ...settings.features, ratings: false, codecBadges: false } } }));
     renderHook(() => useAppMenuState(false));
-    expect(lastState(setMenuState).sortOptions).toEqual(['name', 'size', 'duration', 'date']);
+    expect(lastState(setMenuState).sortOptions).toEqual(['name', 'status', 'size', 'duration', 'date', 'type']);
 
     act(() => useStore.setState({ settings: { ...settings, features: { ...settings.features, ratings: true, codecBadges: true } } }));
-    expect(lastState(setMenuState).sortOptions).toEqual(['name', 'size', 'duration', 'date', 'rating', 'resolution', 'fps']);
+    expect(lastState(setMenuState).sortOptions).toEqual(['name', 'status', 'size', 'duration', 'date', 'type', 'rating', 'resolution', 'codec', 'fps', 'bitrate']);
   });
 
   test('an unchanged state is not sent again', () => {

@@ -1,9 +1,10 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Ban, Check, CheckCircle2, Image, Play, Trash2, Volume2 } from 'lucide-react';
+import { Ban, Check, CheckCircle2, Columns2, Image, Play, RefreshCw, Scissors, SlidersHorizontal, Trash2, Volume2 } from 'lucide-react';
 import { List } from 'react-window';
 import type { ListImperativeAPI, RowComponentProps } from 'react-window';
 import { DUPLICATE_GROUP_GAP, DUPLICATE_GROUP_HEADER_HEIGHT, DUPLICATE_VIDEO_ROW_HEIGHT } from './duplicateVirtualRows';
 import useStore, { chooseSuggestedKeeperId, KEEPER_RESOLUTION_MARGIN_SHARE, partialClipCopyKey } from '../store';
+import { isPartialClipsRunning, queuedActionKey } from '../actionQueue';
 import type { DuplicateGroup, PartialClip, PartialClipKind, PartialClipSegment, PartialClipSortField, SortOrder, Video } from '../types';
 import { formatDuration, formatFps, formatResolutionLabel, formatSize, resolutionTier } from '../utils';
 import { openVideoExternally, revealInExplorer } from '../appCommands';
@@ -223,6 +224,10 @@ export interface Lane {
   via: { clip: PartialClip; dismiss: PartialClip[]; partner: Video } | null;
   /** Its parts the video it was placed through does not have, in its own time (missingFrom). */
   missing: Span[];
+  /** Sync offset relative to the master video (tOther = tMaster + offsetSecs). */
+  offsetSecs?: number;
+  /** Where the primary matching segment starts on the master timeline, in seconds. */
+  anchorMasterSecs?: number;
 }
 
 /**
@@ -243,7 +248,7 @@ export function placeOnMaster(entries: PartialClipEntry[], videosById: Map<strin
   const master = videos[0];
   if (!master) return [];
   const offsets = new Map([[master.id, 0]]);
-  const lanes: Lane[] = [{ video: master, role: 'master', segments: [{ start: 0, end: Number(master.durationSecs) || 0, state: 'master' }], via: null, missing: [] }];
+  const lanes: Lane[] = [{ video: master, role: 'master', segments: [{ start: 0, end: Number(master.durationSecs) || 0, state: 'master' }], via: null, missing: [], offsetSecs: 0, anchorMasterSecs: 0 }];
   for (let placedOne = true; placedOne;) {
     placedOne = false;
     for (const pair of pairs) {
@@ -257,7 +262,9 @@ export function placeOnMaster(entries: PartialClipEntry[], videosById: Map<strin
       const base = offsets.get(known)!;
       const anchor = [...clip.segments].sort((x, y) => Number(y.pictureState === 'confirmed') - Number(x.pictureState === 'confirmed') || y.lengthSecs - x.lengthSecs)[0];
       if (!anchor) continue;
-      offsets.set(otherId, base + at(anchor, known) - at(anchor, otherId));
+      const anchorMasterSecs = base + at(anchor, known);
+      const offsetSecs = at(anchor, otherId) - anchorMasterSecs;
+      offsets.set(otherId, -offsetSecs);
       const otherIsShorter = clip.shorterId === otherId;
       const kind = otherIsShorter ? clipKind(clip, other, partner, edgeSecs) : clipKind(clip, partner, other, edgeSecs);
       const role: LaneRole = kind === 'sameVideo' ? 'copy' : kind === 'sameSound' ? 'sound' : kind === 'excerpt' && otherIsShorter ? 'excerpt' : 'part';
@@ -271,6 +278,8 @@ export function placeOnMaster(entries: PartialClipEntry[], videosById: Map<strin
         via: { clip, dismiss: pair.dismiss, partner },
         // Placed through a copy, that copy stands in for the longest video.
         missing: role === 'sound' ? [] : missingFrom(clip, other, edgeSecs),
+        offsetSecs,
+        anchorMasterSecs,
       });
       placedOne = true;
     }
@@ -815,6 +824,23 @@ const ClipCard = memo(function ClipCard({ card, index, videosById, edgeSecs, onV
   // With one other video its row's gaps already say this; only several rows together leave parts
   // that none of them has. Only sound in common: nothing of the longest is matched, which says nothing.
   const uncovered = lanes.length > 2 && matched.length > 0 ? gapsIn(matched, masterSecs, edgeSecs) : [];
+  const syncOffsetsById = Object.fromEntries(
+    lanes.map((lane) => [
+      lane.video.id,
+      {
+        offsetSecs: lane.offsetSecs ?? 0,
+        anchorMasterSecs: lane.anchorMasterSecs ?? 0,
+      },
+    ]),
+  );
+  const compareWithMaster = (targetLane: Lane) => {
+    useStore.getState().openCompare(master.video.id, targetLane.video.id, {
+      candidateIds: scopeIds,
+      syncOffsetsById,
+      suggestedKeeperId: card.keeperId,
+      title: 'Compare matching clips',
+    });
+  };
   return (
     <article className={`partial-clip-card ${first.relation}`} data-entry-index={index}>
       <header className="duplicate-group-header partial-clip-header">
@@ -826,6 +852,16 @@ const ClipCard = memo(function ClipCard({ card, index, videosById, edgeSecs, onV
           <em className="duplicate-group-fact">{formatSize(card.totalBytes)}</em>
         </div>
         <div className="duplicate-group-actions">
+          {lanes.length >= 2 && (
+            <button
+              className="duplicate-group-action-btn"
+              onClick={() => lanes[1] && compareWithMaster(lanes[1])}
+              title="Compare clips side by side at their matching moment"
+            >
+              <Columns2 size={13} />
+              Compare
+            </button>
+          )}
           {card.deleteIds.length > 0 && (
             <button
               className="duplicate-group-action-btn select"
@@ -897,13 +933,25 @@ function PartialClipRow({ index, style, ariaAttributes, cards, ...cardProps }: R
   );
 }
 
+export interface PartialClipsViewProps {
+  onFindPartialClips?: () => void;
+  onOpenDuplicateSettings?: () => void;
+}
+
 /**
  * The result of Find partial clips: pairs where one video contains a stretch of the other, and pairs
  * that only share sound. A deletion is suggested only for a video whose footage all stays in the
  * keeper (suggestKeeper): an excerpt is not interchangeable with its source otherwise.
  */
-function PartialClipsView() {
+function PartialClipsView({ onFindPartialClips, onOpenDuplicateSettings }: PartialClipsViewProps) {
   const { videosById, edgeSecs, cards, shown } = usePartialClipCards();
+  const partialClips = useStore((s) => s.partialClips);
+  const duplicatesEnabled = useStore((s) => s.settings.duplicates.enabled);
+  const partialClipsEnabled = useStore((s) => s.settings.duplicates.partialClips !== 'off');
+  const isFindingDuplicates = useStore((s) => s.isFindingDuplicates);
+  const duplicateProgress = useStore((s) => s.duplicateProgress);
+  const queuedActions = useStore((s) => s.queuedActions);
+  const videoCount = useStore((s) => s.videos.length);
   const protectKeep = useStore((s) => s.settings.duplicates.protectKeep);
   const protectSkipped = useStore((s) => s.settings.duplicates.protectSkipped);
   const [menu, setMenu] = useState<{ x: number; y: number; videoId: string; scopeIds: string[]; onSetKeeper?: () => void } | null>(null);
@@ -1008,6 +1056,10 @@ function PartialClipsView() {
     },
   }) : [];
 
+  const findingPartialClips = isPartialClipsRunning(isFindingDuplicates, duplicateProgress?.stage ?? null);
+  const queuedPartialClips = queuedActions.some((action) => queuedActionKey(action) === 'find-partial-clips');
+  const tooFewVideos = videoCount < 2;
+
   return (
     <div className="duplicate-groups-view partial-clips-view">
       <div className="duplicate-toolbar">
@@ -1022,6 +1074,7 @@ function PartialClipsView() {
           <button
             className="duplicate-action-btn secondary"
             onClick={() => setSelectedIds(new Set(shown.flatMap(markableIds)))}
+            disabled={shown.length === 0}
             title="Select, in the entries shown, the videos whose footage all stays in the suggested keeper. Files are not deleted until you confirm batch deletion."
           >
             Select suggested deletions
@@ -1043,9 +1096,77 @@ function PartialClipsView() {
         </div>
       </div>
       {shown.length === 0 ? (
-        <p className="partial-clips-empty">
-          {cards.length === 0 ? 'No video contains part of another.' : 'No entries match the filters.'}
-        </p>
+        findingPartialClips ? (
+          <div className="duplicate-empty">
+            <RefreshCw size={26} className="duplicate-empty-spin" aria-hidden="true" />
+            <h2>Finding partial clips...</h2>
+            <p>
+              {duplicateProgress
+                ? `${duplicateProgress.stage}${duplicateProgress.total > 0 ? ` (${duplicateProgress.current} / ${duplicateProgress.total})` : ''}`
+                : 'Reading sound across loaded videos...'}
+            </p>
+          </div>
+        ) : partialClips === null ? (
+          !duplicatesEnabled || !partialClipsEnabled ? (
+            <div className="duplicate-empty">
+              <Scissors size={28} aria-hidden="true" />
+              <h2>Partial clip search is disabled</h2>
+              <p>Turn on Find partial clips in Duplicate Settings to search for shared sound across videos.</p>
+              {onOpenDuplicateSettings && (
+                <div className="duplicate-empty-actions">
+                  <button type="button" className="duplicate-action-btn secondary" onClick={onOpenDuplicateSettings}>
+                    <SlidersHorizontal size={14} />
+                    Duplicate Settings
+                  </button>
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="duplicate-empty">
+              <Scissors size={28} aria-hidden="true" />
+              <h2>Find partial clips</h2>
+              <p>Compare audio across videos to find excerpts, compilations, and clips that contain part of another video.</p>
+              <div className="duplicate-empty-actions">
+                {onFindPartialClips && (
+                  <button
+                    type="button"
+                    className="duplicate-action-btn"
+                    onClick={onFindPartialClips}
+                    disabled={tooFewVideos}
+                  >
+                    <Scissors size={14} />
+                    {queuedPartialClips ? 'Queued: Find Partial Clips' : 'Find Partial Clips'}
+                  </button>
+                )}
+                {onOpenDuplicateSettings && (
+                  <button type="button" className="duplicate-action-btn secondary" onClick={onOpenDuplicateSettings}>
+                    <SlidersHorizontal size={14} />
+                    Duplicate Settings
+                  </button>
+                )}
+              </div>
+            </div>
+          )
+        ) : cards.length === 0 ? (
+          <div className="duplicate-empty">
+            <p>No video contains part of another.</p>
+            {onFindPartialClips && duplicatesEnabled && partialClipsEnabled && (
+              <div className="duplicate-empty-actions">
+                <button
+                  type="button"
+                  className="duplicate-action-btn secondary"
+                  onClick={onFindPartialClips}
+                  disabled={tooFewVideos}
+                >
+                  <RefreshCw size={14} />
+                  {queuedPartialClips ? 'Queued: Find Partial Clips' : 'Run Again'}
+                </button>
+              </div>
+            )}
+          </div>
+        ) : (
+          <p className="partial-clips-empty">No entries match the filters.</p>
+        )
       ) : (
         <List
           className="partial-clips-list"

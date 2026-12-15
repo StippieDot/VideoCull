@@ -18,12 +18,11 @@
   width: 96px;
   height: 96px;
   border-radius: 30px;
-  background: linear-gradient(135deg, rgba(139, 122, 240, 0.2), rgba(179, 93, 242, 0.05));
+  background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 20%, transparent), color-mix(in srgb, var(--accent) 5%, transparent));
   border: 1px solid var(--border);
   color: var(--accent);
-  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.1), 0 12px 32px rgba(139, 122, 240, 0.2);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.1), 0 12px 32px color-mix(in srgb, var(--accent) 22%, transparent);
   margin-bottom: 12px;
-  animation: float 4s ease-in-out infinite;
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
 }
@@ -32,12 +31,7 @@
   width: 78px;
   height: 78px;
   object-fit: contain;
-  filter: drop-shadow(0 0 12px rgba(139, 122, 240, 0.6));
-}
-
-@keyframes float {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-10px); }
+  filter: drop-shadow(0 0 12px color-mix(in srgb, var(--accent) 60%, transparent));
 }
 
 .empty-title {
@@ -76,7 +70,7 @@
 }
 .empty-btn:hover {
   transform: translateY(-2px) scale(1.05);
-  box-shadow: 0 0 24px rgba(139, 122, 240, 0.6), inset 0 1px 1px rgba(255, 255, 255, 0.4);
+  box-shadow: var(--shadow-md);
 }
 
 .empty-shortcuts {
@@ -84,7 +78,7 @@
   gap: 20px;
   margin-top: 12px;
   font-size: 12px;
-  color: var(--text-tertiary);
+  color: var(--text-muted);
 }
 .empty-shortcuts span {
   display: flex;
@@ -115,11 +109,11 @@
   font-weight: 500;
   background: transparent;
   padding: 0;
-  border-radius: 20px;
+  border-radius: 8px;
   border: none;
   cursor: pointer;
   user-select: none;
-  transition: all var(--spring);
+  transition: color var(--transition);
 }
 .empty-subfolders:hover {
   color: var(--text-primary);
@@ -137,7 +131,7 @@
   border-radius: 4px;
   background: var(--bg-surface);
   font-size: 11px;
-  font-family: 'Inter', monospace;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
   color: var(--text-secondary);
   border: 1px solid var(--border);
 }
@@ -153,10 +147,9 @@
 
 .empty-recents-title {
   margin-bottom: 0;
-  font-size: 10px;
+  font-size: 12px;
+  font-weight: 500;
   color: var(--text-tertiary);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
 }
 
 .empty-recents-header {
@@ -169,12 +162,12 @@
 
 .empty-recents-clear {
   color: var(--text-tertiary);
-  font-size: 10px;
+  font-size: 12px;
   border: none;
   background: transparent;
   cursor: pointer;
   padding: 0;
-  transition: color var(--spring);
+  transition: color var(--transition);
   text-decoration: underline;
   text-decoration-color: var(--border);
   text-underline-offset: 2px;
@@ -183,11 +176,6 @@
 .empty-recents-clear:hover {
   color: var(--text-primary);
   text-decoration-color: var(--text-primary);
-}
-
-.empty-recents-clear:hover {
-  color: var(--text-primary);
-  border-color: var(--border-hover);
 }
 
 .empty-recents-list {
@@ -240,7 +228,7 @@
 
 .empty-recent-remove:hover {
   color: var(--color-delete);
-  border-color: rgba(255, 92, 108, 0.35);
+  border-color: color-mix(in srgb, var(--color-delete) 35%, transparent);
   background: var(--color-delete-dim);
 }
 
@@ -251,7 +239,20 @@
 }
 
 .empty-recent-meta {
-  color: var(--text-tertiary);
+  color: var(--text-muted);
   font-size: 11px;
   flex-shrink: 0;
+}
+
+:root[data-theme='light'] .empty-icon {
+  background: linear-gradient(145deg, #ffffff 0%, color-mix(in srgb, var(--accent) 11%, #ffffff) 100%);
+  box-shadow: 0 8px 28px color-mix(in srgb, var(--accent) 18%, transparent), 0 1px 3px rgba(20, 18, 40, 0.08);
+}
+
+:root[data-theme='light'] .empty-title {
+  background: none;
+  background-clip: border-box;
+  -webkit-background-clip: border-box;
+  -webkit-text-fill-color: currentColor;
+  color: var(--text-primary);
 }

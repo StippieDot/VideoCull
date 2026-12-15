@@ -402,7 +402,7 @@ describe('DuplicateGroupsView behavior', () => {
 
     await waitFor(() => {
       expect(useStore.getState().duplicateGroups).toEqual([]);
-      expect(screen.getByText('No duplicate groups')).toBeTruthy();
+      expect(screen.getByText('Find duplicate videos')).toBeTruthy();
     });
   });
 
@@ -658,5 +658,59 @@ describe('DuplicateGroupsView behavior', () => {
 
     act(() => useStore.getState().setReviewMode(false));
     expect(await screen.findByText('updated.mp4')).toBeTruthy();
+  });
+
+  test('renders explicit run-on-demand empty state when no duplicate groups exist yet', async () => {
+    const onFindDuplicates = vi.fn();
+    const onOpenDuplicateSettings = vi.fn();
+    useStore.setState({
+      videos: [makeVideo('a'), makeVideo('b')],
+      duplicateGroups: [],
+      duplicateRun: null,
+    });
+
+    render(
+      <DuplicateGroupsView
+        onFindDuplicates={onFindDuplicates}
+        onOpenDuplicateSettings={onOpenDuplicateSettings}
+      />,
+    );
+
+    expect(screen.getByRole('heading', { name: 'Find duplicate videos' })).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Find Duplicates' }));
+    expect(onFindDuplicates).toHaveBeenCalledTimes(1);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Duplicate Settings' }));
+    expect(onOpenDuplicateSettings).toHaveBeenCalledTimes(1);
+  });
+
+  test('shows filter empty state with Reset Filters instead of Run Again when filters hide existing groups', async () => {
+    const keeper = makeVideo('a', { duplicateGroupId: 'g1', filename: 'a.mp4' });
+    const duplicate = makeVideo('b', { duplicateGroupId: 'g1', filename: 'b.mp4' });
+    useStore.setState({
+      videos: [keeper, duplicate],
+      duplicateGroups: [makeDuplicateGroup({ id: 'g1', videoIds: ['a', 'b'], suggestedKeeperId: 'a', similarity: 0.9 })],
+      duplicateRun: {
+        createdAt: 1,
+        settingsKey: 'visual-v1',
+        scope: 'all',
+        videos: [],
+        restored: false,
+        addedSince: 0,
+      },
+      duplicatePathFilter: 'nonexistent-folder',
+      duplicateMinSimilarity: 0.99,
+    });
+
+    render(<DuplicateGroupsView onFindDuplicates={vi.fn()} />);
+
+    expect(screen.getByRole('heading', { name: 'No groups match the current filters' })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'No duplicate groups found' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Run Again' })).toBeNull();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Reset Filters' }));
+    expect(useStore.getState().duplicatePathFilter).toBe('');
+    expect(useStore.getState().duplicateMinSimilarity).toBe(0);
+    expect(await screen.findByText('a.mp4')).toBeTruthy();
   });
 });

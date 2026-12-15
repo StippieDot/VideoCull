@@ -11,6 +11,7 @@ const baseState: ViewInvalidationState = {
   favoritesFilter: false,
   incompatibleFilter: false,
   duplicateFilter: false,
+  resolutionFilter: [],
   duplicateGroupsMode: false,
   sortBy: 'name',
   groupByFolder: false,
@@ -52,6 +53,18 @@ test('size changes affect grouped views when folder size sorting is active', () 
   expect(
     changeAffectsCurrentView(['size'], { ...baseState, groupByFolder: true, folderSortBy: 'size' })
   ).toBe(true);
+});
+
+test('status changes affect grouped views only when unreviewed folder sorting is active', () => {
+  expect(
+    changeAffectsCurrentView(['status'], { ...baseState, groupByFolder: true, folderSortBy: 'unreviewed' })
+  ).toBe(true);
+  expect(
+    changeAffectsCurrentView(['status'], { ...baseState, groupByFolder: true, folderSortBy: 'name' })
+  ).toBe(false);
+  expect(
+    changeAffectsCurrentView(['status'], { ...baseState, groupByFolder: false, folderSortBy: 'unreviewed' })
+  ).toBe(false);
 });
 
 test('status changes do not affect all-status views and preserve order on patch', () => {

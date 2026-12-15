@@ -13,15 +13,14 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
-  padding: 24px 24px 18px;
-  background: radial-gradient(ellipse 70% 140% at 0% 0%, var(--accent-dim), transparent 70%);
+  padding: 20px 24px 16px;
+  border-bottom: 1px solid var(--border);
 }
 
 .whats-new-header h2 {
   margin: 4px 0 0;
-  font-size: 22px;
-  font-weight: 650;
-  letter-spacing: -0.01em;
+  font-size: 20px;
+  font-weight: 600;
   color: var(--text-primary);
 }
 
@@ -51,7 +50,7 @@
 }
 
 .whats-new-body {
-  padding: 0 24px 18px;
+  padding: 16px 24px 20px;
   overflow-y: auto;
 }
 
@@ -80,9 +79,9 @@
   display: grid;
   place-items: center;
   flex-shrink: 0;
-  width: 34px;
-  height: 34px;
-  border-radius: var(--radius-md);
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
   background: var(--accent-dim);
   color: var(--accent);
 }
@@ -121,7 +120,7 @@
   margin-top: auto;
   gap: 2px;
   padding: 3px;
-  border-radius: 999px;
+  border-radius: 8px;
   background: var(--bg-control);
 }
 
@@ -129,7 +128,7 @@
   flex: 1;
   padding: 5px 8px;
   border: none;
-  border-radius: 999px;
+  border-radius: 5px;
   background: transparent;
   color: var(--text-secondary);
   font-size: 12px;
@@ -267,7 +266,7 @@
 }
 
 .whats-new-card {
-  animation: whats-new-rise 0.35s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  animation: whats-new-rise 0.35s cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 .whats-new-card:nth-child(2) { animation-delay: 40ms; }
@@ -286,9 +285,9 @@
 }
 
 .whats-new-done {
-  padding: 8px 26px;
+  padding: 8px 20px;
   border: none;
-  border-radius: 999px;
+  border-radius: 8px;
   background: var(--accent);
   color: var(--text-on-accent);
   font-size: 13px;
@@ -297,7 +296,7 @@
 }
 
 .whats-new-done:hover {
-  background: var(--accent-hover);
+  background: color-mix(in srgb, var(--accent) 86%, #000);
 }
 
 .whats-new-modal button:focus-visible {

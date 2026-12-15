@@ -17,18 +17,12 @@
   object-fit: contain;
   display: block;
   opacity: 0;
-  transition: opacity 160ms ease, transform 200ms ease;
+  transition: opacity 160ms ease;
   background: var(--media-bg);
 }
 
 .thumb-img-loaded {
   opacity: 1;
-}
-
-.thumb-img:hover {
-  transform: scale(1.05);
-  z-index: 1;
-  position: relative;
 }
 
 /* ── Placeholder ── */

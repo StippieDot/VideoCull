@@ -66,7 +66,7 @@ test('relaunch starts with the saved light theme', async () => {
     );
     // With Windows 11 Mica the window background is transparent and Mica follows nativeTheme,
     // checked above; elsewhere the window itself must already be light.
-    const expectedBackground = await page.evaluate(() => (window.electronAPI.usesMica ? '#000000' : '#e6e7ec'));
+    const expectedBackground = await page.evaluate(() => (window.electronAPI.usesMica ? '#000000' : '#f1f2f6'));
     expect(firstWindowBackground).toBe(expectedBackground);
 
     await app.close();

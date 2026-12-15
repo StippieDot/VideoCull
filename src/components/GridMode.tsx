@@ -6,19 +6,60 @@ import {
   useCallback,
   useMemo,
   useLayoutEffect,
+  type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
   type UIEvent as ReactUIEvent,
 } from 'react';
 import { List } from 'react-window';
 import type { ListImperativeAPI, RowComponentProps } from 'react-window';
-import type { Video } from '../types';
-import useStore, { runWithUndoAction } from '../store';
+import type { FolderSortField, GridViewMode, Video } from '../types';
+import useStore, { hasActiveFilters, hasNonSearchFilters, runWithUndoAction } from '../store';
 import useActiveValue from '../hooks/useActiveValue';
+import {
+  LIST_COLUMNS,
+  LIST_SCROLLBAR_GUTTER,
+  clampColumnWidth,
+  getAvailableSortOptions,
+  getDefaultListColumnState,
+  getDefaultSortOrder,
+  getSortFieldLabel,
+  isColumnAvailableForFeatures,
+  loadListColumnState,
+  resolveRenderedColumns,
+  saveListColumnState,
+  type ListColumnState,
+  type RenderedListColumn,
+} from '../listColumns';
 import VideoCard from './VideoCard';
+import VideoListRow from './VideoListRow';
+import AppMenu, { type AppMenuItem } from './AppMenu';
+import { getRangeTrackStyle } from './RangeSlider';
 import { formatSize, getFolderLabel, getFolderPath, isFolderInside, isWebSupported } from '../utils';
 import { resolveGridDragVideos, startVideoFileDrag } from '../fileDrag';
 import { matchesKeybind } from '../keybinds';
-import { Check, ChevronDown, Eraser, RefreshCw, Search, SkipForward, RotateCcw, Trash2, X, Play } from 'lucide-react';
+import { hasBlockingKeyScope } from '../keyScope';
+import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
+  Check,
+  ChevronDown,
+  Columns2,
+  Eraser,
+  FolderOpen,
+  Grid3X3,
+  List as ListIcon,
+  Maximize2,
+  Play,
+  RefreshCw,
+  RotateCcw,
+  Search,
+  SkipForward,
+  SlidersHorizontal,
+  Trash2,
+  X,
+} from 'lucide-react';
 import ContextMenu, { copyTextToClipboard } from './ContextMenu';
 import {
   buildCopyPathSuccessDetail,
@@ -31,10 +72,17 @@ import { openVideoExternally, revealInExplorer } from '../appCommands';
 
 const BASE_CARD_WIDTH = 450;
 const BASE_CARD_HEIGHT = 360;
+const FOLDER_SORT_LABELS: Record<FolderSortField, string> = {
+  name: 'Name',
+  size: 'Size',
+  unreviewed: 'Unreviewed',
+};
 const GAP = 12;
 const HEADER_HEIGHT = 44;
+const LIST_ROW_HEIGHT = 48;
+const LIST_COLUMNS_BAR_HEIGHT = 32;
 
-let persistedGridScroll = { directory: null as string | null, offset: 0 };
+let persistedGridScroll = { directory: null as string | null, viewMode: null as GridViewMode | null, offset: 0 };
 
 interface HeaderRow {
   type: 'header';
@@ -54,6 +102,7 @@ type RowItem = HeaderRow | CardsRow;
 interface GridModeProps {
   onReviewFolder: (folderPath: string) => void;
   onRegenerateThumbnails: (videos: Video[]) => Promise<void>;
+  onCompareVideos?: (videoIds: [string, string]) => void;
 }
 
 interface GridRowData {
@@ -61,9 +110,17 @@ interface GridRowData {
   videosById: Map<string, Video>;
   folderSizeByPath: Map<string, number>;
   filteredFolderSizeByPath: Map<string, number>;
+  viewMode: GridViewMode;
+  groupByFolder: boolean;
+  directories: string[];
+  hasHeaders: boolean;
+  listColumns: RenderedListColumn[];
+  listTableWidth: number;
+  viewportWidth: number;
   columnWidth: number;
   cardHeight: number;
   selectedIds: Set<string>;
+  focusedVideoId: string | null;
   isSelectionMode: boolean;
   handleCardClick: (video: Video, event: ReactMouseEvent) => void;
   handleCardPlay: (video: Video, event: ReactMouseEvent) => void;
@@ -76,8 +133,13 @@ interface GridRowData {
 }
 
 interface GridRowRenderSignals {
+  viewMode: GridViewMode;
   cardHeight: number;
   columnWidth: number;
+  listColumnsVersion: number;
+  listTableWidth: number;
+  viewportWidth: number;
+  focusedVideoId: string | null;
   rowContentVersion: number;
   selectionVersion: number;
 }
@@ -89,6 +151,7 @@ interface GridRowsResult {
 }
 
 interface CachedGridRows extends GridRowsResult {
+  viewMode: GridViewMode;
   columnCount: number;
   directoriesKey: string;
   groupByFolder: boolean;
@@ -231,6 +294,83 @@ function getRangeAnchorIdForSelection(
   return firstSelectedId;
 }
 
+export type FocusDirection = 'left' | 'right' | 'up' | 'down' | 'home' | 'end';
+
+function moveGridFocus(
+  rows: RowItem[],
+  currentId: string | null,
+  direction: FocusDirection,
+  fallbackStartRowIndex = 0,
+): { videoId: string; rowIndex: number } | null {
+  const cardRows: Array<{ rowIndex: number; videoIds: string[] }> = [];
+  for (let i = 0; i < rows.length; i += 1) {
+    const row = rows[i];
+    if (row?.type === 'cards' && row.videoIds.length > 0) {
+      cardRows.push({ rowIndex: i, videoIds: row.videoIds });
+    }
+  }
+  if (cardRows.length === 0) return null;
+
+  if (direction === 'home') {
+    const first = cardRows[0]!;
+    return { videoId: first.videoIds[0]!, rowIndex: first.rowIndex };
+  }
+  if (direction === 'end') {
+    const last = cardRows[cardRows.length - 1]!;
+    return { videoId: last.videoIds[last.videoIds.length - 1]!, rowIndex: last.rowIndex };
+  }
+
+  let currentCardRowIdx = -1;
+  let currentColIdx = -1;
+  if (currentId !== null) {
+    for (let i = 0; i < cardRows.length; i += 1) {
+      const col = cardRows[i]!.videoIds.indexOf(currentId);
+      if (col >= 0) {
+        currentCardRowIdx = i;
+        currentColIdx = col;
+        break;
+      }
+    }
+  }
+
+  if (currentCardRowIdx < 0) {
+    const visible = cardRows.find((entry) => entry.rowIndex >= fallbackStartRowIndex) ?? cardRows[0]!;
+    return { videoId: visible.videoIds[0]!, rowIndex: visible.rowIndex };
+  }
+
+  if (direction === 'left') {
+    if (currentColIdx > 0) {
+      const row = cardRows[currentCardRowIdx]!;
+      return { videoId: row.videoIds[currentColIdx - 1]!, rowIndex: row.rowIndex };
+    }
+    if (currentCardRowIdx > 0) {
+      const prev = cardRows[currentCardRowIdx - 1]!;
+      return { videoId: prev.videoIds[prev.videoIds.length - 1]!, rowIndex: prev.rowIndex };
+    }
+    const cur = cardRows[currentCardRowIdx]!;
+    return { videoId: cur.videoIds[currentColIdx]!, rowIndex: cur.rowIndex };
+  }
+
+  if (direction === 'right') {
+    const cur = cardRows[currentCardRowIdx]!;
+    if (currentColIdx + 1 < cur.videoIds.length) {
+      return { videoId: cur.videoIds[currentColIdx + 1]!, rowIndex: cur.rowIndex };
+    }
+    if (currentCardRowIdx + 1 < cardRows.length) {
+      const next = cardRows[currentCardRowIdx + 1]!;
+      return { videoId: next.videoIds[0]!, rowIndex: next.rowIndex };
+    }
+    return { videoId: cur.videoIds[currentColIdx]!, rowIndex: cur.rowIndex };
+  }
+
+  const targetCardRowIdx = direction === 'up'
+    ? Math.max(0, currentCardRowIdx - 1)
+    : Math.min(cardRows.length - 1, currentCardRowIdx + 1);
+  const targetRow = cardRows[targetCardRowIdx]!;
+  const clampedCol = Math.min(currentColIdx, targetRow.videoIds.length - 1);
+  return { videoId: targetRow.videoIds[clampedCol]!, rowIndex: targetRow.rowIndex };
+}
+
 function Row({ index, style, ariaAttributes }: RowComponentProps<GridRowRenderSignals>) {
   const data = gridRowRuntime;
   if (!data) return null;
@@ -240,9 +380,15 @@ function Row({ index, style, ariaAttributes }: RowComponentProps<GridRowRenderSi
     videosById,
     folderSizeByPath,
     filteredFolderSizeByPath,
+    viewMode,
+    directories,
+    listColumns,
+    listTableWidth,
+    viewportWidth,
     columnWidth,
     cardHeight,
     selectedIds,
+    focusedVideoId,
     isSelectionMode,
     handleCardClick,
     handleCardPlay,
@@ -255,42 +401,49 @@ function Row({ index, style, ariaAttributes }: RowComponentProps<GridRowRenderSi
   } = data;
 
   const item = rows[index];
+  if (!item) return null;
 
   if (item.type === 'header') {
     const filteredSize = filteredFolderSizeByPath.get(item.folderPath) ?? 0;
     const totalSize = folderSizeByPath.get(item.folderPath) ?? filteredSize;
+    const isList = viewMode === 'list';
     return (
       <div
-        style={style}
-        className="grid-group-header"
+        style={isList ? { ...style, minWidth: Math.max(listTableWidth, viewportWidth - 8) } : style}
+        className={`grid-group-header${isList ? ' grid-group-header-list' : ''}`}
         onContextMenu={(event) => onHeaderContextMenu(item, event)}
         {...ariaAttributes}
       >
-        <span className="grid-group-label">{item.label}</span>
-        <span className="grid-group-meta">
-          <span className="grid-group-count">{item.count}</span>
-          <span
-            className="grid-group-size"
-            title={filteredSize !== totalSize
-              ? `${formatSize(filteredSize)} filtered / ${formatSize(totalSize)} total`
-              : formatSize(totalSize)}
-          >
-            {filteredSize !== totalSize
-              ? `${formatFolderSize(filteredSize)}/${formatFolderSize(totalSize)}`
-              : formatFolderSize(totalSize)}
+        <div
+          className="grid-group-header-inner"
+          style={isList ? { maxWidth: Math.max(240, viewportWidth - 16) } : undefined}
+        >
+          <span className="grid-group-label">{item.label}</span>
+          <span className="grid-group-meta">
+            <span className="grid-group-count">{item.count}</span>
+            <span
+              className="grid-group-size"
+              title={filteredSize !== totalSize
+                ? `${formatSize(filteredSize)} filtered / ${formatSize(totalSize)} total`
+                : formatSize(totalSize)}
+            >
+              {filteredSize !== totalSize
+                ? `${formatFolderSize(filteredSize)}/${formatFolderSize(totalSize)}`
+                : formatFolderSize(totalSize)}
+            </span>
+            <button
+              className="grid-group-review-btn"
+              onClick={() => {
+                persistCurrentScroll();
+                onReviewFolder(item.folderPath);
+              }}
+              title={`Review ${item.label}`}
+            >
+              <Play size={11} />
+              Review
+            </button>
           </span>
-          <button
-            className="grid-group-review-btn"
-            onClick={() => {
-              persistCurrentScroll();
-              onReviewFolder(item.folderPath);
-            }}
-            title={`Review ${item.label}`}
-          >
-            <Play size={11} />
-            Review
-          </button>
-        </span>
+        </div>
       </div>
     );
   }
@@ -299,12 +452,39 @@ function Row({ index, style, ariaAttributes }: RowComponentProps<GridRowRenderSi
     .map((videoId) => videosById.get(videoId))
     .filter((video): video is Video => Boolean(video));
 
+  if (viewMode === 'list') {
+    const video = rowVideos[0];
+    if (!video) return null;
+    const folderLabel = getFolderLabel(video, directories);
+    return (
+      <div style={{ ...style, minWidth: Math.max(listTableWidth, viewportWidth - LIST_SCROLLBAR_GUTTER) }} className="grid-list-row-wrap" {...ariaAttributes}>
+        <VideoListRow
+          video={video}
+          columns={listColumns}
+          totalWidth={listTableWidth}
+          rowIndex={index}
+          isSelected={selectedIds.has(video.id)}
+          isFocused={focusedVideoId === video.id}
+          showSelectionControls={isSelectionMode}
+          folderLabel={folderLabel}
+          onClick={handleCardClick}
+          onPlay={handleCardPlay}
+          onToggleSelect={toggleSelection}
+          onContextMenu={handleCardContextMenu}
+          onDragStart={handleCardDragStart}
+        />
+      </div>
+    );
+  }
+
   return (
     <div style={style} className="grid-card-row" {...ariaAttributes}>
       {rowVideos.map((video, colIdx) => (
         <div
           key={video.id}
+          id={`grid-item-${video.id}`}
           data-video-id={video.id}
+          aria-selected={selectedIds.has(video.id)}
           className="grid-card-cell"
           style={{
             width: columnWidth,
@@ -317,6 +497,7 @@ function Row({ index, style, ariaAttributes }: RowComponentProps<GridRowRenderSi
           <VideoCard
             video={video}
             isSelected={selectedIds.has(video.id)}
+            isFocused={focusedVideoId === video.id}
             showSelectionControls={isSelectionMode}
             onClick={handleCardClick}
             onPlay={handleCardPlay}
@@ -330,7 +511,7 @@ function Row({ index, style, ariaAttributes }: RowComponentProps<GridRowRenderSi
   );
 }
 
-export default function GridMode({ onReviewFolder, onRegenerateThumbnails }: GridModeProps) {
+export default function GridMode({ onReviewFolder, onRegenerateThumbnails, onCompareVideos }: GridModeProps) {
   const filteredVideos = useStore((s) => s.filteredVideos);
   const videos = useStore((s) => s.videos);
   const searchQuery = useStore((s) => s.searchQuery);
@@ -348,14 +529,35 @@ export default function GridMode({ onReviewFolder, onRegenerateThumbnails }: Gri
   const setGridSelectionIds = useStore((s) => s.setGridSelectionIds);
   const setGridSelectionAnchorId = useStore((s) => s.setGridSelectionAnchorId);
   const clearGridSelection = useStore((s) => s.clearGridSelection);
+  const gridViewMode = useStore((s) => s.gridViewMode);
+  const setGridViewMode = useStore((s) => s.setGridViewMode);
+  const sortBy = useStore((s) => s.sortBy);
+  const setSortBy = useStore((s) => s.setSortBy);
+  const sortOrder = useStore((s) => s.sortOrder);
+  const setSortOrder = useStore((s) => s.setSortOrder);
   const cardScale = useStore((s) => s.cardScale);
+  const setCardScale = useStore((s) => s.setCardScale);
   const groupByFolder = useStore((s) => s.groupByFolder);
+  const setGroupByFolder = useStore((s) => s.setGroupByFolder);
+  const folderSortBy = useStore((s) => s.folderSortBy);
+  const setFolderSortBy = useStore((s) => s.setFolderSortBy);
+  const folderSortOrder = useStore((s) => s.folderSortOrder);
+  const setFolderSortOrder = useStore((s) => s.setFolderSortOrder);
+  const filtersActive = useStore(hasActiveFilters);
+  const nonSearchFiltersActive = useStore(hasNonSearchFilters);
+  const clearFilters = useStore((s) => s.clearFilters);
   const directory = useStore((s) => s.directory);
   const directories = useStore((s) => s.directories);
-  const compatibilityCheckEnabled = useStore((s) => s.settings.features.compatibilityCheck);
+  const features = useStore((s) => s.settings.features);
+  const compatibilityCheckEnabled = features.compatibilityCheck;
   const isScanning = useStore((s) => s.isScanning);
   const isGenerating = useStore((s) => s.isGenerating);
   const containerRef = useRef<HTMLDivElement>(null);
+  const listShellRef = useRef<HTMLDivElement>(null);
+  const listHeaderRef = useRef<HTMLDivElement>(null);
+  const columnsBtnRef = useRef<HTMLButtonElement>(null);
+  const sortBtnRef = useRef<HTMLButtonElement>(null);
+  const folderSortBtnRef = useRef<HTMLButtonElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<ListImperativeAPI | null>(null);
   const restoredScrollRef = useRef(false);
@@ -367,8 +569,19 @@ export default function GridMode({ onReviewFolder, onRegenerateThumbnails }: Gri
   const rowContentVersionRef = useRef(0);
   const lastSelectedIdsRef = useRef(selectedIds);
   const selectionVersionRef = useRef(0);
+  const lastColumnsRef = useRef<RenderedListColumn[] | null>(null);
+  const listColumnsVersionRef = useRef(0);
   const runtimeOwnerRef = useRef(Symbol('grid-row-runtime'));
+  const resizeCleanupRef = useRef<(() => void) | null>(null);
   const [dimensions, setDimensions] = useState({ width: 800, height: 600 });
+  const [focusedVideoId, setFocusedVideoId] = useState<string | null>(null);
+  const [columnState, setColumnState] = useState<ListColumnState>(() => loadListColumnState());
+  const latestColumnStateRef = useRef(columnState);
+  latestColumnStateRef.current = columnState;
+  const [resizingColId, setResizingColId] = useState<string | null>(null);
+  const [columnMenu, setColumnMenu] = useState<{ x: number; y: number } | null>(null);
+  const [sortMenu, setSortMenu] = useState<{ x: number; y: number } | null>(null);
+  const [folderSortMenu, setFolderSortMenu] = useState<{ x: number; y: number } | null>(null);
   const [contextMenu, setContextMenu] = useState<{
     kind: 'video' | 'folder';
     x: number;
@@ -388,22 +601,22 @@ export default function GridMode({ onReviewFolder, onRegenerateThumbnails }: Gri
   const directoriesKey = useMemo(() => directories.join('\0'), [directories]);
 
   const initialScrollOffset = useMemo(() => {
-    if (persistedGridScroll.directory !== directory) return 0;
+    if (persistedGridScroll.directory !== directory || persistedGridScroll.viewMode !== gridViewMode) return 0;
     return persistedGridScroll.offset;
-  }, [directory]);
+  }, [directory, gridViewMode]);
 
   useEffect(() => {
-    if (persistedGridScroll.directory !== directory) {
-      persistedGridScroll = { directory, offset: 0 };
+    if (persistedGridScroll.directory !== directory || persistedGridScroll.viewMode !== gridViewMode) {
+      persistedGridScroll = { directory, viewMode: gridViewMode, offset: 0 };
       restoredScrollRef.current = false;
     }
-  }, [directory]);
+  }, [directory, gridViewMode]);
 
   const cardWidth = Math.round(BASE_CARD_WIDTH * cardScale);
   const cardHeight = Math.round(BASE_CARD_HEIGHT * cardScale);
 
   useEffect(() => {
-    const el = containerRef.current;
+    const el = listShellRef.current ?? containerRef.current;
     if (!el) return;
     const observer = new ResizeObserver((entries) => {
       const { width, height } = entries[0].contentRect;
@@ -414,6 +627,8 @@ export default function GridMode({ onReviewFolder, onRegenerateThumbnails }: Gri
   }, []);
 
   const columnCount = Math.max(1, Math.floor((dimensions.width + GAP) / (cardWidth + GAP)));
+  const effectiveColumnCount = gridViewMode === 'list' ? 1 : columnCount;
+  const itemRowHeight = gridViewMode === 'list' ? LIST_ROW_HEIGHT : cardHeight + GAP;
 
   const folderSizeByPath = useMemo(() => {
     const map = new Map<string, number>();
@@ -437,7 +652,8 @@ export default function GridMode({ onReviewFolder, onRegenerateThumbnails }: Gri
     const cached = rowStructureCacheRef.current;
     if (
       cached &&
-      cached.columnCount === columnCount &&
+      cached.viewMode === gridViewMode &&
+      cached.columnCount === effectiveColumnCount &&
       cached.groupByFolder === groupByFolder &&
       cached.directoriesKey === directoriesKey &&
       sameVideoIdOrder(activeFilteredVideos, cached.filteredVideoIds)
@@ -445,19 +661,20 @@ export default function GridMode({ onReviewFolder, onRegenerateThumbnails }: Gri
       return cached;
     }
 
-    const nextRows = buildGridRows(activeFilteredVideos, columnCount, groupByFolder, directories);
+    const nextRows = buildGridRows(activeFilteredVideos, effectiveColumnCount, groupByFolder, directories);
     const nextCache: CachedGridRows = {
       ...nextRows,
-      columnCount,
+      viewMode: gridViewMode,
+      columnCount: effectiveColumnCount,
       directoriesKey,
       groupByFolder,
     };
     rowStructureCacheRef.current = nextCache;
     return nextCache;
-  }, [activeFilteredVideos, columnCount, directories, directoriesKey, groupByFolder]);
+  }, [activeFilteredVideos, directories, directoriesKey, effectiveColumnCount, gridViewMode, groupByFolder]);
 
   const getPaintOrder = useCallback(() => filteredVideoIds, [filteredVideoIds]);
-  useGridPaint(containerRef, getListScroller, getPaintOrder, selectionGesture !== 'shift');
+  useGridPaint(containerRef, getListScroller, getPaintOrder, gridViewMode === 'grid' && selectionGesture !== 'shift');
   const filteredIdSet = useMemo(() => new Set(filteredVideoIds), [filteredVideoIds]);
   const filteredIndexById = useMemo(() => {
     const map = new Map<string, number>();
@@ -476,62 +693,28 @@ export default function GridMode({ onReviewFolder, onRegenerateThumbnails }: Gri
     if (selectionAnchorId && !filteredIdSet.has(selectionAnchorId)) {
       setGridSelectionAnchorId(null);
     }
-  }, [filteredIdSet, selectedIds, selectionAnchorId, setGridSelectionIds, setGridSelectionAnchorId]);
 
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (!gridActive) return;
-      const targetIsEditable = (
-        event.target instanceof HTMLInputElement
-        || event.target instanceof HTMLSelectElement
-        || event.target instanceof HTMLTextAreaElement
-        || (event.target instanceof HTMLElement && event.target.isContentEditable)
-      );
-      if (targetIsEditable && event.key !== 'Escape') return;
-      if (matchesKeybind(event, keySearch)) {
-        if (useStore.getState().isSettingsModalOpen || document.body.hasAttribute('data-capturing-keybind')) return;
-        event.preventDefault();
-        searchInputRef.current?.focus();
-        searchInputRef.current?.select();
-        return;
-      }
-
-      if (event.key !== 'Escape') return;
-      if (searchQuery || document.activeElement === searchInputRef.current) {
-        event.preventDefault();
-        event.stopImmediatePropagation();
-        if (searchQuery) setSearchQuery('');
-        searchInputRef.current?.blur();
-        containerRef.current?.focus();
-        return;
-      }
-
-      if (isSelectionMode) {
-        event.preventDefault();
-        clearGridSelection();
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [clearGridSelection, gridActive, isSelectionMode, keySearch, searchQuery, setSearchQuery]);
+    if (focusedVideoId && !filteredIdSet.has(focusedVideoId)) {
+      setFocusedVideoId(null);
+    }
+  }, [filteredIdSet, focusedVideoId, selectedIds, selectionAnchorId, setGridSelectionIds, setGridSelectionAnchorId]);
 
   const getRowTop = useCallback((rowIndex: number) => {
     let top = 0;
     for (let i = 0; i < rowIndex; i += 1) {
-      top += rows[i]?.type === 'header' ? HEADER_HEIGHT : cardHeight + GAP;
+      top += rows[i]?.type === 'header' ? HEADER_HEIGHT : itemRowHeight;
     }
     return top;
-  }, [cardHeight, rows]);
+  }, [itemRowHeight, rows]);
 
   const persistCurrentScroll = useCallback(() => {
     const element = listRef.current?.element;
     if (!element) return;
-    persistedGridScroll = { directory, offset: element.scrollTop };
-  }, [directory]);
+    persistedGridScroll = { directory, viewMode: gridViewMode, offset: element.scrollTop };
+  }, [directory, gridViewMode]);
 
   useLayoutEffect(() => {
-    if (restoredScrollRef.current) return;
+    if (restoredScrollRef.current || pendingScrollAnchorRef.current) return;
     const element = listRef.current?.element;
     if (!element) return;
     element.scrollTop = initialScrollOffset;
@@ -554,14 +737,26 @@ export default function GridMode({ onReviewFolder, onRegenerateThumbnails }: Gri
     if (!element) return;
 
     element.scrollTop = Math.max(0, getRowTop(anchorRowIndex) - anchor.viewportOffset);
-    persistedGridScroll = { directory, offset: element.scrollTop };
+    persistedGridScroll = { directory, viewMode: gridViewMode, offset: element.scrollTop };
     pendingScrollAnchorRef.current = null;
-  }, [directory, getRowTop, rows]);
+  }, [directory, getRowTop, gridViewMode, rows]);
 
   const getItemSize = useCallback(
-    (index: number) => (rows[index].type === 'header' ? HEADER_HEIGHT : cardHeight + GAP),
-    [cardHeight, rows]
+    (index: number) => (rows[index].type === 'header' ? HEADER_HEIGHT : itemRowHeight),
+    [itemRowHeight, rows]
   );
+
+  const handleChangeViewMode = useCallback((nextMode: GridViewMode) => {
+    if (nextMode === gridViewMode) return;
+    const startIdx = Math.max(0, visibleRowsRef.current.startIndex);
+    const startRow = rows[startIdx];
+    const firstVisibleId = startRow?.type === 'cards'
+      ? startRow.videoIds[0] ?? null
+      : rows.slice(startIdx).find((row): row is CardsRow => row.type === 'cards')?.videoIds[0] ?? null;
+    const anchorId = focusedVideoId ?? firstVisibleId;
+    pendingScrollAnchorRef.current = anchorId ? { videoId: anchorId, viewportOffset: 0 } : null;
+    setGridViewMode(nextMode);
+  }, [focusedVideoId, gridViewMode, rows, setGridViewMode]);
 
   const getLastSelectedInList = useCallback((ids: Set<string>): string | null => (
     getLastSelectedIdInOrder(ids, filteredIndexById)
@@ -605,6 +800,7 @@ export default function GridMode({ onReviewFolder, onRegenerateThumbnails }: Gri
   }, [filteredIndexById, filteredVideoIds, getLastSelectedInList, getRangeAnchorId, selectionAnchorId, setGridSelectionAnchorId, setGridSelectionIds]);
 
   const toggleSelection = useCallback((video: Video, event: ReactMouseEvent) => {
+    setFocusedVideoId(video.id);
     if (event.shiftKey && selectionGesture !== 'drag') {
       applyRangeSelection(video.id);
       return;
@@ -628,6 +824,7 @@ export default function GridMode({ onReviewFolder, onRegenerateThumbnails }: Gri
   }, [applyRangeSelection, getLastSelectedInList, selectionAnchorId, selectionGesture, setGridSelectionAnchorId, setGridSelectionIds]);
 
   const handleCardClick = useCallback((video: Video, event: ReactMouseEvent) => {
+    setFocusedVideoId(video.id);
     if (isSelectionMode || event.shiftKey) {
       toggleSelection(video, event);
       return;
@@ -643,6 +840,7 @@ export default function GridMode({ onReviewFolder, onRegenerateThumbnails }: Gri
   }, [filteredIndexById, isSelectionMode, persistCurrentScroll, toggleSelection]);
 
   const handleCardPlay = useCallback((video: Video, event: ReactMouseEvent, startAt?: number) => {
+    setFocusedVideoId(video.id);
     persistCurrentScroll();
     const canPlayInReview = isWebSupported(video.path) && (!compatibilityCheckEnabled || video.compatible !== false);
     // A start time means a frame was Ctrl/Cmd+clicked: play it here rather than in the external player.
@@ -682,6 +880,7 @@ export default function GridMode({ onReviewFolder, onRegenerateThumbnails }: Gri
   const handleCardContextMenu = useCallback((video: Video, event: ReactMouseEvent) => {
     event.preventDefault();
     event.stopPropagation();
+    setFocusedVideoId(video.id);
     setContextMenu({
       kind: 'video',
       x: event.clientX,
@@ -810,11 +1009,448 @@ export default function GridMode({ onReviewFolder, onRegenerateThumbnails }: Gri
     clearGridSelection();
   }, [clearGridSelection]);
 
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (!gridActive) return;
+      const store = useStore.getState();
+      if (store.isSettingsModalOpen || hasBlockingKeyScope() || document.body.hasAttribute('data-capturing-keybind')) return;
+      const targetIsEditable = (
+        event.target instanceof HTMLInputElement
+        || event.target instanceof HTMLSelectElement
+        || event.target instanceof HTMLTextAreaElement
+        || (event.target instanceof HTMLElement && event.target.isContentEditable)
+      );
+      if (targetIsEditable && event.key !== 'Escape') return;
+
+      const settings = store.settings;
+      if (matchesKeybind(event, settings.keySearch ?? keySearch)) {
+        event.preventDefault();
+        searchInputRef.current?.focus();
+        searchInputRef.current?.select();
+        return;
+      }
+
+      if (event.key === 'Escape') {
+        if (searchQuery || document.activeElement === searchInputRef.current) {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          if (searchQuery) setSearchQuery('');
+          searchInputRef.current?.blur();
+          containerRef.current?.focus();
+          return;
+        }
+        if (isSelectionMode) {
+          event.preventDefault();
+          clearGridSelection();
+          return;
+        }
+        if (focusedVideoId) {
+          event.preventDefault();
+          setFocusedVideoId(null);
+        }
+        return;
+      }
+
+      const activeEl = document.activeElement;
+      const focusInGridOrBody = (
+        !activeEl
+        || activeEl === document.body
+        || activeEl === document.documentElement
+        || Boolean(containerRef.current?.contains(activeEl))
+      );
+      if (!focusInGridOrBody) return;
+
+      const targetIsInteractiveButton = event.target instanceof HTMLButtonElement || event.target instanceof HTMLAnchorElement;
+      if (targetIsInteractiveButton && (event.key === 'Enter' || event.key === ' ')) return;
+      if (event.target instanceof HTMLElement && event.target.getAttribute('role') === 'separator') return;
+
+      const directionMap: Record<string, FocusDirection | undefined> = {
+        ArrowLeft: 'left',
+        ArrowRight: 'right',
+        ArrowUp: 'up',
+        ArrowDown: 'down',
+        Home: 'home',
+        End: 'end',
+      };
+      const direction = !event.ctrlKey && !event.metaKey && !event.altKey ? directionMap[event.key] : undefined;
+      if (direction) {
+        const next = moveGridFocus(rows, focusedVideoId, direction, visibleRowsRef.current.startIndex);
+        if (next && next.videoId !== focusedVideoId) {
+          event.preventDefault();
+          setFocusedVideoId(next.videoId);
+          listRef.current?.scrollToRow({ index: next.rowIndex, align: 'smart' });
+        }
+        return;
+      }
+
+      if (matchesKeybind(event, settings.keyUndo)) {
+        event.preventDefault();
+        store.undo();
+        return;
+      }
+
+      if (focusedVideoId && matchesKeybind(event, settings.keyExternalPlayer)) {
+        const focusedVideo = videosById.get(focusedVideoId);
+        if (focusedVideo && window.electronAPI) {
+          event.preventDefault();
+          openVideoExternally(focusedVideo.path);
+        }
+        return;
+      }
+
+      if (focusedVideoId && !event.ctrlKey && !event.metaKey && !event.altKey && (event.key === 'Enter' || matchesKeybind(event, settings.keyEnterPlay))) {
+        const idx = filteredIndexById.get(focusedVideoId);
+        if (idx !== undefined) {
+          event.preventDefault();
+          persistCurrentScroll();
+          store.setReviewIndex(idx);
+          store.setReviewMode(true);
+        }
+        return;
+      }
+
+      if (focusedVideoId && matchesKeybind(event, settings.keyPlay)) {
+        const focusedVideo = videosById.get(focusedVideoId);
+        if (focusedVideo) {
+          event.preventDefault();
+          handleCardPlay(focusedVideo, event as unknown as ReactMouseEvent);
+        }
+        return;
+      }
+
+      const triageStatus = matchesKeybind(event, settings.keyKeep)
+        ? 'keep'
+        : matchesKeybind(event, settings.keyDelete)
+          ? 'delete'
+          : matchesKeybind(event, settings.keySkip)
+            ? 'skipped'
+            : matchesKeybind(event, settings.keyReset)
+              ? 'pending'
+              : null;
+
+      if (triageStatus) {
+        if (selectedIds.size > 0) {
+          event.preventDefault();
+          handleBatchStatus(triageStatus);
+          return;
+        }
+        if (focusedVideoId) {
+          const focusedVideo = videosById.get(focusedVideoId);
+          if (!focusedVideo) return;
+          event.preventDefault();
+          const resolvedStatus = triageStatus === 'pending'
+            ? 'pending'
+            : (focusedVideo.status === triageStatus ? 'pending' : triageStatus);
+          if ((statusFilter !== 'all' && resolvedStatus !== statusFilter) || sortBy === 'status') {
+            captureBatchScrollAnchor(new Set([focusedVideoId]));
+            const idx = filteredIndexById.get(focusedVideoId);
+            const nextFocus = idx !== undefined
+              ? (filteredVideoIds[idx + 1] ?? (idx > 0 ? filteredVideoIds[idx - 1] : null) ?? null)
+              : null;
+            setFocusedVideoId(nextFocus);
+          }
+          store.setVideoStatus(focusedVideoId, resolvedStatus);
+        }
+        return;
+      }
+
+      if (settings.features.favorites && matchesKeybind(event, settings.keyFavorite)) {
+        if (selectedIds.size > 0) {
+          event.preventDefault();
+          for (const id of selectedIds) store.toggleFavorite(id);
+          return;
+        }
+        if (focusedVideoId) {
+          event.preventDefault();
+          store.toggleFavorite(focusedVideoId);
+        }
+        return;
+      }
+
+      if (settings.features.ratings) {
+        const isDigitRating = !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey && /^[1-5]$/.test(event.key);
+        const ratingStep = matchesKeybind(event, settings.keyRatingUp) ? 1 : matchesKeybind(event, settings.keyRatingDown) ? -1 : 0;
+        if (!isDigitRating && ratingStep === 0) return;
+
+        const targetIds = selectedIds.size > 0 ? Array.from(selectedIds) : focusedVideoId ? [focusedVideoId] : [];
+        if (targetIds.length === 0) return;
+        event.preventDefault();
+        for (const id of targetIds) {
+          const video = videosById.get(id);
+          if (!video) continue;
+          if (isDigitRating) {
+            const targetRating = Number(event.key) as 1 | 2 | 3 | 4 | 5;
+            store.setVideoRating(id, video.rating === targetRating ? 0 : targetRating);
+          } else {
+            const nextRating = Math.max(0, Math.min(5, video.rating + ratingStep)) as 0 | 1 | 2 | 3 | 4 | 5;
+            store.setVideoRating(id, nextRating);
+          }
+        }
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [
+    captureBatchScrollAnchor,
+    clearGridSelection,
+    filteredIndexById,
+    filteredVideoIds,
+    focusedVideoId,
+    gridActive,
+    handleBatchStatus,
+    handleCardPlay,
+    isSelectionMode,
+    keySearch,
+    persistCurrentScroll,
+    rows,
+    searchQuery,
+    selectedIds,
+    setSearchQuery,
+    sortBy,
+    statusFilter,
+    videosById,
+  ]);
+
   const columnWidth = (dimensions.width - GAP * (columnCount + 1)) / columnCount;
 
+  const { columns: renderedColumns, totalWidth: totalTableWidth } = useMemo(
+    () => resolveRenderedColumns(columnState, features, dimensions.width),
+    [columnState, dimensions.width, features],
+  );
+
+  useEffect(() => () => resizeCleanupRef.current?.(), []);
+
+  useEffect(() => {
+    if (gridViewMode !== 'list') setColumnMenu(null);
+    if (gridViewMode !== 'grid') setSortMenu(null);
+  }, [gridViewMode]);
+
+  useEffect(() => {
+    if (!groupByFolder) setFolderSortMenu(null);
+  }, [groupByFolder]);
+
+  const handleColumnSort = useCallback((col: RenderedListColumn) => {
+    if (!col.sortField) return;
+    if (col.sortField === 'folder' && groupByFolder) {
+      if (folderSortBy !== 'name') {
+        setFolderSortBy('name');
+        setFolderSortOrder('asc');
+      } else {
+        setFolderSortOrder(folderSortOrder === 'asc' ? 'desc' : 'asc');
+      }
+      return;
+    }
+    if (sortBy === col.sortField) {
+      setSortOrder(sortOrder === 'asc' ? 'desc' : 'asc');
+    } else {
+      setSortBy(col.sortField, col.defaultSortOrder ?? getDefaultSortOrder(col.sortField));
+    }
+  }, [folderSortBy, folderSortOrder, groupByFolder, setFolderSortBy, setFolderSortOrder, setSortBy, setSortOrder, sortBy, sortOrder]);
+
+  const handleColumnResizeStart = useCallback((col: RenderedListColumn, event: ReactPointerEvent<HTMLSpanElement>) => {
+    event.preventDefault();
+    event.stopPropagation();
+    resizeCleanupRef.current?.();
+    const startX = event.clientX;
+    const startWidth = col.width;
+    const storedWidth = latestColumnStateRef.current.widths[col.id] ?? col.defaultWidth;
+    const injectedSpare = Math.max(0, startWidth - storedWidth);
+    setResizingColId(col.id);
+
+    const onMove = (moveEvent: PointerEvent) => {
+      const rawTarget = startWidth + (moveEvent.clientX - startX);
+      // Do not persist auto-filled viewport spare back into stored Name width when shrinking inside the viewport.
+      const baseTarget = injectedSpare > 0 && rawTarget <= startWidth ? storedWidth : rawTarget;
+      const nextWidth = clampColumnWidth(col.id, baseTarget);
+      setColumnState((prev) => {
+        if (prev.widths[col.id] === nextWidth) return prev;
+        const next: ListColumnState = {
+          ...prev,
+          widths: { ...prev.widths, [col.id]: nextWidth },
+        };
+        latestColumnStateRef.current = next;
+        return next;
+      });
+    };
+
+    const stopResize = () => {
+      resizeCleanupRef.current = null;
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', stopResize);
+      window.removeEventListener('pointercancel', stopResize);
+      setResizingColId(null);
+      saveListColumnState(latestColumnStateRef.current);
+    };
+
+    resizeCleanupRef.current = stopResize;
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', stopResize);
+    window.addEventListener('pointercancel', stopResize);
+  }, []);
+
+  const handleColumnResizeReset = useCallback((col: RenderedListColumn, event: ReactMouseEvent<HTMLSpanElement>) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const prev = latestColumnStateRef.current;
+    const next: ListColumnState = {
+      ...prev,
+      widths: { ...prev.widths, [col.id]: col.defaultWidth },
+    };
+    latestColumnStateRef.current = next;
+    saveListColumnState(next);
+    setColumnState(next);
+  }, []);
+
+  const handleColumnResizeKeyDown = useCallback((col: RenderedListColumn, event: ReactKeyboardEvent<HTMLSpanElement>) => {
+    let targetWidth: number | null = null;
+    if (event.key === 'ArrowLeft') targetWidth = col.width - 16;
+    else if (event.key === 'ArrowRight') targetWidth = col.width + 16;
+    else if (event.key === 'Home' || event.key === 'Enter') targetWidth = col.defaultWidth;
+    if (targetWidth === null) return;
+
+    event.preventDefault();
+    event.stopPropagation();
+    const clamped = clampColumnWidth(col.id, targetWidth);
+    const prev = latestColumnStateRef.current;
+    if (prev.widths[col.id] === clamped && col.width === clamped) return;
+    const next: ListColumnState = {
+      ...prev,
+      widths: { ...prev.widths, [col.id]: clamped },
+    };
+    latestColumnStateRef.current = next;
+    saveListColumnState(next);
+    setColumnState(next);
+  }, []);
+
+  const toggleColumnMenuFromButton = useCallback(() => {
+    const rect = columnsBtnRef.current?.getBoundingClientRect();
+    setSortMenu(null);
+    setFolderSortMenu(null);
+    setColumnMenu((open) => (open || !rect ? null : { x: rect.right, y: rect.bottom + 4 }));
+  }, []);
+
+  const toggleSortMenu = useCallback(() => {
+    const rect = sortBtnRef.current?.getBoundingClientRect();
+    setColumnMenu(null);
+    setFolderSortMenu(null);
+    setSortMenu((open) => (open || !rect ? null : { x: rect.right, y: rect.bottom + 4 }));
+  }, []);
+
+  const toggleFolderSortMenu = useCallback(() => {
+    const rect = folderSortBtnRef.current?.getBoundingClientRect();
+    setColumnMenu(null);
+    setSortMenu(null);
+    setFolderSortMenu((open) => (open || !rect ? null : { x: rect.right, y: rect.bottom + 4 }));
+  }, []);
+
+  const sortMenuItems = useMemo<AppMenuItem[]>(() => [
+    { type: 'heading', key: 'sort-videos-heading', label: 'Sort videos by' },
+    ...getAvailableSortOptions(features, groupByFolder).map((field) => ({
+      type: 'item' as const,
+      key: `sort:${field}`,
+      label: getSortFieldLabel(field),
+      checked: sortBy === field,
+      radio: true,
+      onSelect: () => setSortBy(field, sortBy === field ? undefined : getDefaultSortOrder(field)),
+    })),
+    { type: 'separator', key: 'sep-sort-order' },
+    { type: 'item', key: 'sort-order:asc', label: 'Ascending', checked: sortOrder === 'asc', radio: true, onSelect: () => setSortOrder('asc') },
+    { type: 'item', key: 'sort-order:desc', label: 'Descending', checked: sortOrder === 'desc', radio: true, onSelect: () => setSortOrder('desc') },
+  ], [features, groupByFolder, setSortBy, setSortOrder, sortBy, sortOrder]);
+
+  const folderSortMenuItems = useMemo<AppMenuItem[]>(() => [
+    { type: 'heading', key: 'sort-folders-heading', label: 'Sort folders by' },
+    {
+      type: 'item',
+      key: 'folder-sort:name',
+      label: 'Folder name',
+      checked: folderSortBy === 'name',
+      radio: true,
+      onSelect: () => {
+        const switched = folderSortBy !== 'name';
+        setFolderSortBy('name');
+        if (switched) setFolderSortOrder('asc');
+      },
+    },
+    {
+      type: 'item',
+      key: 'folder-sort:size',
+      label: 'Folder size',
+      checked: folderSortBy === 'size',
+      radio: true,
+      onSelect: () => {
+        const switched = folderSortBy !== 'size';
+        setFolderSortBy('size');
+        if (switched) setFolderSortOrder('desc');
+      },
+    },
+    {
+      type: 'item',
+      key: 'folder-sort:unreviewed',
+      label: 'Unreviewed count',
+      checked: folderSortBy === 'unreviewed',
+      radio: true,
+      onSelect: () => {
+        const switched = folderSortBy !== 'unreviewed';
+        setFolderSortBy('unreviewed');
+        if (switched) setFolderSortOrder('desc');
+      },
+    },
+    { type: 'separator', key: 'sep-folder-order' },
+    { type: 'item', key: 'folder-order:asc', label: 'Ascending', checked: folderSortOrder === 'asc', radio: true, onSelect: () => setFolderSortOrder('asc') },
+    { type: 'item', key: 'folder-order:desc', label: 'Descending', checked: folderSortOrder === 'desc', radio: true, onSelect: () => setFolderSortOrder('desc') },
+  ], [folderSortBy, folderSortOrder, setFolderSortBy, setFolderSortOrder]);
+
+  const columnMenuItems = useMemo<AppMenuItem[]>(() => {
+    const toggleItems: AppMenuItem[] = LIST_COLUMNS
+      .filter((col) => isColumnAvailableForFeatures(col, features))
+      .map((col) => ({
+        type: 'item',
+        key: `col:${col.id}`,
+        label: col.label,
+        checked: col.locked || columnState.visible[col.id],
+        radio: false,
+        disabled: col.locked,
+        keepOpen: true,
+        onSelect: () => {
+          if (col.locked) return;
+          const prev = latestColumnStateRef.current;
+          const next: ListColumnState = {
+            ...prev,
+            visible: { ...prev.visible, [col.id]: !prev.visible[col.id] },
+          };
+          latestColumnStateRef.current = next;
+          saveListColumnState(next);
+          setColumnState(next);
+        },
+      }));
+
+    return [
+      ...toggleItems,
+      { type: 'separator', key: 'sep-reset-cols' },
+      {
+        type: 'item',
+        key: 'reset-cols',
+        label: 'Reset columns',
+        radio: false,
+        onSelect: () => {
+          const defaults = getDefaultListColumnState();
+          latestColumnStateRef.current = defaults;
+          saveListColumnState(defaults);
+          setColumnState(defaults);
+        },
+      },
+    ];
+  }, [columnState.visible, features]);
+
   const handleScroll = useCallback((event: ReactUIEvent<HTMLDivElement>) => {
-    persistedGridScroll = { directory, offset: event.currentTarget.scrollTop };
-  }, [directory]);
+    const scroller = event.currentTarget;
+    persistedGridScroll = { directory, viewMode: gridViewMode, offset: scroller.scrollTop };
+    if (gridViewMode === 'list' && listHeaderRef.current) {
+      listHeaderRef.current.scrollLeft = scroller.scrollLeft;
+    }
+  }, [directory, gridViewMode]);
 
   const handleRowsRendered = useCallback((visibleRows: { startIndex: number; stopIndex: number }) => {
     visibleRowsRef.current = visibleRows;
@@ -847,9 +1483,9 @@ export default function GridMode({ onReviewFolder, onRegenerateThumbnails }: Gri
     ));
     if (rowIndex < 0 || !listRef.current) return;
     listRef.current.scrollToRow({ index: rowIndex, align: 'start' });
-    persistedGridScroll = { directory, offset: getRowTop(rowIndex) };
+    persistedGridScroll = { directory, viewMode: gridViewMode, offset: getRowTop(rowIndex) };
     useStore.setState({ gridFolderJump: null });
-  }, [directory, getRowTop, gridActive, gridFolderJump, headerIndexes, rows, videosById]);
+  }, [directory, getRowTop, gridActive, gridFolderJump, gridViewMode, headerIndexes, rows, videosById]);
 
   const gridVideoJump = useStore((s) => s.gridVideoJump);
   useEffect(() => {
@@ -865,17 +1501,25 @@ export default function GridMode({ onReviewFolder, onRegenerateThumbnails }: Gri
     const currentStart = visibleRowsRef.current.startIndex;
     const nextHeaderIndex = headerIndexes.find((index) => index > currentStart) ?? headerIndexes[0];
     listRef.current?.scrollToRow({ index: nextHeaderIndex, align: 'start', behavior: 'smooth' });
-    persistedGridScroll = { directory, offset: getRowTop(nextHeaderIndex) };
-  }, [directory, getRowTop, headerIndexes]);
+    persistedGridScroll = { directory, viewMode: gridViewMode, offset: getRowTop(nextHeaderIndex) };
+  }, [directory, getRowTop, gridViewMode, headerIndexes]);
 
   const itemData = useMemo<GridRowData>(() => ({
     rows,
     videosById,
     folderSizeByPath,
     filteredFolderSizeByPath,
+    viewMode: gridViewMode,
+    groupByFolder,
+    directories,
+    hasHeaders: headerIndexes.length > 0,
+    listColumns: renderedColumns,
+    listTableWidth: totalTableWidth,
+    viewportWidth: dimensions.width,
     columnWidth,
     cardHeight,
     selectedIds,
+    focusedVideoId,
     isSelectionMode,
     handleCardClick,
     handleCardPlay,
@@ -890,9 +1534,17 @@ export default function GridMode({ onReviewFolder, onRegenerateThumbnails }: Gri
     videosById,
     folderSizeByPath,
     filteredFolderSizeByPath,
+    gridViewMode,
+    groupByFolder,
+    directories,
+    headerIndexes.length,
+    renderedColumns,
+    totalTableWidth,
+    dimensions.width,
     columnWidth,
     cardHeight,
     selectedIds,
+    focusedVideoId,
     isSelectionMode,
     handleCardClick,
     handleCardPlay,
@@ -919,6 +1571,11 @@ export default function GridMode({ onReviewFolder, onRegenerateThumbnails }: Gri
     selectionVersionRef.current += 1;
   }
 
+  if (lastColumnsRef.current !== renderedColumns) {
+    lastColumnsRef.current = renderedColumns;
+    listColumnsVersionRef.current += 1;
+  }
+
   gridRowRuntimeOwner = runtimeOwnerRef.current;
   gridRowRuntime = itemData;
 
@@ -933,11 +1590,16 @@ export default function GridMode({ onReviewFolder, onRegenerateThumbnails }: Gri
   }, [itemData]);
 
   const rowRenderSignals = useMemo<GridRowRenderSignals>(() => ({
+    viewMode: gridViewMode,
     cardHeight,
     columnWidth,
+    listColumnsVersion: listColumnsVersionRef.current,
+    listTableWidth: totalTableWidth,
+    viewportWidth: dimensions.width,
+    focusedVideoId,
     rowContentVersion: rowContentVersionRef.current,
     selectionVersion: selectionVersionRef.current,
-  }), [activeVideos, cardHeight, columnWidth, rows, selectedIds]);
+  }), [activeVideos, cardHeight, columnWidth, dimensions.width, focusedVideoId, gridViewMode, renderedColumns, rows, selectedIds, totalTableWidth]);
 
   const contextMenuVideo = contextMenu?.kind === 'video' && contextMenu.videoId
     ? videosById.get(contextMenu.videoId) ?? null
@@ -1000,52 +1662,286 @@ export default function GridMode({ onReviewFolder, onRegenerateThumbnails }: Gri
     });
   }, [contextMenuVideo, handleCardPlay, handleCopyPath, onRegenerateThumbnails, resetEverything, setVideoStatusesBatch]);
 
+  const listHeight = Math.max(
+    0,
+    dimensions.height - (gridViewMode === 'list' && activeFilteredVideos.length > 0 ? LIST_COLUMNS_BAR_HEIGHT : 0),
+  );
+
   return (
-    <div className="grid-mode" ref={containerRef} tabIndex={-1}>
-      <div className="grid-toolbar">
-        <span className="grid-result-count">
-          {searchQuery.trim()
-            ? `${activeFilteredVideos.length} of ${activeVideos.length} videos`
-            : `${activeFilteredVideos.length} ${activeFilteredVideos.length === 1 ? 'video' : 'videos'}`}
-        </span>
-        <label className="grid-search-field">
-          <Search size={15} aria-hidden="true" />
-          <input
-            ref={searchInputRef}
-            type="search"
-            aria-label="Search videos"
-            value={searchQuery}
-            onChange={(event) => setSearchQuery(event.target.value)}
-            placeholder="Search filename or path"
-          />
-          {searchQuery && (
-            <button type="button" onClick={() => setSearchQuery('')} title="Clear search" aria-label="Clear search">
-              <X size={14} />
+    <div
+      className="grid-mode"
+      ref={containerRef}
+      tabIndex={-1}
+      aria-activedescendant={focusedVideoId ? `grid-item-${focusedVideoId}` : undefined}
+    >
+      <div className="grid-header-bar">
+        <div className="grid-header-left">
+          <label className="grid-search-field">
+            <Search size={14} aria-hidden="true" />
+            <input
+              ref={searchInputRef}
+              type="search"
+              aria-label="Search videos"
+              value={searchQuery}
+              onChange={(event) => setSearchQuery(event.target.value)}
+              placeholder="Search filename or path"
+            />
+            {searchQuery && (
+              <button type="button" onClick={() => setSearchQuery('')} title="Clear search" aria-label="Clear search">
+                <X size={14} />
+              </button>
+            )}
+          </label>
+          <span className="grid-result-count">
+            {filtersActive
+              ? `${activeFilteredVideos.length.toLocaleString()} of ${activeVideos.length.toLocaleString()} videos`
+              : `${activeFilteredVideos.length.toLocaleString()} ${activeFilteredVideos.length === 1 ? 'video' : 'videos'}`}
+          </span>
+          {filtersActive && (
+            <button
+              type="button"
+              className="grid-clear-filters-btn"
+              onClick={clearFilters}
+              title="Clear all filters and search"
+              aria-label="Clear all filters"
+            >
+              <X size={12} aria-hidden="true" />
+              <span>Clear</span>
             </button>
           )}
-        </label>
-      </div>
-      {activeFilteredVideos.length === 0 ? (
-        <div className="grid-empty">
-          <p>{searchQuery.trim() ? 'No videos match your search.' : 'No videos match your current filters.'}</p>
-          {searchQuery.trim() && (
-            <button type="button" className="btn btn-outline" onClick={() => setSearchQuery('')}>Clear search</button>
-          )}
         </div>
-      ) : (
-        <List
-          listRef={listRef}
-          className="grid-list"
-          rowCount={rows.length}
-          rowComponent={Row}
-          rowHeight={getItemSize}
-          rowProps={rowRenderSignals}
-          overscanCount={2}
-          onRowsRendered={handleRowsRendered}
-          onScroll={handleScroll}
-          style={{ height: dimensions.height, width: dimensions.width, paddingTop: 44 }}
-        />
-      )}
+        <div className="grid-header-controls">
+          <div
+            className={groupByFolder ? 'grid-folder-group' : 'grid-folder-group-collapsed'}
+            role={groupByFolder ? 'group' : undefined}
+            aria-label={groupByFolder ? 'Folder grouping and sort' : undefined}
+          >
+            <button
+              type="button"
+              className={groupByFolder ? 'grid-folder-toggle' : 'grid-columns-btn grid-group-btn'}
+              onClick={() => setGroupByFolder(!groupByFolder)}
+              aria-label="Group by folder"
+              aria-pressed={groupByFolder}
+              title={groupByFolder ? 'Grouped by folder (click for flat list)' : 'Group by folder'}
+            >
+              <FolderOpen size={14} aria-hidden="true" />
+              {!groupByFolder && <span>Group</span>}
+            </button>
+            {groupByFolder && (
+              <>
+                <button
+                  ref={folderSortBtnRef}
+                  type="button"
+                  className={`grid-sort-trigger grid-folder-sort-trigger${folderSortMenu ? ' active' : ''}`}
+                  onClick={toggleFolderSortMenu}
+                  aria-label={`Sort folders, currently ${FOLDER_SORT_LABELS[folderSortBy]}`}
+                  aria-haspopup="menu"
+                  aria-expanded={folderSortMenu !== null}
+                  title={`Folders sorted by ${FOLDER_SORT_LABELS[folderSortBy]} (${folderSortOrder === 'asc' ? 'ascending' : 'descending'})`}
+                >
+                  <span className="grid-folder-sort-prefix">Folders:</span>
+                  <span>{FOLDER_SORT_LABELS[folderSortBy]}</span>
+                  <ChevronDown size={12} aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  className="grid-sort-dir-btn"
+                  onClick={() => setFolderSortOrder(folderSortOrder === 'asc' ? 'desc' : 'asc')}
+                  title={folderSortOrder === 'asc' ? 'Folders ascending (click for descending)' : 'Folders descending (click for ascending)'}
+                  aria-label={`Folder sort direction: ${folderSortOrder === 'asc' ? 'ascending' : 'descending'}`}
+                >
+                  {folderSortOrder === 'asc' ? <ArrowUp size={13} aria-hidden="true" /> : <ArrowDown size={13} aria-hidden="true" />}
+                </button>
+              </>
+            )}
+          </div>
+          {gridViewMode === 'grid' && (
+            <div className="grid-sort-group" role="group" aria-label="Video sort controls">
+              <button
+                ref={sortBtnRef}
+                type="button"
+                className={`grid-sort-trigger grid-video-sort-trigger${sortMenu ? ' active' : ''}`}
+                onClick={toggleSortMenu}
+                aria-label={`Sort videos, currently ${getSortFieldLabel(sortBy)}`}
+                aria-haspopup="menu"
+                aria-expanded={sortMenu !== null}
+                title={`Videos sorted by ${getSortFieldLabel(sortBy)} (${sortOrder === 'asc' ? 'ascending' : 'descending'})`}
+              >
+                <ArrowUpDown size={13} aria-hidden="true" />
+                <span>{getSortFieldLabel(sortBy)}</span>
+                <ChevronDown size={12} aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                className="grid-sort-dir-btn"
+                onClick={() => setSortOrder(sortOrder === 'asc' ? 'desc' : 'asc')}
+                title={sortOrder === 'asc' ? 'Ascending (click for descending)' : 'Descending (click for ascending)'}
+                aria-label={`Sort direction: ${sortOrder === 'asc' ? 'ascending' : 'descending'}`}
+              >
+                {sortOrder === 'asc' ? <ArrowUp size={13} aria-hidden="true" /> : <ArrowDown size={13} aria-hidden="true" />}
+              </button>
+            </div>
+          )}
+          {gridViewMode === 'grid' ? (
+            <div className="grid-card-size" title={`Card size ${Math.round(cardScale * 100)}%`}>
+              <Maximize2 size={13} aria-hidden="true" className="grid-card-size-icon" />
+              <div
+                className="range-slider grid-card-size-shell"
+                style={getRangeTrackStyle(0.6, 2, 0.6, cardScale)}
+              >
+                <input
+                  type="range"
+                  aria-label="Card size"
+                  aria-valuetext={`${Math.round(cardScale * 100)}%`}
+                  className="range-input"
+                  min={0.6}
+                  max={2}
+                  step={0.1}
+                  value={cardScale}
+                  onChange={(event) => setCardScale(Number(event.target.value))}
+                />
+              </div>
+              <span className="grid-card-size-value">{Math.round(cardScale * 100)}%</span>
+            </div>
+          ) : (
+            <button
+              ref={columnsBtnRef}
+              type="button"
+              className={`grid-columns-btn${columnMenu ? ' active' : ''}`}
+              onClick={toggleColumnMenuFromButton}
+              aria-label="Choose columns"
+              aria-haspopup="menu"
+              aria-expanded={columnMenu !== null}
+              title="Choose columns"
+            >
+              <SlidersHorizontal size={14} />
+              <span>Columns</span>
+            </button>
+          )}
+          <div role="group" className="grid-view-toggle" aria-label="View mode">
+            <button
+              type="button"
+              className={`grid-view-btn${gridViewMode === 'grid' ? ' active' : ''}`}
+              onClick={() => handleChangeViewMode('grid')}
+              aria-label="Grid view"
+              aria-pressed={gridViewMode === 'grid'}
+              title="Grid view"
+            >
+              <Grid3X3 size={14} />
+            </button>
+            <button
+              type="button"
+              className={`grid-view-btn${gridViewMode === 'list' ? ' active' : ''}`}
+              onClick={() => handleChangeViewMode('list')}
+              aria-label="List view"
+              aria-pressed={gridViewMode === 'list'}
+              title="List view"
+            >
+              <ListIcon size={14} />
+            </button>
+          </div>
+        </div>
+      </div>
+      <div className="grid-list-shell" ref={listShellRef}>
+        {activeFilteredVideos.length === 0 ? (
+          <div className="grid-empty">
+            <p>{searchQuery.trim() && !nonSearchFiltersActive ? 'No videos match your search.' : 'No videos match your current filters.'}</p>
+            {searchQuery.trim() && !nonSearchFiltersActive ? (
+              <button type="button" className="btn btn-outline" onClick={() => setSearchQuery('')}>Clear search</button>
+            ) : (
+              filtersActive && <button type="button" className="btn btn-outline" onClick={clearFilters}>Clear all filters</button>
+            )}
+          </div>
+        ) : (
+          <>
+            {gridViewMode === 'list' && (
+              <div
+                ref={listHeaderRef}
+                className="grid-list-columns"
+                role="table"
+                aria-label="Video list columns"
+                onContextMenu={(event) => {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  setColumnMenu({ x: event.clientX, y: event.clientY });
+                }}
+              >
+                <div
+                  role="row"
+                  className="grid-list-columns-inner"
+                  style={{ width: totalTableWidth + LIST_SCROLLBAR_GUTTER, minWidth: '100%' }}
+                >
+                  {renderedColumns.map((col) => {
+                    const isFolderGroupSort = col.sortField === 'folder' && groupByFolder;
+                    const isSorted = isFolderGroupSort
+                      ? folderSortBy === 'name'
+                      : Boolean(col.sortField && sortBy === col.sortField);
+                    const activeOrder = isFolderGroupSort ? folderSortOrder : sortOrder;
+                    const ariaSort = col.sortField
+                      ? (isSorted ? (activeOrder === 'asc' ? 'ascending' : 'descending') : 'none')
+                      : undefined;
+                    return (
+                      <div
+                        key={col.id}
+                        role="columnheader"
+                        aria-label={col.label}
+                        aria-sort={ariaSort}
+                        className={`list-col-header${col.align === 'right' ? ' list-col-right' : col.align === 'center' ? ' list-col-center' : ''}${isSorted ? ' list-col-sorted' : ''}${resizingColId === col.id ? ' list-col-resizing' : ''}`}
+                        style={{ width: col.width, flex: '0 0 auto' }}
+                      >
+                        {col.sortField ? (
+                          <button
+                            type="button"
+                            className="list-col-sort-btn"
+                            onClick={() => handleColumnSort(col)}
+                            title={isFolderGroupSort ? `Sort folders by ${col.label}` : `Sort by ${col.label}`}
+                          >
+                            <span className="list-col-label">{col.label}</span>
+                            {isSorted && (
+                              activeOrder === 'asc'
+                                ? <ArrowUp size={11} className="list-col-sort-icon" aria-hidden="true" />
+                                : <ArrowDown size={11} className="list-col-sort-icon" aria-hidden="true" />
+                            )}
+                          </button>
+                        ) : (
+                          <span className="list-col-static-label">{col.label}</span>
+                        )}
+                        <span
+                          role="separator"
+                          tabIndex={0}
+                          aria-orientation="vertical"
+                          aria-label={`Resize ${col.label} column`}
+                          aria-valuemin={col.minWidth}
+                          aria-valuemax={col.maxWidth}
+                          aria-valuenow={col.width}
+                          className="list-col-resizer"
+                          onPointerDown={(event) => handleColumnResizeStart(col, event)}
+                          onKeyDown={(event) => handleColumnResizeKeyDown(col, event)}
+                          onClick={(event) => event.stopPropagation()}
+                          onDoubleClick={(event) => handleColumnResizeReset(col, event)}
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+            <List
+              key={gridViewMode}
+              listRef={listRef}
+              className={gridViewMode === 'list' ? 'grid-list grid-list-mode' : 'grid-list'}
+              rowCount={rows.length}
+              rowComponent={Row}
+              rowHeight={getItemSize}
+              rowProps={rowRenderSignals}
+              overscanCount={gridViewMode === 'list' ? 8 : 2}
+              onRowsRendered={handleRowsRendered}
+              onScroll={handleScroll}
+              style={{ height: listHeight, width: dimensions.width }}
+            />
+          </>
+        )}
+      </div>
 
       {headerIndexes.length > 1 && (
         <button className="grid-next-folder-btn" onClick={handleNextFolder} title="Go to next folder" aria-label="Go to next folder">
@@ -1057,6 +1953,20 @@ export default function GridMode({ onReviewFolder, onRegenerateThumbnails }: Gri
         <div className="grid-batch-bar">
           <div className="grid-batch-count">{selectedIds.size} selected</div>
           <div className="grid-batch-actions">
+            {selectedIds.size === 2 && onCompareVideos && (
+              <button
+                type="button"
+                className="btn btn-ghost grid-batch-btn grid-batch-compare"
+                onClick={() => {
+                  const pair = filteredVideoIds.filter((id) => selectedIds.has(id));
+                  if (pair.length === 2) onCompareVideos([pair[0]!, pair[1]!]);
+                }}
+                title="Compare the 2 selected videos side by side"
+              >
+                <Columns2 size={14} />
+                Compare 2
+              </button>
+            )}
             <button className="btn btn-ghost grid-batch-btn grid-batch-keep" onClick={() => handleBatchStatus('keep')}>
               <Check size={14} />
               Keep
@@ -1102,6 +2012,48 @@ export default function GridMode({ onReviewFolder, onRegenerateThumbnails }: Gri
           onClose={() => setContextMenu(null)}
         />
       )}
+
+      {columnMenu && (
+        <AppMenu
+          x={columnMenu.x}
+          y={columnMenu.y}
+          label="List columns"
+          items={columnMenuItems}
+          keepOpenWithin=".grid-columns-btn"
+          onClose={(refocus) => {
+            setColumnMenu(null);
+            if (refocus) columnsBtnRef.current?.focus();
+          }}
+        />
+      )}
+
+      {sortMenu && (
+        <AppMenu
+          x={sortMenu.x}
+          y={sortMenu.y}
+          label="Sort videos"
+          items={sortMenuItems}
+          keepOpenWithin=".grid-video-sort-trigger"
+          onClose={(refocus) => {
+            setSortMenu(null);
+            if (refocus) sortBtnRef.current?.focus();
+          }}
+        />
+      )}
+
+      {folderSortMenu && (
+        <AppMenu
+          x={folderSortMenu.x}
+          y={folderSortMenu.y}
+          label="Sort folders"
+          items={folderSortMenuItems}
+          keepOpenWithin=".grid-folder-sort-trigger"
+          onClose={(refocus) => {
+            setFolderSortMenu(null);
+            if (refocus) folderSortBtnRef.current?.focus();
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -1109,6 +2061,7 @@ export default function GridMode({ onReviewFolder, onRegenerateThumbnails }: Gri
 export const __test__ = {
   sameVideoIdOrder,
   buildGridRows,
+  moveGridFocus,
   getLastSelectedIdInOrder,
   getRangeAnchorIdForSelection,
   hasActiveRowRuntime: () => gridRowRuntime !== null,

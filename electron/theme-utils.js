@@ -6,7 +6,7 @@ function normalizeColorTheme(value) {
 }
 
 function getThemeBackgroundColor(value) {
-  return normalizeColorTheme(value) === 'light' ? '#e6e7ec' : '#08080d';
+  return normalizeColorTheme(value) === 'light' ? '#f1f2f6' : '#08080d';
 }
 
 // Must match the title bar height in src/components/TitleBar.css.
@@ -30,8 +30,8 @@ function supportsMica(release) {
 function getTitleBarOverlay(value, mica = false) {
   const light = normalizeColorTheme(value) === 'light';
   return {
-    color: mica ? '#00000000' : light ? '#f8f8fa' : '#100f1c',
-    symbolColor: light ? '#211e31' : '#e8e6f5',
+    color: mica ? '#00000000' : light ? '#ffffff' : '#100f1c',
+    symbolColor: light ? '#171526' : '#e8e6f5',
     height: TITLE_BAR_HEIGHT,
   };
 }

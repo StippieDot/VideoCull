@@ -7,11 +7,11 @@
   background: var(--bg-control);
   border: 1px solid var(--border);
   border-radius: 6px;
-  color: var(--text-primary, #e2e8f0);
+  color: var(--text-primary);
   font-size: 12px;
   font-family: inherit;
   cursor: pointer;
-  transition: border-color 0.15s, background 0.15s, box-shadow 0.15s;
+  transition: border-color var(--transition), background var(--transition), box-shadow var(--transition);
   position: relative;
   text-align: center;
   justify-content: center;
@@ -24,8 +24,8 @@
 
 .keybind-input:focus {
   outline: none;
-  border-color: var(--accent, #a78bfa);
-  box-shadow: 0 0 0 2px rgba(167, 139, 250, 0.2);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-dim);
 }
 
 .keybind-input kbd {
@@ -40,32 +40,27 @@
 
 /* Recording state */
 .keybind-input.keybind-recording {
-  border-color: var(--accent, #a78bfa);
+  border-color: var(--accent);
   background: var(--accent-dim);
-  animation: keybind-pulse 1s ease-in-out infinite;
-}
-
-@keyframes keybind-pulse {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(167, 139, 250, 0.4); }
-  50%       { box-shadow: 0 0 0 4px rgba(167, 139, 250, 0); }
+  box-shadow: 0 0 0 2px var(--accent-dim);
 }
 
 .keybind-recording-label {
   font-size: 11px;
-  color: var(--accent, #a78bfa);
-  font-style: italic;
+  color: var(--accent);
+  font-weight: 500;
   white-space: nowrap;
 }
 
 /* Conflict state */
 .keybind-input.keybind-conflict {
-  border-color: rgba(251, 146, 60, 0.6);
+  border-color: color-mix(in srgb, var(--color-skip) 65%, transparent);
 }
 
 .keybind-conflict-dot {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #fb923c;
+  background: var(--color-skip);
   flex-shrink: 0;
 }

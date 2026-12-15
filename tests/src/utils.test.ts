@@ -24,11 +24,13 @@ import { makeVideo } from '../helpers/videoFactory';
 
 test('folder labels are relative to the loaded folder, also when that is a drive root', () => {
   const label = (path: string, roots: string[]) => getFolderLabel(makeVideo('x', { path }), roots);
-  expect(label('P:\\AI\\Trips\\x.mp4', ['P:\\'])).toBe('AI\\Trips');
+  expect(label('P:\\AI\\Trips\\x.mp4', ['P:\\'])).toBe('AI / Trips');
   expect(label('P:\\x.mp4', ['P:\\'])).toBe('Root');
   expect(label('D:\\Media\\Trips\\x.mp4', ['D:\\Media'])).toBe('Trips');
   expect(label('D:\\Media\\Trips\\x.mp4', ['D:\\Media', 'P:\\'])).toBe('Media / Trips');
+  expect(label('D:\\Media\\Trips\\Day1\\x.mp4', ['D:\\Media', 'P:\\'])).toBe('Media / Trips / Day1');
   expect(label('P:\\Clips\\x.mp4', ['D:\\Media', 'P:\\'])).toBe('P: / Clips');
+  expect(label('C:\\videos\\subfolder\\x.mp4', ['C:\\', 'P:\\'])).toBe('C: / videos / subfolder');
 });
 
 test('format helpers produce user-facing strings for common values', () => {

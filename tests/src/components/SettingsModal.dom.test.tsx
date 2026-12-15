@@ -559,4 +559,66 @@ describe('SettingsModal integration behavior', () => {
     expect(electronAPI.saveConfig).not.toHaveBeenCalled();
     expect(useStore.getState().isSettingsModalOpen).toBe(true);
   });
+
+  test('searches settings across tabs, jumps to matching tab, and clears search with Escape', async () => {
+    render(<SettingsModal initialTab="general" />);
+
+    const searchInput = screen.getByRole('searchbox', { name: /search settings/i });
+    await userEvent.type(searchInput, 'checkpoint');
+
+    expect(await screen.findByText(/1 matching setting/i)).toBeTruthy();
+    const hit = screen.getByRole('button', { name: /checkpoints/i });
+    expect(hit.textContent).toContain('Duplicates');
+
+    // Escape clears search without closing the Preferences dialog; a second Escape closes it.
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect((searchInput as HTMLInputElement).value).toBe('');
+    expect(useStore.getState().isSettingsModalOpen).toBe(true);
+
+    await userEvent.type(searchInput, 'checkpoint');
+    await userEvent.click(screen.getByRole('button', { name: /checkpoints/i }));
+
+    expect((screen.getByRole('searchbox', { name: /search settings/i }) as HTMLInputElement).value).toBe('');
+    expect(await screen.findByRole('spinbutton', { name: /checkpoint interval/i })).toBeTruthy();
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(useStore.getState().isSettingsModalOpen).toBe(false);
+  });
+
+  test('closes Preferences on Escape when search contains only spaces', async () => {
+    render(<SettingsModal initialTab="general" />);
+
+    const searchInput = screen.getByRole('searchbox', { name: /search settings/i });
+    await userEvent.type(searchInput, '   ');
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(useStore.getState().isSettingsModalOpen).toBe(false);
+  });
+
+  test('lets similarity inputs clear cleanly without firing a false low-similarity warning', async () => {
+    render(<SettingsModal initialTab="duplicates" />);
+
+    const simInput = screen.getByRole('spinbutton', { name: /similarity/i }) as HTMLInputElement;
+    expect(screen.queryByText(/unrelated videos start to match/i)).toBeNull();
+    await userEvent.clear(simInput);
+    expect(simInput.value).toBe('');
+    expect(screen.queryByText(/unrelated videos start to match/i)).toBeNull();
+    fireEvent.blur(simInput);
+    expect(simInput.value).toBe('90');
+  });
+
+  test('prevents saving an inverted custom sampling window', async () => {
+    render(<SettingsModal initialTab="duplicates" />);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Advanced' }));
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: /sampling window/i }), 'custom');
+    const startInput = screen.getByRole('spinbutton', { name: 'Custom sampling window' }) as HTMLInputElement;
+    const endInput = screen.getByRole('spinbutton', { name: 'Custom sampling window end' }) as HTMLInputElement;
+    fireEvent.change(startInput, { target: { value: '90' } });
+    fireEvent.blur(startInput);
+    fireEvent.change(endInput, { target: { value: '10' } });
+    await userEvent.click(screen.getByRole('button', { name: 'Save Preferences' }));
+
+    expect(useStore.getState().settings.duplicates.customStartPercent).toBe(5);
+    expect(useStore.getState().settings.duplicates.customEndPercent).toBe(10);
+  });
 });
