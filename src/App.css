@@ -369,3 +369,12 @@
   cursor: pointer;
 }
 
+:root[data-theme='light'] .shortcuts-box {
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-sm);
+}
+
+:root[data-theme='light'] .shortcuts-keys:not(.shortcuts-keys-fixed) kbd {
+  background: var(--bg-surface);
+}
+

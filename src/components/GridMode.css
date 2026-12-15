@@ -707,3 +707,7 @@
   color: var(--accent);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 32%, transparent);
 }
+
+:root[data-theme='light'] .grid-list-columns {
+  background: var(--bg-sidebar);
+}

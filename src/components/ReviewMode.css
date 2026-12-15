@@ -914,3 +914,11 @@
     color: #ffffff;
   }
 }
+
+:root[data-theme='light'] .review-counter-progress::before {
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
+}
+
+:root[data-theme='light'] .review-action-btn {
+  box-shadow: var(--shadow-sm);
+}

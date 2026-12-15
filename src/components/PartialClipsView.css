@@ -192,3 +192,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+:root[data-theme='light'] .partial-clip-card {
+  box-shadow: var(--shadow-sm);
+}

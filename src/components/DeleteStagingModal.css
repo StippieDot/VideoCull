@@ -244,3 +244,12 @@
   gap: 8px;
   padding-top: 4px;
 }
+
+:root[data-theme='light'] .delete-staging-search:not(:focus-within),
+:root[data-theme='light'] .delete-staging-list {
+  background: var(--bg-surface);
+}
+
+:root[data-theme='light'] .delete-staging-group-header {
+  background: var(--bg-secondary);
+}

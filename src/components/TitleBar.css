@@ -431,3 +431,7 @@
     opacity: 0.5;
   }
 }
+
+:root[data-theme='light'] .title-bar-status-pill {
+  background: var(--bg-secondary);
+}

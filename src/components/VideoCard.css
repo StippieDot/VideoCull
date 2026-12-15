@@ -376,3 +376,7 @@
   color: var(--text-primary);
   border-color: var(--border-strong);
 }
+
+:root[data-theme='light'] .badge-skipped {
+  color: #ffffff;
+}

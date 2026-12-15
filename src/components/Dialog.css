@@ -65,3 +65,7 @@
   background: var(--bg-hover-danger);
   color: var(--color-delete);
 }
+
+:root[data-theme='light'] .dialog-header {
+  background: var(--bg-sidebar);
+}

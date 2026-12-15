@@ -1565,3 +1565,27 @@
   background: var(--bg-elevated);
   border-color: var(--border-hover);
 }
+
+:root[data-theme='light'] .sidebar-header-actions {
+  background: var(--bg-surface);
+  box-shadow: 0 1px 2px rgba(24, 22, 42, 0.05);
+}
+
+:root[data-theme='light'] .status-filter-grid {
+  background: var(--bg-secondary);
+}
+
+:root[data-theme='light'] .stat-item:not(.stat-active) {
+  box-shadow: 0 1px 2px rgba(24, 22, 42, 0.05);
+}
+
+:root[data-theme='light'] .stat-active {
+  box-shadow: 0 1px 3px rgba(24, 22, 42, 0.08);
+}
+
+:root[data-theme='light'] .session-switcher:not(:hover):not([aria-expanded="true"]),
+:root[data-theme='light'] .session-recents-btn:not(:hover):not(.active),
+:root[data-theme='light'] .session-subfolders-toggle:not(:hover) {
+  background: var(--bg-surface);
+  box-shadow: 0 1px 2px rgba(24, 22, 42, 0.05);
+}

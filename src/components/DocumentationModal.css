@@ -583,3 +583,13 @@
     display: none;
   }
 }
+
+:root[data-theme='light'] .documentation-nav {
+  background: var(--bg-sidebar);
+}
+
+:root[data-theme='light'] .documentation-search:not(:focus-within),
+:root[data-theme='light'] .documentation-mobile-picker:not(:focus-within),
+:root[data-theme='light'] .documentation-action-btn:not(:hover) {
+  background: var(--bg-surface);
+}

@@ -243,3 +243,16 @@
   font-size: 11px;
   flex-shrink: 0;
 }
+
+:root[data-theme='light'] .empty-icon {
+  background: linear-gradient(145deg, #ffffff 0%, color-mix(in srgb, var(--accent) 11%, #ffffff) 100%);
+  box-shadow: 0 8px 28px color-mix(in srgb, var(--accent) 18%, transparent), 0 1px 3px rgba(20, 18, 40, 0.08);
+}
+
+:root[data-theme='light'] .empty-title {
+  background: none;
+  background-clip: border-box;
+  -webkit-background-clip: border-box;
+  -webkit-text-fill-color: currentColor;
+  color: var(--text-primary);
+}
