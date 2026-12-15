@@ -87,7 +87,11 @@ function VideoListRow({
 
   const renderCell = (col: RenderedListColumn) => {
     const cellStyle = { width: col.width, flex: '0 0 auto' as const };
-    const alignClass = col.align === 'right' ? ' list-cell-right' : '';
+    const alignClass = col.align === 'right'
+      ? ' list-cell-right'
+      : col.align === 'center'
+        ? ' list-cell-center'
+        : '';
 
     switch (col.id) {
       case 'name':
@@ -241,30 +245,34 @@ function VideoListRow({
         );
       }
 
+      case 'favorite':
+        return (
+          <div key={col.id} className={`list-cell list-cell-favorite${alignClass}`} style={cellStyle}>
+            <button
+              type="button"
+              className={`list-row-fav${video.favorite ? ' active' : ''}`}
+              onClick={(event) => {
+                event.stopPropagation();
+                toggleFavorite(video.id);
+              }}
+              aria-label={video.favorite ? 'Remove favorite' : 'Favorite video'}
+              title={video.favorite ? 'Remove favorite' : 'Favorite'}
+            >
+              <Heart size={13} fill={video.favorite ? 'currentColor' : 'none'} />
+            </button>
+          </div>
+        );
+
       case 'rating':
         return (
           <div key={col.id} className={`list-cell list-cell-rating${alignClass}`} style={cellStyle}>
-            {features.favorites && (
-              <button
-                type="button"
-                className={`list-row-fav${video.favorite ? ' active' : ''}`}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  toggleFavorite(video.id);
-                }}
-                aria-label={video.favorite ? 'Remove favorite' : 'Favorite video'}
-                title={video.favorite ? 'Remove favorite' : 'Favorite'}
-              >
-                <Heart size={13} fill={video.favorite ? 'currentColor' : 'none'} />
-              </button>
-            )}
-            {features.ratings && video.rating > 0 ? (
+            {video.rating > 0 ? (
               <span className="list-row-rating" title={`Rated ${video.rating}/5`}>
                 <Star size={11} fill="currentColor" />
                 {video.rating}
               </span>
             ) : (
-              !features.favorites && <span className="list-cell-muted">--</span>
+              <span className="list-cell-muted">--</span>
             )}
           </div>
         );

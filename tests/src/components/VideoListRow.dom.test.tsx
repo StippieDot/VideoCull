@@ -84,6 +84,8 @@ describe('VideoListRow', () => {
     expect(screen.getByText('60fps')).toBeTruthy();
     expect(screen.getByText('4.50 Mbps')).toBeTruthy();
     expect(screen.getByText('MP4')).toBeTruthy();
+    expect(document.querySelector('.list-cell-favorite .list-row-fav')).toBeTruthy();
+    expect(document.querySelector('.list-cell-rating .list-row-fav')).toBeNull();
     expect(screen.getByText('4')).toBeTruthy();
 
     await userEvent.click(screen.getByRole('button', { name: 'Mark as Delete' }));
@@ -138,6 +140,10 @@ describe('VideoListRow', () => {
     );
 
     expect(screen.getByText('Offline')).toBeTruthy();
+    // Unrated video renders '--' in Rating cell rather than a heart icon.
+    const ratingCell = document.querySelector('.list-cell-rating');
+    expect(ratingCell?.textContent).toBe('--');
+    expect(ratingCell?.querySelector('.list-row-fav')).toBeNull();
     const row = document.querySelector('.video-list-row')!;
     expect(row.getAttribute('draggable')).toBe('false');
     fireEvent.dragStart(row);

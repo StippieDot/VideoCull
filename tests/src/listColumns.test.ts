@@ -41,7 +41,7 @@ describe('listColumns & Details sorting', () => {
 
   test('persists, clamps, and resolves wide vs narrow column layouts', () => {
     expect(clampColumnWidth('name', 10)).toBe(150);
-    expect(clampColumnWidth('name', 9999)).toBe(700);
+    expect(clampColumnWidth('name', 9999)).toBe(2400);
 
     const custom = getDefaultListColumnState();
     custom.visible.folder = true;
@@ -71,9 +71,13 @@ describe('listColumns & Details sorting', () => {
       fps: true,
       bitrate: false,
       type: false,
+      favorite: true,
       rating: true,
       actions: true,
     });
+    expect(defaults.widths.duration).toBeGreaterThanOrEqual(90);
+    expect(defaults.widths.resolution).toBeGreaterThanOrEqual(104);
+
     const features = { ratings: true, favorites: true, codecBadges: true };
     const narrow = resolveRenderedColumns(defaults, features, 600);
     expect(narrow.totalWidth).toBeGreaterThan(600);
@@ -81,13 +85,15 @@ describe('listColumns & Details sorting', () => {
 
     const wide = resolveRenderedColumns(defaults, features, 1800);
     expect(wide.totalWidth).toBe(1792);
-    expect(wide.columns.find((c) => c.id === 'name')?.width).toBe(260);
+    expect(wide.columns.find((c) => c.id === 'name')?.width).toBeGreaterThan(260);
+    expect(wide.columns.reduce((sum, col) => sum + col.width, 0)).toBe(1792);
 
     const favOnly = resolveRenderedColumns(defaults, { ratings: false, favorites: true, codecBadges: true }, 900);
-    expect(favOnly.columns.find((c) => c.id === 'rating')?.sortField).toBeUndefined();
+    expect(favOnly.columns.some((c) => c.id === 'favorite')).toBe(true);
+    expect(favOnly.columns.some((c) => c.id === 'rating')).toBe(false);
 
     const stripped = resolveRenderedColumns(defaults, { ratings: false, favorites: false, codecBadges: false }, 900);
-    expect(stripped.columns.some((c) => c.id === 'codec' || c.id === 'rating')).toBe(false);
+    expect(stripped.columns.some((c) => c.id === 'codec' || c.id === 'rating' || c.id === 'favorite')).toBe(false);
   });
 
   test('sorts videos by status, codec, bitrate, type, and folder, and re-sorts on metadata updates', () => {
@@ -124,5 +130,51 @@ describe('listColumns & Details sorting', () => {
       { videoId: '1', totalBitrate: 12_000_000 },
     ]);
     expect(useStore.getState().filteredVideos[0]?.id).toBe('1');
+  });
+
+  test('keeps independent sort and folder-grouping state per gridViewMode', () => {
+    const videos = [
+      makeVideo('1', { filename: 'b.mp4', sizeBytes: 100 }, 'D:\\Media\\B'),
+      makeVideo('2', { filename: 'a.mp4', sizeBytes: 500 }, 'D:\\Media\\A'),
+    ];
+    useStore.getState().setVideos(videos);
+
+    // Customize Grid view sort and grouping.
+    useStore.getState().setSortBy('size', 'desc');
+    useStore.getState().setGroupByFolder(false);
+    expect(useStore.getState().filteredVideos.map((v) => v.id)).toEqual(['2', '1']);
+
+    // Switching to List view loads List's own default state (name asc, grouped by folder).
+    useStore.getState().setGridViewMode('list');
+    expect(useStore.getState().sortBy).toBe('name');
+    expect(useStore.getState().sortOrder).toBe('asc');
+    expect(useStore.getState().groupByFolder).toBe(true);
+
+    // Customize List view independently.
+    useStore.getState().setSortBy('duration', 'desc');
+    useStore.getState().setFolderSortBy('size');
+    useStore.getState().setFolderSortOrder('desc');
+
+    // Switching back to Grid restores Grid's size desc + flat list without clobbering List.
+    useStore.getState().setGridViewMode('grid');
+    expect(useStore.getState().sortBy).toBe('size');
+    expect(useStore.getState().sortOrder).toBe('desc');
+    expect(useStore.getState().groupByFolder).toBe(false);
+
+    // Switching back to List restores List's duration desc + grouped size desc.
+    useStore.getState().setGridViewMode('list');
+    expect(useStore.getState().sortBy).toBe('duration');
+    expect(useStore.getState().sortOrder).toBe('desc');
+    expect(useStore.getState().groupByFolder).toBe(true);
+    expect(useStore.getState().folderSortBy).toBe('size');
+    expect(useStore.getState().folderSortOrder).toBe('desc');
+  });
+
+  test('does not fire Sort reset toast when toggling defaultGroupByFolder normalizes folder sort to name', () => {
+    useStore.getState().updateSettings({ defaultGroupByFolder: false });
+    useStore.getState().setSortBy('folder');
+    useStore.getState().updateSettings({ defaultGroupByFolder: true });
+    expect(useStore.getState().sortBy).toBe('name');
+    expect(useStore.getState().toasts.some((toast) => toast.title === 'Sort reset')).toBe(false);
   });
 });

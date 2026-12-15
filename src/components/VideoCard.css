@@ -19,14 +19,14 @@
 
 /* Status Borders */
 .card-keep {
-  border-color: var(--color-keep) !important;
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-keep) 24%, transparent), var(--shadow-sm);
-  background: linear-gradient(180deg, color-mix(in srgb, var(--color-keep) 7%, transparent), var(--bg-surface));
+  border-color: color-mix(in srgb, var(--color-keep) 56%, var(--border)) !important;
+  box-shadow: var(--shadow-sm);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--color-keep) 4%, transparent), var(--bg-surface));
 }
 .card-delete {
-  border-color: var(--color-delete) !important;
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-delete) 24%, transparent), var(--shadow-sm);
-  background: linear-gradient(180deg, color-mix(in srgb, var(--color-delete) 7%, transparent), var(--bg-surface));
+  border-color: color-mix(in srgb, var(--color-delete) 56%, var(--border)) !important;
+  box-shadow: var(--shadow-sm);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--color-delete) 4%, transparent), var(--bg-surface));
   opacity: 0.7;
   filter: grayscale(60%);
   transition: opacity var(--transition), filter var(--transition), transform var(--spring);
@@ -37,9 +37,9 @@
 }
 
 .card-skipped {
-  border-color: var(--color-skip) !important;
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-skip) 24%, transparent), var(--shadow-sm);
-  background: linear-gradient(180deg, color-mix(in srgb, var(--color-skip) 7%, transparent), var(--bg-surface));
+  border-color: color-mix(in srgb, var(--color-skip) 56%, var(--border)) !important;
+  box-shadow: var(--shadow-sm);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--color-skip) 4%, transparent), var(--bg-surface));
 }
 
 .video-card.card-offline {

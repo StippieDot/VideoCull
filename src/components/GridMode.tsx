@@ -1218,6 +1218,7 @@ export default function GridMode({ onReviewFolder, onRegenerateThumbnails, onCom
 
   useEffect(() => {
     if (gridViewMode !== 'list') setColumnMenu(null);
+    if (gridViewMode !== 'grid') setSortMenu(null);
   }, [gridViewMode]);
 
   useEffect(() => {
@@ -1248,10 +1249,15 @@ export default function GridMode({ onReviewFolder, onRegenerateThumbnails, onCom
     resizeCleanupRef.current?.();
     const startX = event.clientX;
     const startWidth = col.width;
+    const storedWidth = latestColumnStateRef.current.widths[col.id] ?? col.defaultWidth;
+    const injectedSpare = Math.max(0, startWidth - storedWidth);
     setResizingColId(col.id);
 
     const onMove = (moveEvent: PointerEvent) => {
-      const nextWidth = clampColumnWidth(col.id, startWidth + (moveEvent.clientX - startX));
+      const rawTarget = startWidth + (moveEvent.clientX - startX);
+      // Do not persist auto-filled viewport spare back into stored Name width when shrinking inside the viewport.
+      const baseTarget = injectedSpare > 0 && rawTarget <= startWidth ? storedWidth : rawTarget;
+      const nextWidth = clampColumnWidth(col.id, baseTarget);
       setColumnState((prev) => {
         if (prev.widths[col.id] === nextWidth) return prev;
         const next: ListColumnState = {
@@ -1653,6 +1659,22 @@ export default function GridMode({ onReviewFolder, onRegenerateThumbnails, onCom
     >
       <div className="grid-header-bar">
         <div className="grid-header-left">
+          <label className="grid-search-field">
+            <Search size={14} aria-hidden="true" />
+            <input
+              ref={searchInputRef}
+              type="search"
+              aria-label="Search videos"
+              value={searchQuery}
+              onChange={(event) => setSearchQuery(event.target.value)}
+              placeholder="Search filename or path"
+            />
+            {searchQuery && (
+              <button type="button" onClick={() => setSearchQuery('')} title="Clear search" aria-label="Clear search">
+                <X size={14} />
+              </button>
+            )}
+          </label>
           <span className="grid-result-count">
             {filtersActive
               ? `${activeFilteredVideos.length.toLocaleString()} of ${activeVideos.length.toLocaleString()} videos`
@@ -1672,22 +1694,6 @@ export default function GridMode({ onReviewFolder, onRegenerateThumbnails, onCom
           )}
         </div>
         <div className="grid-header-controls">
-          <label className="grid-search-field">
-            <Search size={14} aria-hidden="true" />
-            <input
-              ref={searchInputRef}
-              type="search"
-              aria-label="Search videos"
-              value={searchQuery}
-              onChange={(event) => setSearchQuery(event.target.value)}
-              placeholder="Search filename or path"
-            />
-            {searchQuery && (
-              <button type="button" onClick={() => setSearchQuery('')} title="Clear search" aria-label="Clear search">
-                <X size={14} />
-              </button>
-            )}
-          </label>
           <div
             className={groupByFolder ? 'grid-folder-group' : 'grid-folder-group-collapsed'}
             role={groupByFolder ? 'group' : undefined}
@@ -1732,31 +1738,33 @@ export default function GridMode({ onReviewFolder, onRegenerateThumbnails, onCom
               </>
             )}
           </div>
-          <div className="grid-sort-group" role="group" aria-label="Video sort controls">
-            <button
-              ref={sortBtnRef}
-              type="button"
-              className={`grid-sort-trigger grid-video-sort-trigger${sortMenu ? ' active' : ''}`}
-              onClick={toggleSortMenu}
-              aria-label={`Sort videos, currently ${getSortFieldLabel(sortBy)}`}
-              aria-haspopup="menu"
-              aria-expanded={sortMenu !== null}
-              title={`Videos sorted by ${getSortFieldLabel(sortBy)} (${sortOrder === 'asc' ? 'ascending' : 'descending'})`}
-            >
-              <ArrowUpDown size={13} aria-hidden="true" />
-              <span>{getSortFieldLabel(sortBy)}</span>
-              <ChevronDown size={12} aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              className="grid-sort-dir-btn"
-              onClick={() => setSortOrder(sortOrder === 'asc' ? 'desc' : 'asc')}
-              title={sortOrder === 'asc' ? 'Ascending (click for descending)' : 'Descending (click for ascending)'}
-              aria-label={`Sort direction: ${sortOrder === 'asc' ? 'ascending' : 'descending'}`}
-            >
-              {sortOrder === 'asc' ? <ArrowUp size={13} aria-hidden="true" /> : <ArrowDown size={13} aria-hidden="true" />}
-            </button>
-          </div>
+          {gridViewMode === 'grid' && (
+            <div className="grid-sort-group" role="group" aria-label="Video sort controls">
+              <button
+                ref={sortBtnRef}
+                type="button"
+                className={`grid-sort-trigger grid-video-sort-trigger${sortMenu ? ' active' : ''}`}
+                onClick={toggleSortMenu}
+                aria-label={`Sort videos, currently ${getSortFieldLabel(sortBy)}`}
+                aria-haspopup="menu"
+                aria-expanded={sortMenu !== null}
+                title={`Videos sorted by ${getSortFieldLabel(sortBy)} (${sortOrder === 'asc' ? 'ascending' : 'descending'})`}
+              >
+                <ArrowUpDown size={13} aria-hidden="true" />
+                <span>{getSortFieldLabel(sortBy)}</span>
+                <ChevronDown size={12} aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                className="grid-sort-dir-btn"
+                onClick={() => setSortOrder(sortOrder === 'asc' ? 'desc' : 'asc')}
+                title={sortOrder === 'asc' ? 'Ascending (click for descending)' : 'Descending (click for ascending)'}
+                aria-label={`Sort direction: ${sortOrder === 'asc' ? 'ascending' : 'descending'}`}
+              >
+                {sortOrder === 'asc' ? <ArrowUp size={13} aria-hidden="true" /> : <ArrowDown size={13} aria-hidden="true" />}
+              </button>
+            </div>
+          )}
           {gridViewMode === 'grid' ? (
             <div className="grid-card-size" title={`Card size ${Math.round(cardScale * 100)}%`}>
               <Maximize2 size={13} aria-hidden="true" className="grid-card-size-icon" />
@@ -1861,7 +1869,7 @@ export default function GridMode({ onReviewFolder, onRegenerateThumbnails, onCom
                         role="columnheader"
                         aria-label={col.label}
                         aria-sort={ariaSort}
-                        className={`list-col-header${col.align === 'right' ? ' list-col-right' : ''}${isSorted ? ' list-col-sorted' : ''}${resizingColId === col.id ? ' list-col-resizing' : ''}`}
+                        className={`list-col-header${col.align === 'right' ? ' list-col-right' : col.align === 'center' ? ' list-col-center' : ''}${isSorted ? ' list-col-sorted' : ''}${resizingColId === col.id ? ' list-col-resizing' : ''}`}
                         style={{ width: col.width, flex: '0 0 auto' }}
                       >
                         {col.sortField ? (

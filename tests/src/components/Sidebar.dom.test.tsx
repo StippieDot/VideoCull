@@ -749,4 +749,28 @@ describe('Sidebar recent folder behavior', () => {
     ]);
     expect(headerButtons[0]?.getAttribute('aria-pressed')).toBe('true');
   });
+
+  test('formats large counts cleanly and hides the Filters summary pill when unfiltered', async () => {
+    const first = makeVideo('v1', { filename: 'clip1.mp4', width: 1920, height: 1080 });
+    const rest = Array.from({ length: 1200 }, (_, i) =>
+      makeVideo(`m${i}`, { filename: `m${i}.mp4`, width: 1280, height: 720 }),
+    );
+    useStore.setState({ directory: 'D:\\Media', directories: ['D:\\Media'] });
+    useStore.getState().setVideos([first, ...rest]);
+
+    const { container } = renderSidebar();
+
+    const formattedTotal = (1201).toLocaleString();
+    expect(container.querySelector('.stat-total .stat-value')?.textContent).toBe(formattedTotal);
+    expect(container.querySelector('.stat-pending .stat-value')?.textContent).toBe(formattedTotal);
+    expect(screen.getByRole('button', { name: `Review ${formattedTotal} videos` })).toBeTruthy();
+    expect(container.querySelector('.filter-count')).toBeNull();
+
+    await act(async () => {
+      useStore.getState().toggleResolutionFilter('1080p');
+    });
+
+    expect(container.querySelector('.filter-count')?.textContent).toBe(`1 / ${formattedTotal}`);
+    expect(screen.getByRole('button', { name: 'Review 1 filtered' })).toBeTruthy();
+  });
 });

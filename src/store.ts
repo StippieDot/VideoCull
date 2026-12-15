@@ -6,7 +6,7 @@ import type {
   AppSettings, DuplicateComparisonMode, DuplicateGroup,
   Video, VideoStatus, VideoStats, SidebarAggregates, VideoStore, ThumbReadyEvent,
   ScanProgress, ThumbProgress, UndoEntry,
-  StatusFilter, SortField, SortOrder, FolderSortField, FolderFilter, RatingFilter, ResolutionBucket,
+  StatusFilter, SortField, SortOrder, FolderSortField, ViewSortState, FolderFilter, RatingFilter, ResolutionBucket,
   ToastInput, ToastKind, SavedSession, PartialClipKind, QueuedAction,
 } from './types';
 import { queuedActionKey } from './actionQueue';
@@ -282,6 +282,61 @@ function computeFiltered(state: FilterInputs & Pick<VideoStore, 'sortBy' | 'sort
 
 function normalizeSortForGrouping(sortBy: SortField, groupByFolder: boolean): SortField {
   return groupByFolder && sortBy === 'folder' ? 'name' : sortBy;
+}
+
+const DEFAULT_VIEW_SORT_STATE: ViewSortState = {
+  sortBy: 'name',
+  sortOrder: 'asc',
+  groupByFolder: true,
+  folderSortBy: 'name',
+  folderSortOrder: 'asc',
+};
+
+function pickViewSortState(state: Pick<VideoStore, 'sortBy' | 'sortOrder' | 'groupByFolder' | 'folderSortBy' | 'folderSortOrder'>): ViewSortState {
+  return {
+    sortBy: state.sortBy,
+    sortOrder: state.sortOrder,
+    groupByFolder: state.groupByFolder,
+    folderSortBy: state.folderSortBy,
+    folderSortOrder: state.folderSortOrder,
+  };
+}
+
+function sanitizeViewSortEntry(
+  entry: ViewSortState,
+  mergedSettings: VideoStore['settings'],
+  overrides: { defaultSortChanged?: boolean; defaultSortOrderChanged?: boolean; defaultGroupByFolderChanged?: boolean } = {},
+): ViewSortState {
+  const rawSortBy =
+    (!mergedSettings.features.ratings && entry.sortBy === 'rating') ||
+    (!mergedSettings.features.codecBadges && (entry.sortBy === 'resolution' || entry.sortBy === 'fps' || entry.sortBy === 'codec' || entry.sortBy === 'bitrate'))
+      ? 'name'
+      : (overrides.defaultSortChanged ? mergedSettings.defaultSortBy : entry.sortBy);
+  const groupByFolder = overrides.defaultGroupByFolderChanged ? mergedSettings.defaultGroupByFolder : entry.groupByFolder;
+  return {
+    sortBy: normalizeSortForGrouping(rawSortBy, groupByFolder),
+    sortOrder: overrides.defaultSortOrderChanged ? mergedSettings.defaultSortOrder : entry.sortOrder,
+    groupByFolder,
+    folderSortBy: entry.folderSortBy,
+    folderSortOrder: entry.folderSortOrder,
+  };
+}
+
+function syncActiveViewSort(current: VideoStore, patch: Partial<ViewSortState>): Partial<VideoStore> {
+  const nextEntry: ViewSortState = {
+    ...pickViewSortState(current),
+    ...patch,
+  };
+  nextEntry.sortBy = normalizeSortForGrouping(nextEntry.sortBy, nextEntry.groupByFolder);
+  const nextState = { ...current, ...nextEntry };
+  return {
+    ...nextEntry,
+    viewSortState: {
+      ...current.viewSortState,
+      [current.gridViewMode]: nextEntry,
+    },
+    filteredVideos: computeFiltered(nextState),
+  };
 }
 
 function applyFilterPatch(
@@ -775,6 +830,10 @@ const useStore = create<VideoStore>((set, get) => ({
   gridSelectionIds: new Set(),
   gridSelectionAnchorId: null,
   gridViewMode: 'grid',
+  viewSortState: {
+    grid: { ...DEFAULT_VIEW_SORT_STATE },
+    list: { ...DEFAULT_VIEW_SORT_STATE },
+  },
   compareSession: null,
   // ── Card sizing ──
   cardScale: 1,
@@ -1231,15 +1290,14 @@ const useStore = create<VideoStore>((set, get) => ({
 
   setSortBy: (sortBy: SortField, sortOrder?: SortOrder) => {
     const current = get();
-    const nextSortBy = normalizeSortForGrouping(sortBy, current.groupByFolder);
-    const nextOrder = sortOrder ?? current.sortOrder;
-    const state = { ...current, sortBy: nextSortBy, sortOrder: nextOrder };
-    set({ sortBy: nextSortBy, sortOrder: nextOrder, filteredVideos: computeFiltered(state) });
+    set(syncActiveViewSort(current, {
+      sortBy,
+      sortOrder: sortOrder ?? current.sortOrder,
+    }));
   },
 
   setSortOrder: (sortOrder: SortOrder) => {
-    const state = { ...get(), sortOrder };
-    set({ sortOrder, filteredVideos: computeFiltered(state) });
+    set(syncActiveViewSort(get(), { sortOrder }));
   },
 
   setMinSizeFilter: (minSizeFilter: number) => set((current) => applyFilterPatch(current, { minSizeFilter })),
@@ -1311,20 +1369,15 @@ const useStore = create<VideoStore>((set, get) => ({
   })),
 
   setGroupByFolder: (groupByFolder: boolean) => {
-    const current = get();
-    const sortBy = normalizeSortForGrouping(current.sortBy, groupByFolder);
-    const state = { ...current, groupByFolder, sortBy };
-    set({ groupByFolder, sortBy, filteredVideos: computeFiltered(state) });
+    set(syncActiveViewSort(get(), { groupByFolder }));
   },
 
   setFolderSortBy: (folderSortBy: FolderSortField) => {
-    const state = { ...get(), folderSortBy };
-    set({ folderSortBy, filteredVideos: computeFiltered(state) });
+    set(syncActiveViewSort(get(), { folderSortBy }));
   },
 
   setFolderSortOrder: (folderSortOrder: SortOrder) => {
-    const state = { ...get(), folderSortOrder };
-    set({ folderSortOrder, filteredVideos: computeFiltered(state) });
+    set(syncActiveViewSort(get(), { folderSortOrder }));
   },
 
   // ── Scanning state ──
@@ -1608,7 +1661,29 @@ const useStore = create<VideoStore>((set, get) => ({
   },
   clearQueuedActions: () => set((state) => (state.queuedActions.length === 0 ? state : { queuedActions: [] })),
   setDuplicateViewMode: (duplicateViewMode) => set({ duplicateViewMode }),
-  setGridViewMode: (gridViewMode) => set({ gridViewMode }),
+  setGridViewMode: (gridViewMode) => {
+    const current = get();
+    if (gridViewMode === current.gridViewMode) return;
+    // Live top-level sort/group fields are the source of truth for the active view until switched.
+    const savedCurrent = pickViewSortState(current);
+    const nextEntry = sanitizeViewSortEntry(current.viewSortState[gridViewMode], current.settings);
+    const nextState: VideoStore = {
+      ...current,
+      gridViewMode,
+      ...nextEntry,
+      viewSortState: {
+        ...current.viewSortState,
+        [current.gridViewMode]: savedCurrent,
+        [gridViewMode]: nextEntry,
+      },
+    };
+    set({
+      gridViewMode,
+      ...nextEntry,
+      viewSortState: nextState.viewSortState,
+      filteredVideos: computeFiltered(nextState),
+    });
+  },
   openCompare: (aId, bId, options = {}) => {
     if (!aId || !bId || aId === bId) return;
     if (options.initialOffsetBSecs === undefined && options.initialTimeSecs === undefined) {
@@ -1920,22 +1995,28 @@ const useStore = create<VideoStore>((set, get) => ({
     const videos = duplicateGroups.length > 0
       ? applyDuplicateGroupsToVideos(state.videos, duplicateGroups)
       : state.videos;
-    const rawNextSortBy =
-      (!mergedSettings.features.ratings && state.sortBy === 'rating') ||
-      (!mergedSettings.features.codecBadges && (state.sortBy === 'resolution' || state.sortBy === 'fps' || state.sortBy === 'codec' || state.sortBy === 'bitrate'))
-        ? 'name'
-        : (defaultSortChanged ? mergedSettings.defaultSortBy : state.sortBy);
-    const nextGroupByFolder = defaultGroupByFolderChanged ? mergedSettings.defaultGroupByFolder : state.groupByFolder;
-    const nextSortBy = normalizeSortForGrouping(rawNextSortBy, nextGroupByFolder);
+    const activeEntryBefore = pickViewSortState(state);
+    const overrides = { defaultSortChanged, defaultSortOrderChanged, defaultGroupByFolderChanged };
+    const nextGridSort = sanitizeViewSortEntry(
+      state.gridViewMode === 'grid' ? activeEntryBefore : state.viewSortState.grid,
+      mergedSettings,
+      overrides,
+    );
+    const nextListSort = sanitizeViewSortEntry(
+      state.gridViewMode === 'list' ? activeEntryBefore : state.viewSortState.list,
+      mergedSettings,
+      overrides,
+    );
+    const nextViewSortState = { grid: nextGridSort, list: nextListSort };
+    const nextActiveSort = nextViewSortState[state.gridViewMode];
     const newState = {
       ...state,
       videos,
       duplicateGroups,
       settings: mergedSettings,
       cardScale: defaultCardScaleChanged ? mergedSettings.defaultCardScale : state.cardScale,
-      sortBy: nextSortBy,
-      sortOrder: defaultSortOrderChanged ? mergedSettings.defaultSortOrder : state.sortOrder,
-      groupByFolder: nextGroupByFolder,
+      ...nextActiveSort,
+      viewSortState: nextViewSortState,
       minRatingFilter: mergedSettings.features.ratings ? state.minRatingFilter : 0,
       favoritesFilter: mergedSettings.features.favorites ? state.favoritesFilter : false,
       incompatibleFilter: mergedSettings.features.compatibilityCheck ? state.incompatibleFilter : false,
@@ -1946,7 +2027,10 @@ const useStore = create<VideoStore>((set, get) => ({
       filteredVideos: computeFiltered(newState)
     });
 
-    if (rawNextSortBy !== state.sortBy && !defaultSortChanged) {
+    const activeFeatureSortDisabled =
+      (!mergedSettings.features.ratings && state.sortBy === 'rating') ||
+      (!mergedSettings.features.codecBadges && (state.sortBy === 'resolution' || state.sortBy === 'fps' || state.sortBy === 'codec' || state.sortBy === 'bitrate'));
+    if (activeFeatureSortDisabled && !defaultSortChanged) {
       get().pushToast({
         title: 'Sort reset',
         detail: `${state.sortBy === 'rating' ? 'Rating' : 'Media'} sort was disabled, so sorting changed to Name.`,
@@ -2028,12 +2112,20 @@ const useStore = create<VideoStore>((set, get) => ({
             ...(migrated.features ?? {}),
           }),
         };
-        set({
-          settings: fullSettings,
-          cardScale: fullSettings.defaultCardScale,
+        const initialViewSort: ViewSortState = {
+          ...DEFAULT_VIEW_SORT_STATE,
           sortBy: normalizeSortForGrouping(fullSettings.defaultSortBy, fullSettings.defaultGroupByFolder),
           sortOrder: fullSettings.defaultSortOrder,
           groupByFolder: fullSettings.defaultGroupByFolder,
+        };
+        set({
+          settings: fullSettings,
+          cardScale: fullSettings.defaultCardScale,
+          ...initialViewSort,
+          viewSortState: {
+            grid: { ...initialViewSort },
+            list: { ...initialViewSort },
+          },
         });
 
         // Save pruned settings back to disk

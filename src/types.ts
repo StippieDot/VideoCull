@@ -263,6 +263,14 @@ export type MenuAction =
 export type SortField = 'name' | 'size' | 'duration' | 'date' | 'rating' | 'resolution' | 'fps' | 'status' | 'codec' | 'bitrate' | 'type' | 'folder';
 export type FolderSortField = 'name' | 'size';
 export type SortOrder = 'asc' | 'desc';
+
+export interface ViewSortState {
+  sortBy: SortField;
+  sortOrder: SortOrder;
+  groupByFolder: boolean;
+  folderSortBy: FolderSortField;
+  folderSortOrder: SortOrder;
+}
 export type StatusFilter = 'all' | VideoStatus;
 export type RatingFilter = 0 | 1 | 2 | 3 | 4 | 5;
 export type ResolutionBucket = '4k+' | '1440p' | '1080p' | '720p' | 'sd';
@@ -720,6 +728,7 @@ export interface VideoStore {
   gridSelectionIds: Set<string>;
   gridSelectionAnchorId: string | null;
   gridViewMode: GridViewMode;
+  viewSortState: Record<GridViewMode, ViewSortState>;
   compareSession: CompareSession | null;
   // Card sizing
   cardScale: number;

@@ -713,9 +713,11 @@ describe('GridMode search', () => {
     await userEvent.click(screen.getAllByRole('button', { name: 'Clear all filters' })[0]!);
     expect(screen.getByText('2 videos')).toBeTruthy();
 
-    // Switching to List view swaps Card size slider for Columns button; clicking Folder header while grouped flips folder order.
+    // Switching to List view swaps Card size slider for Columns button and hides redundant Video sort pill;
+    // clicking Folder header while grouped flips folder order independently of Grid view.
     await userEvent.click(screen.getByRole('button', { name: 'List view' }));
     expect(screen.queryByRole('slider', { name: 'Card size' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Sort videos/i })).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Choose columns' }));
     await userEvent.click(await screen.findByRole('menuitemcheckbox', { name: 'Folder' }));
 
@@ -730,6 +732,13 @@ describe('GridMode search', () => {
     expect(useStore.getState().groupByFolder).toBe(false);
     expect(document.activeElement).toBe(groupToggle);
     expect(screen.queryByRole('button', { name: /^Sort folders/i })).toBeNull();
+
+    // Switching back to Grid view restores Grid's independent sortBy ('size' desc, grouped by folder).
+    await userEvent.click(screen.getByRole('button', { name: 'Grid view' }));
+    expect(screen.getByRole('button', { name: /^Sort videos/i })).toBeTruthy();
+    expect(useStore.getState().sortBy).toBe('size');
+    expect(useStore.getState().sortOrder).toBe('desc');
+    expect(useStore.getState().groupByFolder).toBe(true);
 
     window.localStorage.removeItem(LIST_COLUMNS_STORAGE_KEY);
   });

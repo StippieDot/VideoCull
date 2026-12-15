@@ -902,7 +902,7 @@
 .pill-count {
   flex: 0 0 auto;
   min-width: 16px;
-  max-width: 52px;
+  max-width: 64px;
   padding: 1px 4px;
   border-radius: 6px;
   background: var(--bg-control);

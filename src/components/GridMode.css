@@ -24,9 +24,10 @@
 }
 
 .grid-header-left {
+  flex: 1 1 auto;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   min-width: 0;
 }
 
@@ -35,12 +36,16 @@
   align-items: center;
   gap: 8px;
   margin-left: auto;
+  flex-shrink: 0;
   min-width: 0;
 }
 
 .grid-result-count {
   display: inline-flex;
   align-items: center;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   color: var(--text-tertiary);
   font-size: 12px;
   font-weight: 500;
@@ -71,9 +76,9 @@
 }
 
 .grid-search-field {
-  flex: 1 1 180px;
-  min-width: 88px;
-  max-width: 260px;
+  flex: 0 1 260px;
+  min-width: 110px;
+  max-width: 280px;
   height: 32px;
   display: flex;
   align-items: center;
@@ -347,6 +352,11 @@
   text-align: right;
 }
 
+.list-col-center .list-col-sort-btn {
+  justify-content: center;
+  text-align: center;
+}
+
 .list-col-sort-btn:hover {
   background: var(--bg-subtle-hover);
   color: var(--text-primary);
@@ -363,6 +373,10 @@
 
 .list-col-right .list-col-static-label {
   text-align: right;
+}
+
+.list-col-center .list-col-static-label {
+  text-align: center;
 }
 
 .list-col-label {

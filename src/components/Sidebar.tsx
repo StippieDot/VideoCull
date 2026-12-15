@@ -561,7 +561,7 @@ function SidebarFiltersSection({
   const visibleResolutionBuckets = RESOLUTION_BUCKETS.filter(
     (bucket) => sidebarAggregates.resolutionCounts[bucket.id] > 0 || resolutionFilter.includes(bucket.id),
   );
-  const filteredSummary = `${filteredVideoCount} / ${videoCount}`;
+  const filteredSummary = `${filteredVideoCount.toLocaleString()} / ${videoCount.toLocaleString()}`;
 
   const updateSizeRange = (nextMin: number, nextMax: number) => {
     const safeMin = clamp(Math.min(nextMin, nextMax), sizeRange.min, sizeRange.max);
@@ -584,9 +584,11 @@ function SidebarFiltersSection({
           <span className="sidebar-section-title">
             <Filter size={14} /> Filters
           </span>
-          <span className="filter-header-meta">
-            <span className={hasAnyFilter ? 'filter-count filter-count-active' : 'filter-count'}>{filteredSummary}</span>
-          </span>
+          {hasAnyFilter && (
+            <span className="filter-header-meta">
+              <span className="filter-count filter-count-active">{filteredSummary}</span>
+            </span>
+          )}
         </button>
         {hasAnyFilter && (
           <button
@@ -654,7 +656,7 @@ function SidebarFiltersSection({
                 >
                   <AlertTriangle size={12} />
                   <span className="pill-text">Incompatible</span>
-                  {incompatibleFilter ? <X size={11} className="pill-clear-icon" /> : <span className="pill-count">{incompatibleCount}</span>}
+                  {incompatibleFilter ? <X size={11} className="pill-clear-icon" /> : <span className="pill-count">{incompatibleCount.toLocaleString()}</span>}
                 </button>
               )}
               {duplicateCount > 0 && (
@@ -667,7 +669,7 @@ function SidebarFiltersSection({
                 >
                   <CopyCheck size={12} />
                   <span className="pill-text">Duplicates</span>
-                  {duplicateFilter ? <X size={11} className="pill-clear-icon" /> : <span className="pill-count">{duplicateCount}</span>}
+                  {duplicateFilter ? <X size={11} className="pill-clear-icon" /> : <span className="pill-count">{duplicateCount.toLocaleString()}</span>}
                 </button>
               )}
             </div>
@@ -774,7 +776,7 @@ function SidebarFiltersSection({
                       title={isActive ? `Clear ${bucket.label} filter` : `Show ${bucket.label} videos`}
                     >
                       <span className="pill-text">{bucket.label}</span>
-                      {isActive ? <X size={11} className="pill-clear-icon" /> : <span className="pill-count">{count}</span>}
+                      {isActive ? <X size={11} className="pill-clear-icon" /> : <span className="pill-count">{count.toLocaleString()}</span>}
                     </button>
                   );
                 })}
@@ -979,8 +981,8 @@ export default function Sidebar({
     </div>
   ) : null;
   const reviewLabel = filteredVideoCount === videoCount
-    ? `Review ${filteredVideoCount} ${filteredVideoCount === 1 ? 'video' : 'videos'}`
-    : `Review ${filteredVideoCount} filtered`;
+    ? `Review ${filteredVideoCount.toLocaleString()} ${filteredVideoCount === 1 ? 'video' : 'videos'}`
+    : `Review ${filteredVideoCount.toLocaleString()} filtered`;
   const hasFolders = useStore((s) => hasSubfoldersOrMultipleRoots(s.videos, s.directories));
   const hasFolderFilter = useStore((s) => s.folderFilter !== null);
   const showDuplicatesWorkspace = duplicatesEnabled || (duplicateGroupsMode && !partialClipsMode);
@@ -1023,7 +1025,7 @@ export default function Sidebar({
                 type="button"
                 className={`sidebar-rail-btn${duplicateGroupsMode && !partialClipsMode ? ' active' : ''}`}
                 onClick={() => { setPartialClipsMode(false); setDuplicateGroupsMode(true); }}
-                title={duplicateGroupCount > 0 ? `Duplicates (${duplicateGroupCount})` : 'Duplicates'}
+                title={duplicateGroupCount > 0 ? `Duplicates (${duplicateGroupCount.toLocaleString()})` : 'Duplicates'}
                 aria-label="Duplicates workspace"
                 aria-pressed={duplicateGroupsMode && !partialClipsMode}
               >
@@ -1408,7 +1410,7 @@ export default function Sidebar({
                 aria-pressed={statusFilter === item.key}
                 title={`Show ${item.label.toLowerCase()} videos`}
               >
-                <span className="stat-value">{item.value}</span>
+                <span className="stat-value">{item.value.toLocaleString()}</span>
                 <span className="stat-label">{item.label}</span>
               </button>
             ))}

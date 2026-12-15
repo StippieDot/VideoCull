@@ -160,11 +160,9 @@ export default function VideoCard({ video, style, isSelected = false, isFocused 
           <div className="thumb-strip thumb-strip-placeholder thumb-strip-compact" />
         )}
 
-        {video.status !== 'pending' && (
-          <div className={`card-status-badge badge-${video.status}`}>
-            {video.status === 'keep' && <Check size={12} />}
-            {video.status === 'delete' && <Trash2 size={12} />}
-            {video.status === 'skipped' && <SkipForward size={12} />}
+        {video.status === 'skipped' && (
+          <div className="card-status-badge badge-skipped" title="Skipped">
+            <SkipForward size={12} />
           </div>
         )}
 

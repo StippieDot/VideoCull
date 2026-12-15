@@ -65,4 +65,19 @@ describe('VideoCard offline state', () => {
     fireEvent.dragStart(offlineInfo);
     expect(startFileDrag).not.toHaveBeenCalled();
   });
+
+  test('renders top-right corner status badge only for skipped videos', () => {
+    const keep = makeVideo('keep-v', { status: 'keep' });
+    const del = makeVideo('del-v', { status: 'delete' });
+    const skipped = makeVideo('skip-v', { status: 'skipped' });
+
+    const { container, rerender } = render(<VideoCard video={keep} />);
+    expect(container.querySelector('.card-status-badge')).toBeNull();
+
+    rerender(<VideoCard video={del} />);
+    expect(container.querySelector('.card-status-badge')).toBeNull();
+
+    rerender(<VideoCard video={skipped} />);
+    expect(container.querySelector('.card-status-badge.badge-skipped')).toBeTruthy();
+  });
 });
