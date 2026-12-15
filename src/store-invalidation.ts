@@ -27,6 +27,7 @@ export type ViewInvalidationState = Pick<
   | 'favoritesFilter'
   | 'incompatibleFilter'
   | 'duplicateFilter'
+  | 'resolutionFilter'
   | 'duplicateGroupsMode'
   | 'sortBy'
   | 'groupByFolder'
@@ -76,7 +77,7 @@ export function changeAffectsCurrentView(
         if (state.duplicateFilter || state.duplicateGroupsMode) return true;
         break;
       case 'resolution':
-        if (state.sortBy === 'resolution') return true;
+        if (state.resolutionFilter.length > 0 || state.sortBy === 'resolution') return true;
         break;
       case 'fps':
         if (state.sortBy === 'fps') return true;

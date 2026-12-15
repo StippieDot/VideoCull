@@ -137,3 +137,33 @@ export function resolveRenderedColumns(
   const availableWidth = Math.max(0, Math.floor(containerWidth - scrollbarWidth));
   return { columns, totalWidth: Math.max(baseWidth, availableWidth) };
 }
+
+const SORT_FIELD_COLUMN_MAP = new Map<SortField, ListColumnDef>(
+  LIST_COLUMNS.filter((col): col is ListColumnDef & { sortField: SortField } => Boolean(col.sortField))
+    .map((col) => [col.sortField, col]),
+);
+
+export function getDefaultSortOrder(field: SortField): SortOrder {
+  return SORT_FIELD_COLUMN_MAP.get(field)?.defaultSortOrder ?? 'asc';
+}
+
+export function getSortFieldLabel(field: SortField): string {
+  return SORT_FIELD_COLUMN_MAP.get(field)?.label ?? field;
+}
+
+export function getAvailableSortOptions(
+  features: Pick<FeatureSettings, 'ratings' | 'codecBadges'>,
+  groupByFolder: boolean,
+): SortField[] {
+  return [
+    'name',
+    ...(!groupByFolder ? ['folder' as const] : []),
+    'status',
+    'size',
+    'duration',
+    'date',
+    'type',
+    ...(features.ratings ? ['rating' as const] : []),
+    ...(features.codecBadges ? ['resolution' as const, 'codec' as const, 'fps' as const, 'bitrate' as const] : []),
+  ];
+}

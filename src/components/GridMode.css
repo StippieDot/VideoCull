@@ -10,6 +10,7 @@
 }
 
 .grid-header-bar {
+  container-type: inline-size;
   height: 52px;
   box-sizing: border-box;
   flex-shrink: 0;
@@ -20,6 +21,13 @@
   justify-content: space-between;
   gap: 12px;
   background: var(--bg-app);
+}
+
+.grid-header-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
 }
 
 .grid-header-controls {
@@ -40,8 +48,32 @@
   font-variant-numeric: tabular-nums;
 }
 
+.grid-clear-filters-btn {
+  height: 24px;
+  padding: 0 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--border));
+  background: var(--accent-dim);
+  color: var(--accent-hover);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.grid-clear-filters-btn:hover {
+  background: color-mix(in srgb, var(--accent) 24%, transparent);
+  border-color: var(--accent);
+}
+
 .grid-search-field {
-  width: min(340px, 42vw);
+  flex: 1 1 180px;
+  min-width: 88px;
+  max-width: 260px;
   height: 32px;
   display: flex;
   align-items: center;
@@ -52,6 +84,133 @@
   background: var(--bg-subtle);
   color: var(--text-tertiary);
   transition: border-color var(--transition), background var(--transition);
+}
+
+.grid-sort-group,
+.grid-folder-group {
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  box-sizing: border-box;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg-subtle);
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.grid-folder-group {
+  border-color: color-mix(in srgb, var(--accent) 35%, var(--border));
+}
+
+.grid-folder-group-collapsed {
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.grid-folder-toggle {
+  width: 30px;
+  height: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  border-right: 1px solid var(--border);
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.grid-folder-toggle:hover {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+.grid-sort-trigger,
+.grid-sort-dir-btn {
+  height: 100%;
+  display: inline-flex;
+  align-items: center;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.grid-sort-trigger {
+  gap: 5px;
+  padding: 0 8px 0 10px;
+  white-space: nowrap;
+}
+
+.grid-folder-sort-prefix {
+  color: var(--text-tertiary);
+  font-weight: 400;
+}
+
+.grid-sort-dir-btn {
+  width: 28px;
+  justify-content: center;
+  border-left: 1px solid var(--border);
+}
+
+.grid-sort-trigger:hover,
+.grid-sort-trigger.active,
+.grid-sort-dir-btn:hover {
+  color: var(--text-primary);
+  background: var(--bg-surface-hover);
+}
+
+.grid-card-size {
+  height: 32px;
+  padding: 0 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg-subtle);
+  flex-shrink: 0;
+}
+
+.grid-card-size-icon {
+  color: var(--text-tertiary);
+  flex-shrink: 0;
+}
+
+.grid-card-size-shell {
+  width: 76px;
+  flex-shrink: 0;
+}
+
+.grid-card-size-value {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+  min-width: 32px;
+  text-align: right;
+}
+
+@container (max-width: 820px) {
+  .grid-card-size-value,
+  .grid-folder-sort-prefix {
+    display: none;
+  }
+  .grid-card-size-shell {
+    width: 58px;
+  }
+}
+
+@container (max-width: 720px) {
+  .grid-columns-btn span,
+  .grid-clear-filters-btn span,
+  .grid-video-sort-trigger span {
+    display: none;
+  }
+  .grid-columns-btn {
+    padding: 0 8px;
+  }
+  .grid-clear-filters-btn {
+    padding: 0 6px;
+  }
 }
 
 .grid-view-toggle {
@@ -101,6 +260,8 @@
   color: var(--text-secondary);
   font-size: 12px;
   font-weight: 500;
+  white-space: nowrap;
+  flex-shrink: 0;
   transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
 }
 

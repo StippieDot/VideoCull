@@ -221,6 +221,7 @@ export interface SidebarAggregates {
   maxDurationSeconds: number;
   duplicateCount: number;
   incompatibleCount: number;
+  resolutionCounts: Record<ResolutionBucket, number>;
 }
 
 export type ToastKind = 'info' | 'success' | 'warning' | 'error';
@@ -264,6 +265,7 @@ export type FolderSortField = 'name' | 'size';
 export type SortOrder = 'asc' | 'desc';
 export type StatusFilter = 'all' | VideoStatus;
 export type RatingFilter = 0 | 1 | 2 | 3 | 4 | 5;
+export type ResolutionBucket = '4k+' | '1440p' | '1080p' | '720p' | 'sd';
 export type CacheLocationMode = 'centralised' | 'per-drive' | 'distributed';
 export type DuplicateMatchType = 'exact' | 'phash' | 'visual' | 'mixed' | null;
 export type DuplicateComparisonMode = 'phash' | 'visual';
@@ -660,6 +662,7 @@ export interface VideoStore {
   favoritesFilter: boolean;
   incompatibleFilter: boolean;
   duplicateFilter: boolean;
+  resolutionFilter: ResolutionBucket[];
   groupByFolder: boolean;
   folderSortBy: FolderSortField;
   folderSortOrder: SortOrder;
@@ -763,7 +766,7 @@ export interface VideoStore {
   redo: () => UndoEntry | null;
   setSearchQuery: (query: string) => void;
   setStatusFilter: (filter: StatusFilter) => void;
-  setSortBy: (sortBy: SortField) => void;
+  setSortBy: (sortBy: SortField, sortOrder?: SortOrder) => void;
   setSortOrder: (sortOrder: SortOrder) => void;
   setMinSizeFilter: (minSize: number) => void;
   setSizeFilterRange: (minSize: number, maxSize: number | null) => void;
@@ -774,6 +777,8 @@ export interface VideoStore {
   setFavoritesFilter: (val: boolean) => void;
   setIncompatibleFilter: (val: boolean) => void;
   setDuplicateFilter: (val: boolean) => void;
+  toggleResolutionFilter: (bucket: ResolutionBucket) => void;
+  setResolutionFilter: (buckets: ResolutionBucket[]) => void;
   clearFilters: () => void;
   setGroupByFolder: (val: boolean) => void;
   setGridTopFolder: (folderPath: string | null) => void;

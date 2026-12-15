@@ -1,10 +1,9 @@
 import { describeUncheckedNearMisses, type DuplicateRunInfo } from '../duplicateResultsPersistence';
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { usePartialClipCards } from './PartialClipsView';
 import { reclaimableBytes } from './locationMenus';
 import type { ColorTheme, DuplicateSortField, PartialClipKind, PartialClipSortField, RecentSession, StatusFilter, ToastInput, ToastKind, Video } from '../types';
-import type { SortField } from '../types';
-import useStore, { DEFAULT_PARTIAL_CLIP_KINDS, DUPLICATE_METHOD_NAMES, otherDuplicateMethod } from '../store';
+import useStore, { DEFAULT_PARTIAL_CLIP_KINDS, DUPLICATE_METHOD_NAMES, hasActiveFilters, otherDuplicateMethod } from '../store';
 import { hasSubfoldersOrMultipleRoots } from '../folderTree';
 import { isPartialClipsRunning, queuedActionKey } from '../actionQueue';
 import { beginDevInteraction } from '../perf-dev';
@@ -16,14 +15,14 @@ import RangeSlider from './RangeSlider';
 import { formatKeybind } from '../keybinds';
 import { DEFAULT_KEYBINDS } from '../keybind-defaults';
 import { runAppCommand } from '../appCommands';
-import { formatSize, formatRecentPath, modKeyName } from '../utils';
+import { formatSize, formatRecentPath, modKeyName, RESOLUTION_BUCKETS } from '../utils';
 import AppMenu, { type AppMenuItem } from './AppMenu';
 import ContextMenu from './ContextMenu';
 import { PRODUCT } from '../product';
 import videoCullLogo from '../assets/videocull-logo.png';
 import {
   FolderOpen, Folder, FolderTree as FolderTreeIcon, RefreshCw, Play, Trash2, Filter,
-  ArrowUpDown, X, Maximize2, Settings, ChevronDown,
+  ArrowUpDown, X, Settings, ChevronDown,
   Heart, Star, AlertTriangle, Volume2, VolumeX, CopyCheck, Grid3X3, List, CircleHelp, Moon, Sun, History, FolderPlus, FolderMinus,
   Search, SlidersHorizontal, ListChecks, PanelLeftClose, PanelLeftOpen, Library, Scissors, Layers, Clock, Check
 } from 'lucide-react';
@@ -103,16 +102,6 @@ function roundUpDurationSeconds(seconds: number): number {
 
 function formatSliderSize(bytes: number): string {
   return formatSize(bytes).replace('.0 ', ' ');
-}
-
-function getRangeTrackStyle(min: number, max: number, selectedMin: number, selectedMax: number): CSSProperties {
-  const span = max - min;
-  if (span <= 0) {
-    return { '--range-start': 0, '--range-end': 1, '--range-fill-visible': 0 } as CSSProperties;
-  }
-  const start = Math.max(0, Math.min(1, (selectedMin - min) / span));
-  const end = Math.max(0, Math.min(1, (selectedMax - min) / span));
-  return { '--range-start': start, '--range-end': end, '--range-fill-visible': end > start ? 1 : 0 } as CSSProperties;
 }
 
 /** The partial clip kinds, named as the cards' badges name them. */
@@ -500,7 +489,6 @@ function SidebarFiltersSection({
   onToggleFilters: () => void;
   onMarkShortVideos: () => void;
 }) {
-  const statusFilter = useStore((s) => s.statusFilter);
   const folderFilter = useStore((s) => s.folderFilter);
   const setFolderFilter = useStore((s) => s.setFolderFilter);
   const minSizeFilter = useStore((s) => s.minSizeFilter);
@@ -517,6 +505,10 @@ function SidebarFiltersSection({
   const setIncompatibleFilter = useStore((s) => s.setIncompatibleFilter);
   const duplicateFilter = useStore((s) => s.duplicateFilter);
   const setDuplicateFilter = useStore((s) => s.setDuplicateFilter);
+  const resolutionFilter = useStore((s) => s.resolutionFilter);
+  const toggleResolutionFilter = useStore((s) => s.toggleResolutionFilter);
+  const setResolutionFilter = useStore((s) => s.setResolutionFilter);
+  const hasAnyFilter = useStore(hasActiveFilters);
   const features = useStore((s) => s.settings.features);
   const filteredVideoCount = useStore((s) => s.filteredVideos.length);
   const videoCount = useStore((s) => s.videos.length);
@@ -566,8 +558,9 @@ function SidebarFiltersSection({
   const duplicateCount = sidebarAggregates.duplicateCount;
   const incompatibleCount = sidebarAggregates.incompatibleCount;
   const hasIncompatibleVideos = incompatibleCount > 0;
-  const hasExtraFilter = favoritesFilter || incompatibleFilter || duplicateFilter;
-  const hasAnyFilter = statusFilter !== 'all' || Boolean(folderFilter) || hasExtraFilter || hasRatingFilter || hasSizeFilter || hasDurationFilter;
+  const visibleResolutionBuckets = RESOLUTION_BUCKETS.filter(
+    (bucket) => sidebarAggregates.resolutionCounts[bucket.id] > 0 || resolutionFilter.includes(bucket.id),
+  );
   const filteredSummary = `${filteredVideoCount} / ${videoCount}`;
 
   const updateSizeRange = (nextMin: number, nextMax: number) => {
@@ -600,7 +593,7 @@ function SidebarFiltersSection({
             type="button"
             className="filter-clear-all-btn"
             onClick={clearFilters}
-            title="Clear all filters, including the folder"
+            title="Clear all filters and search"
             aria-label="Clear all filters"
           >
             <X size={13} />
@@ -637,11 +630,13 @@ function SidebarFiltersSection({
 
       {showFilters && (
         <div className="sidebar-section-content">
-          {(features.favorites || (features.compatibilityCheck && hasIncompatibleVideos)) && (
+          {(features.favorites || (features.compatibilityCheck && hasIncompatibleVideos) || duplicateCount > 0) && (
             <div className="filter-pills filter-pills-extra">
               {features.favorites && (
                 <button
+                  type="button"
                   className={`pill ${favoritesFilter ? 'pill-active' : ''}`}
+                  aria-pressed={favoritesFilter}
                   onClick={() => setFavoritesFilter(!favoritesFilter)}
                   title={favoritesFilter ? 'Clear favorites filter' : 'Show only favorite videos'}
                 >
@@ -651,7 +646,9 @@ function SidebarFiltersSection({
               )}
               {features.compatibilityCheck && hasIncompatibleVideos && (
                 <button
+                  type="button"
                   className={`pill pill-delete ${incompatibleFilter ? 'pill-active' : ''}`}
+                  aria-pressed={incompatibleFilter}
                   onClick={() => setIncompatibleFilter(!incompatibleFilter)}
                   title={incompatibleFilter ? 'Clear incompatible filter' : 'Show only videos that need the external player'}
                 >
@@ -662,7 +659,9 @@ function SidebarFiltersSection({
               )}
               {duplicateCount > 0 && (
                 <button
+                  type="button"
                   className={`pill ${duplicateFilter ? 'pill-active' : ''}`}
+                  aria-pressed={duplicateFilter}
                   onClick={() => setDuplicateFilter(!duplicateFilter)}
                   title={duplicateFilter ? 'Clear duplicates filter' : 'Show only duplicate videos'}
                 >
@@ -745,6 +744,44 @@ function SidebarFiltersSection({
             />
           </div>
 
+          {visibleResolutionBuckets.length > 0 && (
+            <div className="filter-field">
+              <div className="filter-field-heading">
+                <span className="filter-input-label">Resolution</span>
+                {resolutionFilter.length > 0 && (
+                  <button
+                    type="button"
+                    className="filter-reset-btn"
+                    onClick={() => setResolutionFilter([])}
+                    title="Reset resolution filter"
+                    aria-label="Reset resolution filter"
+                  >
+                    <X size={12} />
+                  </button>
+                )}
+              </div>
+              <div className="filter-pills filter-pills-extra" role="group" aria-label="Resolution filter">
+                {visibleResolutionBuckets.map((bucket) => {
+                  const isActive = resolutionFilter.includes(bucket.id);
+                  const count = sidebarAggregates.resolutionCounts[bucket.id];
+                  return (
+                    <button
+                      key={bucket.id}
+                      type="button"
+                      className={`pill ${isActive ? 'pill-active' : ''}`}
+                      aria-pressed={isActive}
+                      onClick={() => toggleResolutionFilter(bucket.id)}
+                      title={isActive ? `Clear ${bucket.label} filter` : `Show ${bucket.label} videos`}
+                    >
+                      <span className="pill-text">{bucket.label}</span>
+                      {isActive ? <X size={11} className="pill-clear-icon" /> : <span className="pill-count">{count}</span>}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {features.ratings && (
             <div className="filter-field filter-field-inline">
               <span className="filter-input-label">
@@ -815,10 +852,6 @@ export default function Sidebar({
   const setIncludeSubfolders = useStore((s) => s.setIncludeSubfolders);
   const statusFilter = useStore((s) => s.statusFilter);
   const setStatusFilter = useStore((s) => s.setStatusFilter);
-  const sortBy = useStore((s) => s.sortBy);
-  const setSortBy = useStore((s) => s.setSortBy);
-  const sortOrder = useStore((s) => s.sortOrder);
-  const setSortOrder = useStore((s) => s.setSortOrder);
   const features = useStore((s) => s.settings.features);
   const stats = useStore((s) => s.stats);
   const videoCount = useStore((s) => s.videos.length);
@@ -834,15 +867,6 @@ export default function Sidebar({
   const partialClips = useStore((s) => s.partialClips);
   const duplicatesEnabled = useStore((s) => s.settings.duplicates.enabled);
   const partialClipsEnabled = useStore((s) => s.settings.duplicates.partialClips !== 'off');
-  const cardScale = useStore((s) => s.cardScale);
-  const setCardScale = useStore((s) => s.setCardScale);
-  const gridViewMode = useStore((s) => s.gridViewMode);
-  const groupByFolder = useStore((s) => s.groupByFolder);
-  const setGroupByFolder = useStore((s) => s.setGroupByFolder);
-  const folderSortBy = useStore((s) => s.folderSortBy);
-  const setFolderSortBy = useStore((s) => s.setFolderSortBy);
-  const folderSortOrder = useStore((s) => s.folderSortOrder);
-  const setFolderSortOrder = useStore((s) => s.setFolderSortOrder);
 
   const isDeleting = useStore((s) => s.isDeleting);
   const [showRecents, setShowRecents] = useState(false);
@@ -866,8 +890,6 @@ export default function Sidebar({
     }
   }, [sidebarCollapsed]);
   const [showFilters, setShowFilters] = usePersistedFlag('sidebar.filters-open', true);
-  const [showSort, setShowSort] = usePersistedFlag('sidebar.sort-open', true);
-  const [showView, setShowView] = usePersistedFlag('sidebar.view-open', true);
   const [recentContextMenu, setRecentContextMenu] = useState<{ x: number; y: number; recent: RecentSession } | null>(null);
   const recents = useRecentSessions(onNotify, () => setShowRecents(false));
   const partialCards = usePartialClipCards();
@@ -1400,155 +1422,6 @@ export default function Sidebar({
           onToggleFilters={() => setShowFilters((v) => !v)}
           onMarkShortVideos={onMarkShortVideos}
         />
-      )}
-
-      {stats.total > 0 && !duplicateGroupsMode && (
-        <section className="sidebar-section sidebar-collapsible-section">
-          <button className="sidebar-section-toggle" onClick={() => setShowSort((v) => !v)} aria-expanded={showSort}>
-            <span className="sidebar-section-title">
-              <ArrowUpDown size={14} /> Sort
-            </span>
-            <ChevronDown size={14} className={showSort ? 'chevron-open' : ''} />
-          </button>
-
-          {showSort && (
-            <div className="sidebar-section-content">
-              <button
-                className={`btn btn-toggle ${groupByFolder ? 'btn-toggle-active' : ''}`}
-                onClick={() => setGroupByFolder(!groupByFolder)}
-                title="Group videos by subfolder"
-              >
-                <FolderOpen size={14} />
-                Group by folder
-              </button>
-
-              {groupByFolder ? (
-                <div className="sort-nested-options">
-                  <div className="sort-group">
-                    <div className="sort-group-heading">
-                      <span className="sort-label">Folders</span>
-                      <button
-                        className="sort-order-btn"
-                        onClick={() => setFolderSortOrder(folderSortOrder === 'asc' ? 'desc' : 'asc')}
-                        title={`Folder order: ${folderSortOrder === 'asc' ? 'ascending' : 'descending'}`}
-                        aria-label={`Folder order: ${folderSortOrder === 'asc' ? 'ascending' : 'descending'}`}
-                      >
-                        <ArrowUpDown size={12} style={{ transform: folderSortOrder === 'desc' ? 'scaleY(-1)' : 'none' }} />
-                      </button>
-                    </div>
-                    <select
-                      className="sidebar-select"
-                      aria-label="Folder order"
-                      value={folderSortBy}
-                      onChange={(e) => setFolderSortBy(e.target.value as 'name' | 'size')}
-                    >
-                      <option value="name">Name</option>
-                      <option value="size">Size</option>
-                    </select>
-                  </div>
-                  <div className="sort-group">
-                    <div className="sort-group-heading">
-                      <span className="sort-label">Videos</span>
-                      <button
-                        className="sort-order-btn"
-                        onClick={() => setSortOrder(sortOrder === 'asc' ? 'desc' : 'asc')}
-                        title={`Video order: ${sortOrder === 'asc' ? 'ascending' : 'descending'}`}
-                        aria-label={`Video order: ${sortOrder === 'asc' ? 'ascending' : 'descending'}`}
-                      >
-                        <ArrowUpDown size={12} style={{ transform: sortOrder === 'desc' ? 'scaleY(-1)' : 'none' }} />
-                      </button>
-                    </div>
-                    <select
-                      className="sidebar-select"
-                      aria-label="Video order"
-                      value={sortBy}
-                      onChange={(e) => setSortBy(e.target.value as SortField)}
-                    >
-                      <option value="name">Name</option>
-                      <option value="status">Status</option>
-                      <option value="size">Size</option>
-                      <option value="duration">Duration</option>
-                      <option value="date">Date</option>
-                      <option value="type">Type</option>
-                      {features.ratings && <option value="rating">Rating</option>}
-                      {features.codecBadges && <option value="resolution">Resolution</option>}
-                      {features.codecBadges && <option value="codec">Codec</option>}
-                      {features.codecBadges && <option value="fps">FPS</option>}
-                      {features.codecBadges && <option value="bitrate">Bitrate</option>}
-                    </select>
-                  </div>
-                </div>
-              ) : (
-                <div className="sort-row">
-                  <select
-                    className="sidebar-select"
-                    value={sortBy}
-                    onChange={(e) => setSortBy(e.target.value as SortField)}
-                  >
-                    <option value="name">Name</option>
-                    <option value="folder">Folder</option>
-                    <option value="status">Status</option>
-                    <option value="size">Size</option>
-                    <option value="duration">Duration</option>
-                    <option value="date">Date</option>
-                    <option value="type">Type</option>
-                    {features.ratings && <option value="rating">Rating</option>}
-                    {features.codecBadges && <option value="resolution">Resolution</option>}
-                    {features.codecBadges && <option value="codec">Codec</option>}
-                    {features.codecBadges && <option value="fps">FPS</option>}
-                    {features.codecBadges && <option value="bitrate">Bitrate</option>}
-                  </select>
-                  <button
-                    className="btn btn-icon"
-                    onClick={() => setSortOrder(sortOrder === 'asc' ? 'desc' : 'asc')}
-                    title={sortOrder === 'asc' ? 'Ascending' : 'Descending'}
-                  >
-                    <ArrowUpDown size={14} style={{ transform: sortOrder === 'desc' ? 'scaleY(-1)' : 'none' }} />
-                  </button>
-                </div>
-              )}
-            </div>
-          )}
-        </section>
-      )}
-
-      {stats.total > 0 && !duplicateGroupsMode && (
-        <section className="sidebar-section sidebar-collapsible-section">
-          <button className="sidebar-section-toggle" onClick={() => setShowView((v) => !v)} aria-expanded={showView}>
-            <span className="sidebar-section-title">
-              <Maximize2 size={14} /> View
-            </span>
-            <ChevronDown size={14} className={showView ? 'chevron-open' : ''} />
-          </button>
-
-          {showView && (
-            <div className="sidebar-section-content">
-              <div
-                className={`slider-row${gridViewMode === 'list' ? ' slider-row-disabled' : ''}`}
-                title={gridViewMode === 'list' ? 'Card size applies in Grid view' : undefined}
-              >
-                <span className="view-slider-label">Card size</span>
-                <div
-                  className="range-slider view-range-shell"
-                  style={getRangeTrackStyle(0.6, 2, 0.6, cardScale)}
-                >
-                  <input
-                    type="range"
-                    aria-label="Card size"
-                    className="range-input"
-                    min={0.6}
-                    max={2}
-                    step={0.1}
-                    value={cardScale}
-                    disabled={gridViewMode === 'list'}
-                    onChange={(e) => setCardScale(Number(e.target.value))}
-                  />
-                </div>
-                <span className="slider-value">{Math.round(cardScale * 100)}%</span>
-              </div>
-            </div>
-          )}
-        </section>
       )}
 
       <div className="sidebar-footer">

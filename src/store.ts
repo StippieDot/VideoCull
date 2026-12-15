@@ -6,7 +6,7 @@ import type {
   AppSettings, DuplicateComparisonMode, DuplicateGroup,
   Video, VideoStatus, VideoStats, SidebarAggregates, VideoStore, ThumbReadyEvent,
   ScanProgress, ThumbProgress, UndoEntry,
-  StatusFilter, SortField, SortOrder, FolderSortField, FolderFilter, RatingFilter,
+  StatusFilter, SortField, SortOrder, FolderSortField, FolderFilter, RatingFilter, ResolutionBucket,
   ToastInput, ToastKind, SavedSession, PartialClipKind, QueuedAction,
 } from './types';
 import { queuedActionKey } from './actionQueue';
@@ -15,11 +15,13 @@ import { checkSessionFolders, folderKey, pruneRecentSessions, rememberSession, s
 import { recordDevPerf } from './perf-dev';
 import { changeAffectsCurrentView, patchFilteredVideosPreservingOrder, type InvalidationField } from './store-invalidation';
 import {
+  createEmptyResolutionCounts,
   detectVideoCompatibility,
   folderInsideTest,
   formatCodecLabel,
   formatFileType,
   formatRecentPath,
+  getResolutionBucket,
   isFolderInside,
   normalizeFolder,
 } from './utils';
@@ -98,7 +100,7 @@ function getFolder(v: Video): string {
 const NAME_COLLATOR = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 const FOLDER_COLLATOR = new Intl.Collator();
 
-type FilterInputs = Pick<VideoStore, 'videos' | 'searchQuery' | 'statusFilter' | 'minSizeFilter' | 'maxSizeFilter' | 'minDurationFilter' | 'maxDurationFilter' | 'folderFilter' | 'minRatingFilter' | 'favoritesFilter' | 'incompatibleFilter' | 'duplicateFilter'>;
+type FilterInputs = Pick<VideoStore, 'videos' | 'searchQuery' | 'statusFilter' | 'minSizeFilter' | 'maxSizeFilter' | 'minDurationFilter' | 'maxDurationFilter' | 'folderFilter' | 'minRatingFilter' | 'favoritesFilter' | 'incompatibleFilter' | 'duplicateFilter' | 'resolutionFilter'>;
 
 /** The videos every filter lets through, in session order. */
 function applyFilters(state: FilterInputs): Video[] {
@@ -163,6 +165,14 @@ function applyFilters(state: FilterInputs): Video[] {
 
   if (state.duplicateFilter) {
     filtered = filtered.filter((v) => Boolean(v.duplicateGroupId));
+  }
+
+  if (state.resolutionFilter.length > 0) {
+    const allowed = new Set(state.resolutionFilter);
+    filtered = filtered.filter((v) => {
+      const bucket = getResolutionBucket(v.width, v.height);
+      return bucket !== null && allowed.has(bucket);
+    });
   }
   return filtered;
 }
@@ -270,6 +280,40 @@ function computeFiltered(state: FilterInputs & Pick<VideoStore, 'sortBy' | 'sort
   return filtered;
 }
 
+function normalizeSortForGrouping(sortBy: SortField, groupByFolder: boolean): SortField {
+  return groupByFolder && sortBy === 'folder' ? 'name' : sortBy;
+}
+
+function applyFilterPatch(
+  current: VideoStore,
+  patch: Partial<VideoStore>,
+  pruneSelection = false,
+): Partial<VideoStore> {
+  const nextState = { ...current, ...patch };
+  const filteredVideos = computeFiltered(nextState);
+  if (!pruneSelection) {
+    return {
+      ...patch,
+      filteredVideos,
+      reviewIndex: 0,
+    };
+  }
+  const visibleIds = new Set(filteredVideos.map((video) => video.id));
+  const gridSelectionIds = new Set(
+    Array.from(current.gridSelectionIds).filter((id) => visibleIds.has(id)),
+  );
+  const gridSelectionAnchorId = current.gridSelectionAnchorId && visibleIds.has(current.gridSelectionAnchorId)
+    ? current.gridSelectionAnchorId
+    : null;
+  return {
+    ...patch,
+    filteredVideos,
+    gridSelectionIds,
+    gridSelectionAnchorId,
+    reviewIndex: 0,
+  };
+}
+
 function arraysEqual<T>(a: T[], b: T[]): boolean {
   if (a === b) return true;
   if (a.length !== b.length) return false;
@@ -307,6 +351,7 @@ function computeSidebarAggregates(videos: Video[]): SidebarAggregates {
   let maxDurationSeconds = 0;
   let duplicateCount = 0;
   let incompatibleCount = 0;
+  const resolutionCounts = createEmptyResolutionCounts();
 
   for (const video of videos) {
     if (Number.isFinite(video.sizeBytes) && video.sizeBytes > maxSizeBytes) {
@@ -317,6 +362,8 @@ function computeSidebarAggregates(videos: Video[]): SidebarAggregates {
     }
     if (video.duplicateGroupId) duplicateCount += 1;
     if (video.compatible === false) incompatibleCount += 1;
+    const bucket = getResolutionBucket(video.width, video.height);
+    if (bucket) resolutionCounts[bucket] += 1;
   }
 
   return {
@@ -324,6 +371,7 @@ function computeSidebarAggregates(videos: Video[]): SidebarAggregates {
     maxDurationSeconds,
     duplicateCount,
     incompatibleCount,
+    resolutionCounts,
   };
 }
 
@@ -334,13 +382,13 @@ function changeAffectsSidebarAggregates(changedFields: Iterable<InvalidationFiel
       case 'size':
       case 'compatible':
       case 'duplicate':
+      case 'resolution':
         return true;
       case 'thumbnails':
       case 'metadataDate':
       case 'rating':
       case 'favorite':
       case 'status':
-      case 'resolution':
       case 'fps':
         break;
       default:
@@ -687,6 +735,7 @@ const useStore = create<VideoStore>((set, get) => ({
   favoritesFilter: false,
   incompatibleFilter: false,
   duplicateFilter: false,
+  resolutionFilter: [],
   groupByFolder: true,
   folderSortBy: 'name',
   folderSortOrder: 'asc',
@@ -776,7 +825,7 @@ const useStore = create<VideoStore>((set, get) => ({
 
   // ── Statistics ──
   stats: { total: 0, pending: 0, skipped: 0, keep: 0, delete: 0, totalSize: 0, deleteSize: 0 },
-  sidebarAggregates: { maxSizeBytes: 0, maxDurationSeconds: 0, duplicateCount: 0, incompatibleCount: 0 },
+  sidebarAggregates: { maxSizeBytes: 0, maxDurationSeconds: 0, duplicateCount: 0, incompatibleCount: 0, resolutionCounts: createEmptyResolutionCounts() },
 
   // ── Notifications ──
   toasts: [],
@@ -806,6 +855,7 @@ const useStore = create<VideoStore>((set, get) => ({
       sidebarAggregates: computeSidebarAggregates([]),
       searchQuery: '',
       folderFilter: null,
+      resolutionFilter: [],
       reviewMode: false,
       reviewIndex: 0,
       reviewScopeIds: null,
@@ -853,6 +903,7 @@ const useStore = create<VideoStore>((set, get) => ({
       settings,
       searchQuery: '',
       folderFilter: null,
+      resolutionFilter: [],
       reviewMode: false,
       reviewIndex: 0,
       reviewScopeIds: null,
@@ -972,6 +1023,7 @@ const useStore = create<VideoStore>((set, get) => ({
       directories: nextDirs,
       searchQuery: '',
       folderFilter: null,
+      resolutionFilter: [],
       reviewMode: false,
       reviewIndex: 0,
       reviewScopeIds: null,
@@ -1173,27 +1225,16 @@ const useStore = create<VideoStore>((set, get) => ({
   redo: () => moveThroughHistory(get, set, 'redo'),
 
   // ── Filter/Sort ──
-  setSearchQuery: (searchQuery: string) => {
-    const state = { ...get(), searchQuery };
-    const filteredVideos = computeFiltered(state);
-    const visibleIds = new Set(filteredVideos.map((video) => video.id));
-    const gridSelectionIds = new Set(
-      Array.from(state.gridSelectionIds).filter((id) => visibleIds.has(id))
-    );
-    const gridSelectionAnchorId = state.gridSelectionAnchorId && visibleIds.has(state.gridSelectionAnchorId)
-      ? state.gridSelectionAnchorId
-      : null;
-    set({ searchQuery, filteredVideos, gridSelectionIds, gridSelectionAnchorId, reviewIndex: 0 });
-  },
+  setSearchQuery: (searchQuery: string) => set((current) => applyFilterPatch(current, { searchQuery }, true)),
 
-  setStatusFilter: (filter: StatusFilter) => {
-    const state = { ...get(), statusFilter: filter };
-    set({ statusFilter: filter, filteredVideos: computeFiltered(state), reviewIndex: 0 });
-  },
+  setStatusFilter: (statusFilter: StatusFilter) => set((current) => applyFilterPatch(current, { statusFilter })),
 
-  setSortBy: (sortBy: SortField) => {
-    const state = { ...get(), sortBy };
-    set({ sortBy, filteredVideos: computeFiltered(state) });
+  setSortBy: (sortBy: SortField, sortOrder?: SortOrder) => {
+    const current = get();
+    const nextSortBy = normalizeSortForGrouping(sortBy, current.groupByFolder);
+    const nextOrder = sortOrder ?? current.sortOrder;
+    const state = { ...current, sortBy: nextSortBy, sortOrder: nextOrder };
+    set({ sortBy: nextSortBy, sortOrder: nextOrder, filteredVideos: computeFiltered(state) });
   },
 
   setSortOrder: (sortOrder: SortOrder) => {
@@ -1201,67 +1242,60 @@ const useStore = create<VideoStore>((set, get) => ({
     set({ sortOrder, filteredVideos: computeFiltered(state) });
   },
 
-  setMinSizeFilter: (minSizeFilter: number) => {
-    const state = { ...get(), minSizeFilter };
-    set({ minSizeFilter, filteredVideos: computeFiltered(state), reviewIndex: 0 });
-  },
+  setMinSizeFilter: (minSizeFilter: number) => set((current) => applyFilterPatch(current, { minSizeFilter })),
+
   setSizeFilterRange: (minSizeFilter: number, maxSizeFilter: number | null) => {
     const safeMin = Math.max(0, Math.floor(minSizeFilter));
     const safeMax = maxSizeFilter === null ? null : Math.max(safeMin, Math.floor(maxSizeFilter));
-    const state = { ...get(), minSizeFilter: safeMin, maxSizeFilter: safeMax };
-    set({ minSizeFilter: safeMin, maxSizeFilter: safeMax, filteredVideos: computeFiltered(state), reviewIndex: 0 });
+    set((current) => applyFilterPatch(current, { minSizeFilter: safeMin, maxSizeFilter: safeMax }));
   },
 
-  setMinDurationFilter: (minDurationFilter: number) => {
-    const state = { ...get(), minDurationFilter };
-    set({ minDurationFilter, filteredVideos: computeFiltered(state), reviewIndex: 0 });
-  },
+  setMinDurationFilter: (minDurationFilter: number) => set((current) => applyFilterPatch(current, { minDurationFilter })),
+
   setDurationFilterRange: (minDurationFilter: number, maxDurationFilter: number | null) => {
     const safeMin = Math.max(0, Math.floor(minDurationFilter));
     const safeMax = maxDurationFilter === null ? null : Math.max(safeMin, Math.floor(maxDurationFilter));
-    const state = { ...get(), minDurationFilter: safeMin, maxDurationFilter: safeMax };
-    set({ minDurationFilter: safeMin, maxDurationFilter: safeMax, filteredVideos: computeFiltered(state), reviewIndex: 0 });
+    set((current) => applyFilterPatch(current, { minDurationFilter: safeMin, maxDurationFilter: safeMax }));
   },
 
-  setFolderFilter: (folderFilter: FolderFilter | null) => {
-    const state = { ...get(), folderFilter };
-    set({ folderFilter, filteredVideos: computeFiltered(state), reviewIndex: 0 });
+  setFolderFilter: (folderFilter: FolderFilter | null) => set((current) => applyFilterPatch(current, { folderFilter })),
+
+  setMinRatingFilter: (minRatingFilter: RatingFilter) => set((current) => applyFilterPatch(current, { minRatingFilter })),
+
+  setFavoritesFilter: (favoritesFilter: boolean) => set((current) => applyFilterPatch(current, { favoritesFilter })),
+
+  setIncompatibleFilter: (incompatibleFilter: boolean) => set((current) => applyFilterPatch(current, { incompatibleFilter })),
+
+  setDuplicateFilter: (duplicateFilter: boolean) => set((current) => applyFilterPatch(current, { duplicateFilter })),
+
+  toggleResolutionFilter: (bucket: ResolutionBucket) => {
+    const current = get();
+    const next = current.resolutionFilter.includes(bucket)
+      ? current.resolutionFilter.filter((item) => item !== bucket)
+      : [...current.resolutionFilter, bucket];
+    set(applyFilterPatch(current, { resolutionFilter: next }));
   },
 
-  setMinRatingFilter: (minRatingFilter: RatingFilter) => {
-    const state = { ...get(), minRatingFilter };
-    set({ minRatingFilter, filteredVideos: computeFiltered(state), reviewIndex: 0 });
-  },
-
-  setFavoritesFilter: (favoritesFilter: boolean) => {
-    const state = { ...get(), favoritesFilter };
-    set({ favoritesFilter, filteredVideos: computeFiltered(state), reviewIndex: 0 });
-  },
-
-  setIncompatibleFilter: (incompatibleFilter: boolean) => {
-    const state = { ...get(), incompatibleFilter };
-    set({ incompatibleFilter, filteredVideos: computeFiltered(state), reviewIndex: 0 });
-  },
-
-  setDuplicateFilter: (duplicateFilter: boolean) => {
-    const state = { ...get(), duplicateFilter };
-    set({ duplicateFilter, filteredVideos: computeFiltered(state), reviewIndex: 0 });
+  setResolutionFilter: (resolutionFilter: ResolutionBucket[]) => {
+    set((current) => applyFilterPatch(current, { resolutionFilter }));
   },
 
   clearFilters: () => {
-    const cleared = {
+    const cleared: Partial<VideoStore> = {
+      searchQuery: '',
       statusFilter: 'all' as StatusFilter,
       folderFilter: null,
       favoritesFilter: false,
       incompatibleFilter: false,
       duplicateFilter: false,
+      resolutionFilter: [],
       minRatingFilter: 0 as RatingFilter,
       minSizeFilter: 0,
       maxSizeFilter: null,
       minDurationFilter: 0,
       maxDurationFilter: null,
     };
-    set({ ...cleared, filteredVideos: computeFiltered({ ...get(), ...cleared }), reviewIndex: 0 });
+    set((current) => applyFilterPatch(current, cleared));
   },
 
   setGridTopFolder: (gridTopFolder: string | null) => {
@@ -1277,8 +1311,10 @@ const useStore = create<VideoStore>((set, get) => ({
   })),
 
   setGroupByFolder: (groupByFolder: boolean) => {
-    const state = { ...get(), groupByFolder };
-    set({ groupByFolder, filteredVideos: computeFiltered(state) });
+    const current = get();
+    const sortBy = normalizeSortForGrouping(current.sortBy, groupByFolder);
+    const state = { ...current, groupByFolder, sortBy };
+    set({ groupByFolder, sortBy, filteredVideos: computeFiltered(state) });
   },
 
   setFolderSortBy: (folderSortBy: FolderSortField) => {
@@ -1884,11 +1920,13 @@ const useStore = create<VideoStore>((set, get) => ({
     const videos = duplicateGroups.length > 0
       ? applyDuplicateGroupsToVideos(state.videos, duplicateGroups)
       : state.videos;
-    const nextSortBy =
+    const rawNextSortBy =
       (!mergedSettings.features.ratings && state.sortBy === 'rating') ||
       (!mergedSettings.features.codecBadges && (state.sortBy === 'resolution' || state.sortBy === 'fps' || state.sortBy === 'codec' || state.sortBy === 'bitrate'))
         ? 'name'
         : (defaultSortChanged ? mergedSettings.defaultSortBy : state.sortBy);
+    const nextGroupByFolder = defaultGroupByFolderChanged ? mergedSettings.defaultGroupByFolder : state.groupByFolder;
+    const nextSortBy = normalizeSortForGrouping(rawNextSortBy, nextGroupByFolder);
     const newState = {
       ...state,
       videos,
@@ -1897,7 +1935,7 @@ const useStore = create<VideoStore>((set, get) => ({
       cardScale: defaultCardScaleChanged ? mergedSettings.defaultCardScale : state.cardScale,
       sortBy: nextSortBy,
       sortOrder: defaultSortOrderChanged ? mergedSettings.defaultSortOrder : state.sortOrder,
-      groupByFolder: defaultGroupByFolderChanged ? mergedSettings.defaultGroupByFolder : state.groupByFolder,
+      groupByFolder: nextGroupByFolder,
       minRatingFilter: mergedSettings.features.ratings ? state.minRatingFilter : 0,
       favoritesFilter: mergedSettings.features.favorites ? state.favoritesFilter : false,
       incompatibleFilter: mergedSettings.features.compatibilityCheck ? state.incompatibleFilter : false,
@@ -1908,7 +1946,7 @@ const useStore = create<VideoStore>((set, get) => ({
       filteredVideos: computeFiltered(newState)
     });
 
-    if (nextSortBy !== state.sortBy) {
+    if (rawNextSortBy !== state.sortBy && !defaultSortChanged) {
       get().pushToast({
         title: 'Sort reset',
         detail: `${state.sortBy === 'rating' ? 'Rating' : 'Media'} sort was disabled, so sorting changed to Name.`,
@@ -1993,7 +2031,7 @@ const useStore = create<VideoStore>((set, get) => ({
         set({
           settings: fullSettings,
           cardScale: fullSettings.defaultCardScale,
-          sortBy: fullSettings.defaultSortBy,
+          sortBy: normalizeSortForGrouping(fullSettings.defaultSortBy, fullSettings.defaultGroupByFolder),
           sortOrder: fullSettings.defaultSortOrder,
           groupByFolder: fullSettings.defaultGroupByFolder,
         });
@@ -2032,18 +2070,24 @@ export const __test__ = {
   uniqueDirectories,
 };
 
-/** True when any grid filter narrows the loaded videos; matches what Clear all filters resets. */
-export function hasActiveFilters(state: VideoStore): boolean {
+/** True when any filter other than search narrows the loaded videos. */
+export function hasNonSearchFilters(state: VideoStore): boolean {
   return state.statusFilter !== 'all'
     || Boolean(state.folderFilter)
     || state.favoritesFilter
     || state.incompatibleFilter
     || state.duplicateFilter
+    || state.resolutionFilter.length > 0
     || state.minRatingFilter > 0
     || state.minSizeFilter > 0
     || state.maxSizeFilter !== null
     || state.minDurationFilter > 0
     || state.maxDurationFilter !== null;
+}
+
+/** True when any grid filter or search narrows the loaded videos; matches what Clear all filters resets. */
+export function hasActiveFilters(state: VideoStore): boolean {
+  return state.searchQuery.trim().length > 0 || hasNonSearchFilters(state);
 }
 
 // Stored duplicate results follow the groups on screen: after a run, a deletion, Not a match or a
@@ -2092,6 +2136,7 @@ export function videosOutsideFolderFilter(state: VideoStore): Video[] {
     favoritesFilter: state.favoritesFilter,
     incompatibleFilter: state.incompatibleFilter,
     duplicateFilter: state.duplicateFilter,
+    resolutionFilter: state.resolutionFilter,
   };
   const cached = outsideFolderFilterCache;
   if (cached && (Object.keys(inputs) as Array<keyof FilterInputs>).every((key) => cached.inputs[key] === inputs[key])) {

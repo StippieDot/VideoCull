@@ -38,6 +38,7 @@ import { hasBlockingKeyScope } from './keyScope';
 import privacyScreenDashboardCover from './assets/privacy-screen-dashboard-cover.png';
 import type { FolderFilter, MenuAction, SortField, UpdateInfo, Video } from './types';
 import { formatRecentPath, isFolderInside, normalizeFolder } from './utils';
+import { getDefaultSortOrder } from './listColumns';
 import { completeDevInteractionOnNextPaint, recordReactCommit } from './perf-dev';
 import { applyDocumentTheme } from './theme';
 import './App.css';
@@ -436,7 +437,10 @@ export default function App() {
       }
       if (action.startsWith('sort:')) {
         const field = action.slice('sort:'.length);
-        if ((SORT_FIELDS as readonly string[]).includes(field)) state.setSortBy(field as SortField);
+        if ((SORT_FIELDS as readonly string[]).includes(field)) {
+          const typed = field as SortField;
+          state.setSortBy(typed, state.sortBy === typed ? undefined : getDefaultSortOrder(typed));
+        }
         return;
       }
       if (action === 'sort-order:asc' || action === 'sort-order:desc') {

@@ -14,13 +14,16 @@ import {
 import { List } from 'react-window';
 import type { ListImperativeAPI, RowComponentProps } from 'react-window';
 import type { GridViewMode, Video } from '../types';
-import useStore, { runWithUndoAction } from '../store';
+import useStore, { hasActiveFilters, hasNonSearchFilters, runWithUndoAction } from '../store';
 import useActiveValue from '../hooks/useActiveValue';
 import {
   LIST_COLUMNS,
   LIST_SCROLLBAR_GUTTER,
   clampColumnWidth,
+  getAvailableSortOptions,
   getDefaultListColumnState,
+  getDefaultSortOrder,
+  getSortFieldLabel,
   isColumnAvailableForFeatures,
   loadListColumnState,
   resolveRenderedColumns,
@@ -31,6 +34,7 @@ import {
 import VideoCard from './VideoCard';
 import VideoListRow from './VideoListRow';
 import AppMenu, { type AppMenuItem } from './AppMenu';
+import { getRangeTrackStyle } from './RangeSlider';
 import { formatSize, getFolderLabel, getFolderPath, isFolderInside, isWebSupported } from '../utils';
 import { resolveGridDragVideos, startVideoFileDrag } from '../fileDrag';
 import { matchesKeybind } from '../keybinds';
@@ -38,6 +42,7 @@ import { hasBlockingKeyScope } from '../keyScope';
 import {
   ArrowDown,
   ArrowUp,
+  ArrowUpDown,
   Check,
   ChevronDown,
   Columns2,
@@ -45,6 +50,7 @@ import {
   FolderOpen,
   Grid3X3,
   List as ListIcon,
+  Maximize2,
   Play,
   RefreshCw,
   RotateCcw,
@@ -525,8 +531,16 @@ export default function GridMode({ onReviewFolder, onRegenerateThumbnails, onCom
   const sortOrder = useStore((s) => s.sortOrder);
   const setSortOrder = useStore((s) => s.setSortOrder);
   const cardScale = useStore((s) => s.cardScale);
+  const setCardScale = useStore((s) => s.setCardScale);
   const groupByFolder = useStore((s) => s.groupByFolder);
   const setGroupByFolder = useStore((s) => s.setGroupByFolder);
+  const folderSortBy = useStore((s) => s.folderSortBy);
+  const setFolderSortBy = useStore((s) => s.setFolderSortBy);
+  const folderSortOrder = useStore((s) => s.folderSortOrder);
+  const setFolderSortOrder = useStore((s) => s.setFolderSortOrder);
+  const filtersActive = useStore(hasActiveFilters);
+  const nonSearchFiltersActive = useStore(hasNonSearchFilters);
+  const clearFilters = useStore((s) => s.clearFilters);
   const directory = useStore((s) => s.directory);
   const directories = useStore((s) => s.directories);
   const features = useStore((s) => s.settings.features);
@@ -537,6 +551,8 @@ export default function GridMode({ onReviewFolder, onRegenerateThumbnails, onCom
   const listShellRef = useRef<HTMLDivElement>(null);
   const listHeaderRef = useRef<HTMLDivElement>(null);
   const columnsBtnRef = useRef<HTMLButtonElement>(null);
+  const sortBtnRef = useRef<HTMLButtonElement>(null);
+  const folderSortBtnRef = useRef<HTMLButtonElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<ListImperativeAPI | null>(null);
   const restoredScrollRef = useRef(false);
@@ -559,6 +575,8 @@ export default function GridMode({ onReviewFolder, onRegenerateThumbnails, onCom
   latestColumnStateRef.current = columnState;
   const [resizingColId, setResizingColId] = useState<string | null>(null);
   const [columnMenu, setColumnMenu] = useState<{ x: number; y: number } | null>(null);
+  const [sortMenu, setSortMenu] = useState<{ x: number; y: number } | null>(null);
+  const [folderSortMenu, setFolderSortMenu] = useState<{ x: number; y: number } | null>(null);
   const [contextMenu, setContextMenu] = useState<{
     kind: 'video' | 'folder';
     x: number;
@@ -1202,15 +1220,27 @@ export default function GridMode({ onReviewFolder, onRegenerateThumbnails, onCom
     if (gridViewMode !== 'list') setColumnMenu(null);
   }, [gridViewMode]);
 
+  useEffect(() => {
+    if (!groupByFolder) setFolderSortMenu(null);
+  }, [groupByFolder]);
+
   const handleColumnSort = useCallback((col: RenderedListColumn) => {
     if (!col.sortField) return;
+    if (col.sortField === 'folder' && groupByFolder) {
+      if (folderSortBy !== 'name') {
+        setFolderSortBy('name');
+        setFolderSortOrder('asc');
+      } else {
+        setFolderSortOrder(folderSortOrder === 'asc' ? 'desc' : 'asc');
+      }
+      return;
+    }
     if (sortBy === col.sortField) {
       setSortOrder(sortOrder === 'asc' ? 'desc' : 'asc');
     } else {
-      setSortBy(col.sortField);
-      setSortOrder(col.defaultSortOrder ?? 'asc');
+      setSortBy(col.sortField, col.defaultSortOrder ?? getDefaultSortOrder(col.sortField));
     }
-  }, [setSortBy, setSortOrder, sortBy, sortOrder]);
+  }, [folderSortBy, folderSortOrder, groupByFolder, setFolderSortBy, setFolderSortOrder, setSortBy, setSortOrder, sortBy, sortOrder]);
 
   const handleColumnResizeStart = useCallback((col: RenderedListColumn, event: ReactPointerEvent<HTMLSpanElement>) => {
     event.preventDefault();
@@ -1284,8 +1314,70 @@ export default function GridMode({ onReviewFolder, onRegenerateThumbnails, onCom
 
   const toggleColumnMenuFromButton = useCallback(() => {
     const rect = columnsBtnRef.current?.getBoundingClientRect();
+    setSortMenu(null);
+    setFolderSortMenu(null);
     setColumnMenu((open) => (open || !rect ? null : { x: rect.right, y: rect.bottom + 4 }));
   }, []);
+
+  const toggleSortMenu = useCallback(() => {
+    const rect = sortBtnRef.current?.getBoundingClientRect();
+    setColumnMenu(null);
+    setFolderSortMenu(null);
+    setSortMenu((open) => (open || !rect ? null : { x: rect.right, y: rect.bottom + 4 }));
+  }, []);
+
+  const toggleFolderSortMenu = useCallback(() => {
+    const rect = folderSortBtnRef.current?.getBoundingClientRect();
+    setColumnMenu(null);
+    setSortMenu(null);
+    setFolderSortMenu((open) => (open || !rect ? null : { x: rect.right, y: rect.bottom + 4 }));
+  }, []);
+
+  const sortMenuItems = useMemo<AppMenuItem[]>(() => [
+    { type: 'heading', key: 'sort-videos-heading', label: 'Sort videos by' },
+    ...getAvailableSortOptions(features, groupByFolder).map((field) => ({
+      type: 'item' as const,
+      key: `sort:${field}`,
+      label: getSortFieldLabel(field),
+      checked: sortBy === field,
+      radio: true,
+      onSelect: () => setSortBy(field, sortBy === field ? undefined : getDefaultSortOrder(field)),
+    })),
+    { type: 'separator', key: 'sep-sort-order' },
+    { type: 'item', key: 'sort-order:asc', label: 'Ascending', checked: sortOrder === 'asc', radio: true, onSelect: () => setSortOrder('asc') },
+    { type: 'item', key: 'sort-order:desc', label: 'Descending', checked: sortOrder === 'desc', radio: true, onSelect: () => setSortOrder('desc') },
+  ], [features, groupByFolder, setSortBy, setSortOrder, sortBy, sortOrder]);
+
+  const folderSortMenuItems = useMemo<AppMenuItem[]>(() => [
+    { type: 'heading', key: 'sort-folders-heading', label: 'Sort folders by' },
+    {
+      type: 'item',
+      key: 'folder-sort:name',
+      label: 'Folder name',
+      checked: folderSortBy === 'name',
+      radio: true,
+      onSelect: () => {
+        const switched = folderSortBy !== 'name';
+        setFolderSortBy('name');
+        if (switched) setFolderSortOrder('asc');
+      },
+    },
+    {
+      type: 'item',
+      key: 'folder-sort:size',
+      label: 'Folder size',
+      checked: folderSortBy === 'size',
+      radio: true,
+      onSelect: () => {
+        const switched = folderSortBy !== 'size';
+        setFolderSortBy('size');
+        if (switched) setFolderSortOrder('desc');
+      },
+    },
+    { type: 'separator', key: 'sep-folder-order' },
+    { type: 'item', key: 'folder-order:asc', label: 'Ascending', checked: folderSortOrder === 'asc', radio: true, onSelect: () => setFolderSortOrder('asc') },
+    { type: 'item', key: 'folder-order:desc', label: 'Descending', checked: folderSortOrder === 'desc', radio: true, onSelect: () => setFolderSortOrder('desc') },
+  ], [folderSortBy, folderSortOrder, setFolderSortBy, setFolderSortOrder]);
 
   const columnMenuItems = useMemo<AppMenuItem[]>(() => {
     const toggleItems: AppMenuItem[] = LIST_COLUMNS
@@ -1560,11 +1652,25 @@ export default function GridMode({ onReviewFolder, onRegenerateThumbnails, onCom
       aria-activedescendant={focusedVideoId ? `grid-item-${focusedVideoId}` : undefined}
     >
       <div className="grid-header-bar">
-        <span className="grid-result-count">
-          {searchQuery.trim()
-            ? `${activeFilteredVideos.length} of ${activeVideos.length} videos`
-            : `${activeFilteredVideos.length} ${activeFilteredVideos.length === 1 ? 'video' : 'videos'}`}
-        </span>
+        <div className="grid-header-left">
+          <span className="grid-result-count">
+            {filtersActive
+              ? `${activeFilteredVideos.length.toLocaleString()} of ${activeVideos.length.toLocaleString()} videos`
+              : `${activeFilteredVideos.length.toLocaleString()} ${activeFilteredVideos.length === 1 ? 'video' : 'videos'}`}
+          </span>
+          {filtersActive && (
+            <button
+              type="button"
+              className="grid-clear-filters-btn"
+              onClick={clearFilters}
+              title="Clear all filters and search"
+              aria-label="Clear all filters"
+            >
+              <X size={12} aria-hidden="true" />
+              <span>Clear</span>
+            </button>
+          )}
+        </div>
         <div className="grid-header-controls">
           <label className="grid-search-field">
             <Search size={14} aria-hidden="true" />
@@ -1582,33 +1688,110 @@ export default function GridMode({ onReviewFolder, onRegenerateThumbnails, onCom
               </button>
             )}
           </label>
-          {gridViewMode === 'list' && (
-            <>
-              <button
-                type="button"
-                className={`grid-columns-btn grid-group-btn${groupByFolder ? ' active' : ''}`}
-                onClick={() => setGroupByFolder(!groupByFolder)}
-                aria-label="Group by folder"
-                aria-pressed={groupByFolder}
-                title={groupByFolder ? 'Grouped by folder (click for flat list)' : 'Group by folder'}
+          <div
+            className={groupByFolder ? 'grid-folder-group' : 'grid-folder-group-collapsed'}
+            role={groupByFolder ? 'group' : undefined}
+            aria-label={groupByFolder ? 'Folder grouping and sort' : undefined}
+          >
+            <button
+              type="button"
+              className={groupByFolder ? 'grid-folder-toggle' : 'grid-columns-btn grid-group-btn'}
+              onClick={() => setGroupByFolder(!groupByFolder)}
+              aria-label="Group by folder"
+              aria-pressed={groupByFolder}
+              title={groupByFolder ? 'Grouped by folder (click for flat list)' : 'Group by folder'}
+            >
+              <FolderOpen size={14} aria-hidden="true" />
+              {!groupByFolder && <span>Group</span>}
+            </button>
+            {groupByFolder && (
+              <>
+                <button
+                  ref={folderSortBtnRef}
+                  type="button"
+                  className={`grid-sort-trigger grid-folder-sort-trigger${folderSortMenu ? ' active' : ''}`}
+                  onClick={toggleFolderSortMenu}
+                  aria-label={`Sort folders, currently ${folderSortBy === 'size' ? 'Size' : 'Name'}`}
+                  aria-haspopup="menu"
+                  aria-expanded={folderSortMenu !== null}
+                  title={`Folders sorted by ${folderSortBy === 'size' ? 'Size' : 'Name'} (${folderSortOrder === 'asc' ? 'ascending' : 'descending'})`}
+                >
+                  <span className="grid-folder-sort-prefix">Folders:</span>
+                  <span>{folderSortBy === 'size' ? 'Size' : 'Name'}</span>
+                  <ChevronDown size={12} aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  className="grid-sort-dir-btn"
+                  onClick={() => setFolderSortOrder(folderSortOrder === 'asc' ? 'desc' : 'asc')}
+                  title={folderSortOrder === 'asc' ? 'Folders ascending (click for descending)' : 'Folders descending (click for ascending)'}
+                  aria-label={`Folder sort direction: ${folderSortOrder === 'asc' ? 'ascending' : 'descending'}`}
+                >
+                  {folderSortOrder === 'asc' ? <ArrowUp size={13} aria-hidden="true" /> : <ArrowDown size={13} aria-hidden="true" />}
+                </button>
+              </>
+            )}
+          </div>
+          <div className="grid-sort-group" role="group" aria-label="Video sort controls">
+            <button
+              ref={sortBtnRef}
+              type="button"
+              className={`grid-sort-trigger grid-video-sort-trigger${sortMenu ? ' active' : ''}`}
+              onClick={toggleSortMenu}
+              aria-label={`Sort videos, currently ${getSortFieldLabel(sortBy)}`}
+              aria-haspopup="menu"
+              aria-expanded={sortMenu !== null}
+              title={`Videos sorted by ${getSortFieldLabel(sortBy)} (${sortOrder === 'asc' ? 'ascending' : 'descending'})`}
+            >
+              <ArrowUpDown size={13} aria-hidden="true" />
+              <span>{getSortFieldLabel(sortBy)}</span>
+              <ChevronDown size={12} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              className="grid-sort-dir-btn"
+              onClick={() => setSortOrder(sortOrder === 'asc' ? 'desc' : 'asc')}
+              title={sortOrder === 'asc' ? 'Ascending (click for descending)' : 'Descending (click for ascending)'}
+              aria-label={`Sort direction: ${sortOrder === 'asc' ? 'ascending' : 'descending'}`}
+            >
+              {sortOrder === 'asc' ? <ArrowUp size={13} aria-hidden="true" /> : <ArrowDown size={13} aria-hidden="true" />}
+            </button>
+          </div>
+          {gridViewMode === 'grid' ? (
+            <div className="grid-card-size" title={`Card size ${Math.round(cardScale * 100)}%`}>
+              <Maximize2 size={13} aria-hidden="true" className="grid-card-size-icon" />
+              <div
+                className="range-slider grid-card-size-shell"
+                style={getRangeTrackStyle(0.6, 2, 0.6, cardScale)}
               >
-                <FolderOpen size={14} />
-                <span>Group by folder</span>
-              </button>
-              <button
-                ref={columnsBtnRef}
-                type="button"
-                className={`grid-columns-btn${columnMenu ? ' active' : ''}`}
-                onClick={toggleColumnMenuFromButton}
-                aria-label="Choose columns"
-                aria-haspopup="menu"
-                aria-expanded={columnMenu !== null}
-                title="Choose columns"
-              >
-                <SlidersHorizontal size={14} />
-                <span>Columns</span>
-              </button>
-            </>
+                <input
+                  type="range"
+                  aria-label="Card size"
+                  aria-valuetext={`${Math.round(cardScale * 100)}%`}
+                  className="range-input"
+                  min={0.6}
+                  max={2}
+                  step={0.1}
+                  value={cardScale}
+                  onChange={(event) => setCardScale(Number(event.target.value))}
+                />
+              </div>
+              <span className="grid-card-size-value">{Math.round(cardScale * 100)}%</span>
+            </div>
+          ) : (
+            <button
+              ref={columnsBtnRef}
+              type="button"
+              className={`grid-columns-btn${columnMenu ? ' active' : ''}`}
+              onClick={toggleColumnMenuFromButton}
+              aria-label="Choose columns"
+              aria-haspopup="menu"
+              aria-expanded={columnMenu !== null}
+              title="Choose columns"
+            >
+              <SlidersHorizontal size={14} />
+              <span>Columns</span>
+            </button>
           )}
           <div role="group" className="grid-view-toggle" aria-label="View mode">
             <button
@@ -1637,9 +1820,11 @@ export default function GridMode({ onReviewFolder, onRegenerateThumbnails, onCom
       <div className="grid-list-shell" ref={listShellRef}>
         {activeFilteredVideos.length === 0 ? (
           <div className="grid-empty">
-            <p>{searchQuery.trim() ? 'No videos match your search.' : 'No videos match your current filters.'}</p>
-            {searchQuery.trim() && (
+            <p>{searchQuery.trim() && !nonSearchFiltersActive ? 'No videos match your search.' : 'No videos match your current filters.'}</p>
+            {searchQuery.trim() && !nonSearchFiltersActive ? (
               <button type="button" className="btn btn-outline" onClick={() => setSearchQuery('')}>Clear search</button>
+            ) : (
+              filtersActive && <button type="button" className="btn btn-outline" onClick={clearFilters}>Clear all filters</button>
             )}
           </div>
         ) : (
@@ -1662,9 +1847,13 @@ export default function GridMode({ onReviewFolder, onRegenerateThumbnails, onCom
                   style={{ width: totalTableWidth + LIST_SCROLLBAR_GUTTER, minWidth: '100%' }}
                 >
                   {renderedColumns.map((col) => {
-                    const isSorted = Boolean(col.sortField && sortBy === col.sortField);
+                    const isFolderGroupSort = col.sortField === 'folder' && groupByFolder;
+                    const isSorted = isFolderGroupSort
+                      ? folderSortBy === 'name'
+                      : Boolean(col.sortField && sortBy === col.sortField);
+                    const activeOrder = isFolderGroupSort ? folderSortOrder : sortOrder;
                     const ariaSort = col.sortField
-                      ? (isSorted ? (sortOrder === 'asc' ? 'ascending' : 'descending') : 'none')
+                      ? (isSorted ? (activeOrder === 'asc' ? 'ascending' : 'descending') : 'none')
                       : undefined;
                     return (
                       <div
@@ -1680,11 +1869,11 @@ export default function GridMode({ onReviewFolder, onRegenerateThumbnails, onCom
                             type="button"
                             className="list-col-sort-btn"
                             onClick={() => handleColumnSort(col)}
-                            title={`Sort by ${col.label}`}
+                            title={isFolderGroupSort ? `Sort folders by ${col.label}` : `Sort by ${col.label}`}
                           >
                             <span className="list-col-label">{col.label}</span>
                             {isSorted && (
-                              sortOrder === 'asc'
+                              activeOrder === 'asc'
                                 ? <ArrowUp size={11} className="list-col-sort-icon" aria-hidden="true" />
                                 : <ArrowDown size={11} className="list-col-sort-icon" aria-hidden="true" />
                             )}
@@ -1809,6 +1998,34 @@ export default function GridMode({ onReviewFolder, onRegenerateThumbnails, onCom
           onClose={(refocus) => {
             setColumnMenu(null);
             if (refocus) columnsBtnRef.current?.focus();
+          }}
+        />
+      )}
+
+      {sortMenu && (
+        <AppMenu
+          x={sortMenu.x}
+          y={sortMenu.y}
+          label="Sort videos"
+          items={sortMenuItems}
+          keepOpenWithin=".grid-video-sort-trigger"
+          onClose={(refocus) => {
+            setSortMenu(null);
+            if (refocus) sortBtnRef.current?.focus();
+          }}
+        />
+      )}
+
+      {folderSortMenu && (
+        <AppMenu
+          x={folderSortMenu.x}
+          y={folderSortMenu.y}
+          label="Sort folders"
+          items={folderSortMenuItems}
+          keepOpenWithin=".grid-folder-sort-trigger"
+          onClose={(refocus) => {
+            setFolderSortMenu(null);
+            if (refocus) folderSortBtnRef.current?.focus();
           }}
         />
       )}

@@ -1,6 +1,16 @@
 import { useState, type CSSProperties } from 'react';
 import { RANGE_STEPS, positionToValue, valueToPosition } from './rangeScale';
 
+export function getRangeTrackStyle(min: number, max: number, selectedMin: number, selectedMax: number): CSSProperties {
+  const span = max - min;
+  if (span <= 0) {
+    return { '--range-start': 0, '--range-end': 1, '--range-fill-visible': 0 } as CSSProperties;
+  }
+  const start = Math.max(0, Math.min(1, (selectedMin - min) / span));
+  const end = Math.max(0, Math.min(1, (selectedMax - min) / span));
+  return { '--range-start': start, '--range-end': end, '--range-fill-visible': end > start ? 1 : 0 } as CSSProperties;
+}
+
 interface RangeSliderProps {
   min: number;
   max: number;

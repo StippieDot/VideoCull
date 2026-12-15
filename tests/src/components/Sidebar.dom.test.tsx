@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ComponentProps } from 'react';
 import { vi } from 'vitest';
@@ -676,19 +676,52 @@ describe('Sidebar recent folder behavior', () => {
     expect(screen.queryByRole('group', { name: 'Workspace' })).toBeNull();
   });
 
-  test('disables Card size slider when gridViewMode is list', () => {
+  test('filters by resolution buckets, keeps Duplicates pill visible without Favorites, and clears all filters including search', async () => {
+    const videos = [
+      makeVideo('v-4k', { width: 3840, height: 2160, duplicateGroupId: 'dup-1', compatible: true }),
+      makeVideo('v-hd', { width: 1920, height: 1080, compatible: true }),
+      makeVideo('v-sd', { width: 640, height: 480, compatible: true }),
+    ];
     useStore.setState({
+      ...useStore.getState(),
       directory: 'D:\\Media',
       directories: ['D:\\Media'],
-      videos: [makeVideo('v1')],
-      filteredVideos: [makeVideo('v1')],
-      stats: { ...useStore.getState().stats, total: 1, pending: 1 },
-      gridViewMode: 'list',
+      settings: {
+        ...useStore.getState().settings,
+        features: { ...useStore.getState().settings.features, favorites: false },
+      },
     });
+    useStore.getState().setVideos(videos);
 
     renderSidebar();
-    const cardSizeSlider = screen.getByRole('slider', { name: 'Card size' }) as HTMLInputElement;
-    expect(cardSizeSlider.disabled).toBe(true);
+
+    // Sort and View sections no longer live in the sidebar.
+    expect(screen.queryByRole('slider', { name: 'Card size' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Sort$/ })).toBeNull();
+
+    // Duplicates pill still appears even with Favorites disabled and zero incompatible videos.
+    expect(screen.getByRole('button', { name: /Duplicates/i })).toBeTruthy();
+
+    // Resolution filter renders only present tiers with counts and supports multi-select.
+    const resGroup = screen.getByRole('group', { name: 'Resolution filter' });
+    expect(within(resGroup).queryByRole('button', { name: /720p/i })).toBeNull();
+    await userEvent.click(within(resGroup).getByRole('button', { name: /4K\+/i }));
+    await userEvent.click(within(resGroup).getByRole('button', { name: /SD/i }));
+    expect(useStore.getState().filteredVideos.map((v) => v.id)).toEqual(['v-4k', 'v-sd']);
+
+    // Search narrows the count further and Clear all filters resets search, status, folder, and resolution.
+    await act(async () => {
+      useStore.getState().setSearchQuery('v-4k');
+      useStore.getState().setFolderFilter({ path: 'D:\\Media', includeSubfolders: true });
+    });
+    expect(useStore.getState().filteredVideos.map((v) => v.id)).toEqual(['v-4k']);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Clear all filters' }));
+    const cleared = useStore.getState();
+    expect(cleared.searchQuery).toBe('');
+    expect(cleared.resolutionFilter).toEqual([]);
+    expect(cleared.folderFilter).toBeNull();
+    expect(cleared.filteredVideos).toHaveLength(3);
   });
 
   test('keeps Workspace switcher above Folder block and orders header tray controls functionally', () => {

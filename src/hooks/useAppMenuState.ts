@@ -3,6 +3,7 @@ import useStore, { hasActiveFilters } from '../store';
 import type { AppMenuState } from '../types';
 import { sessionLabel, shownFolders } from '../sessions';
 import { isPartialClipsRunning } from '../actionQueue';
+import { getAvailableSortOptions } from '../listColumns';
 
 /** Tells the main process what the menu can act on, so unusable items are disabled. */
 export default function useAppMenuState(isPrivate: boolean) {
@@ -54,12 +55,11 @@ export default function useAppMenuState(isPrivate: boolean) {
       canRegenerateThumbnails: !isScanning,
       sortBy,
       sortOrder,
-      // Same choices as the sidebar's sort list.
-      sortOptions: [
-        'name', 'size', 'duration', 'date',
-        ...(ratingsEnabled ? ['rating' as const] : []),
-        ...(codecBadgesEnabled ? ['resolution' as const, 'fps' as const] : []),
-      ],
+      // Same choices as the Library top bar Sort menu.
+      sortOptions: getAvailableSortOptions(
+        { ratings: ratingsEnabled, codecBadges: codecBadgesEnabled },
+        groupByFolder,
+      ),
       groupByFolder,
       filtersActive,
       muteAvailable,

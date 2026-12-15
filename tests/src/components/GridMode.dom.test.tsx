@@ -648,4 +648,89 @@ describe('GridMode search', () => {
 
     window.localStorage.removeItem(LIST_COLUMNS_STORAGE_KEY);
   });
+
+  test('hosts Sort, Group by folder, and view-specific Card size / Columns in top bar, and sorts folders on Folder column click when grouped', async () => {
+    window.localStorage.removeItem(LIST_COLUMNS_STORAGE_KEY);
+    useStore.setState({
+      directory: 'D:\\Media',
+      directories: ['D:\\Media'],
+      gridViewMode: 'grid',
+      groupByFolder: true,
+      sortBy: 'name',
+      sortOrder: 'asc',
+      folderSortBy: 'name',
+      folderSortOrder: 'asc',
+      filteredVideos: [],
+    });
+    useStore.getState().setVideos([
+      makeVideo('alpha', { filename: 'alpha.mp4', sizeBytes: 100, width: 1920, height: 1080 }, 'D:\\Media\\Beta'),
+      makeVideo('zeta', { filename: 'zeta.mp4', sizeBytes: 5000, width: 3840, height: 2160 }, 'D:\\Media\\Alpha'),
+    ]);
+
+    renderGrid();
+
+    // Grid view exposes Card size slider, Sort menu, and Group by folder in the top bar (no Columns button).
+    expect(screen.getByRole('slider', { name: 'Card size' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Choose columns' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Group by folder' })).toBeTruthy();
+
+    // Folder sort split pill appears directly beside Group by folder when grouped and toggles open/closed via second click.
+    const folderSortBtn = screen.getByRole('button', { name: /^Sort folders/i });
+    await userEvent.click(folderSortBtn);
+    expect(await screen.findByRole('menuitemradio', { name: 'Folder size' })).toBeTruthy();
+    await userEvent.click(folderSortBtn);
+    expect(screen.queryByRole('menuitemradio', { name: 'Folder size' })).toBeNull();
+
+    await userEvent.click(folderSortBtn);
+    await userEvent.click(await screen.findByRole('menuitemradio', { name: 'Folder size' }));
+    expect(useStore.getState().folderSortBy).toBe('size');
+    expect(useStore.getState().folderSortOrder).toBe('desc');
+    await userEvent.click(screen.getByRole('button', { name: 'Folder sort direction: descending' }));
+    expect(useStore.getState().folderSortOrder).toBe('asc');
+
+    // Video sort menu applies smart default descending order when picking Size.
+    await userEvent.click(screen.getByRole('button', { name: /^Sort videos/i }));
+    await userEvent.click(await screen.findByRole('menuitemradio', { name: 'Size' }));
+    expect(useStore.getState().sortBy).toBe('size');
+    expect(useStore.getState().sortOrder).toBe('desc');
+
+    // Reset folder sort back to Name ascending before testing Folder column header click below.
+    await userEvent.click(screen.getByRole('button', { name: /^Sort folders/i }));
+    await userEvent.click(await screen.findByRole('menuitemradio', { name: 'Folder name' }));
+    expect(useStore.getState().folderSortBy).toBe('name');
+    expect(useStore.getState().folderSortOrder).toBe('asc');
+
+    // Non-search filter updates header count to X of Y, shows Clear button, and empty state renders Clear all filters.
+    await act(async () => {
+      useStore.getState().toggleResolutionFilter('4k+');
+    });
+    expect(screen.getByText('1 of 2 videos')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Clear all filters' })).toBeTruthy();
+
+    await act(async () => {
+      useStore.getState().setStatusFilter('delete');
+    });
+    await userEvent.click(screen.getAllByRole('button', { name: 'Clear all filters' })[0]!);
+    expect(screen.getByText('2 videos')).toBeTruthy();
+
+    // Switching to List view swaps Card size slider for Columns button; clicking Folder header while grouped flips folder order.
+    await userEvent.click(screen.getByRole('button', { name: 'List view' }));
+    expect(screen.queryByRole('slider', { name: 'Card size' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Choose columns' }));
+    await userEvent.click(await screen.findByRole('menuitemcheckbox', { name: 'Folder' }));
+
+    await userEvent.click(screen.getByRole('button', { name: 'Folder' }));
+    expect(useStore.getState().groupByFolder).toBe(true);
+    expect(useStore.getState().sortBy).not.toBe('folder');
+    expect(useStore.getState().folderSortOrder).toBe('desc');
+
+    // Toggling Group by folder off keeps focus on the toggle button, hides Folder sort controls, and shows compact Group button.
+    const groupToggle = screen.getByRole('button', { name: 'Group by folder' });
+    await userEvent.click(groupToggle);
+    expect(useStore.getState().groupByFolder).toBe(false);
+    expect(document.activeElement).toBe(groupToggle);
+    expect(screen.queryByRole('button', { name: /^Sort folders/i })).toBeNull();
+
+    window.localStorage.removeItem(LIST_COLUMNS_STORAGE_KEY);
+  });
 });

@@ -11,6 +11,7 @@ const baseState: ViewInvalidationState = {
   favoritesFilter: false,
   incompatibleFilter: false,
   duplicateFilter: false,
+  resolutionFilter: [],
   duplicateGroupsMode: false,
   sortBy: 'name',
   groupByFolder: false,

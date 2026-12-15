@@ -1,4 +1,4 @@
-import type { FolderFilter, Video } from './types';
+import type { FolderFilter, ResolutionBucket, Video } from './types';
 
 /**
  * Format bytes to a human-readable string.
@@ -259,6 +259,31 @@ export function resolutionTier(width: number | null | undefined, height: number 
   if (longestEdge >= 1920) return 1080;
   if (longestEdge >= 1280) return 720;
   return Math.min(w, h);
+}
+
+export const RESOLUTION_BUCKETS: readonly { id: ResolutionBucket; label: string }[] = [
+  { id: '4k+', label: '4K+' },
+  { id: '1440p', label: '1440p' },
+  { id: '1080p', label: '1080p' },
+  { id: '720p', label: '720p' },
+  { id: 'sd', label: 'SD' },
+];
+
+export function createEmptyResolutionCounts(): Record<ResolutionBucket, number> {
+  return { '4k+': 0, '1440p': 0, '1080p': 0, '720p': 0, sd: 0 };
+}
+
+export function getResolutionBucket(
+  width: number | null | undefined,
+  height: number | null | undefined,
+): ResolutionBucket | null {
+  const tier = resolutionTier(width, height);
+  if (tier <= 0) return null;
+  if (tier >= 4000) return '4k+';
+  if (tier === 1440) return '1440p';
+  if (tier === 1080) return '1080p';
+  if (tier === 720) return '720p';
+  return 'sd';
 }
 
 /**

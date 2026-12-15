@@ -1,10 +1,11 @@
-import { __test__ } from '../../src/store';
+import useStore, { __test__, hasActiveFilters } from '../../src/store';
 import type { VideoStore } from '../../src/types';
+import { getResolutionBucket } from '../../src/utils';
 import { makeDuplicateGroup as makeGroup, makeVideo } from '../helpers/videoFactory';
 
 type FilterState = Pick<VideoStore,
   'videos' | 'searchQuery' | 'statusFilter' | 'minSizeFilter' | 'maxSizeFilter' | 'minDurationFilter' | 'maxDurationFilter' |
-  'folderFilter' | 'minRatingFilter' | 'favoritesFilter' | 'incompatibleFilter' | 'duplicateFilter' |
+  'folderFilter' | 'minRatingFilter' | 'favoritesFilter' | 'incompatibleFilter' | 'duplicateFilter' | 'resolutionFilter' |
   'sortBy' | 'sortOrder' | 'groupByFolder' | 'folderSortBy' | 'folderSortOrder'
 >;
 
@@ -22,6 +23,7 @@ function makeFilterState(overrides: Partial<FilterState> = {}): FilterState {
     favoritesFilter: false,
     incompatibleFilter: false,
     duplicateFilter: false,
+    resolutionFilter: [],
     sortBy: 'name',
     sortOrder: 'asc',
     groupByFolder: false,
@@ -361,5 +363,80 @@ describe('keeper ranking matches the backend copy', () => {
         .toEqual({ keeper: expected.keeper.id, rule: expected.rule, tieBreak: expected.tieBreak, reasons: expected.reasons });
       }
     }
+  });
+});
+
+describe('unified resolution filter, clearFilters, selection pruning, and group sort normalization', () => {
+  beforeEach(() => {
+    useStore.getState().clearFilters();
+    useStore.setState({
+      videos: [],
+      filteredVideos: [],
+      gridSelectionIds: new Set(),
+      gridSelectionAnchorId: null,
+      sortBy: 'name',
+      sortOrder: 'asc',
+      groupByFolder: false,
+    });
+  });
+
+  test('maps video dimensions into resolution buckets and multi-select filters cleanly', () => {
+    expect(getResolutionBucket(3840, 2160)).toBe('4k+');
+    expect(getResolutionBucket(2560, 1440)).toBe('1440p');
+    expect(getResolutionBucket(1920, 1080)).toBe('1080p');
+    expect(getResolutionBucket(1280, 720)).toBe('720p');
+    expect(getResolutionBucket(640, 480)).toBe('sd');
+    expect(getResolutionBucket(null, null)).toBeNull();
+
+    const uhd = makeVideo('uhd', { width: 3840, height: 2160 });
+    const hd = makeVideo('hd', { width: 1920, height: 1080 });
+    const sd = makeVideo('sd', { width: 640, height: 480 });
+    useStore.getState().setVideos([uhd, hd, sd]);
+
+    useStore.getState().toggleResolutionFilter('4k+');
+    expect(useStore.getState().filteredVideos.map((v) => v.id)).toEqual(['uhd']);
+
+    useStore.getState().toggleResolutionFilter('sd');
+    expect(useStore.getState().filteredVideos.map((v) => v.id)).toEqual(['sd', 'uhd']);
+  });
+
+  test('hasActiveFilters includes searchQuery and resolutionFilter, clearFilters resets all filters, and hidden selection prunes', () => {
+    const keepVid = makeVideo('keep-vid', { status: 'keep', width: 1920, height: 1080 });
+    const delVid = makeVideo('del-vid', { status: 'delete', width: 3840, height: 2160 });
+    useStore.getState().setVideos([keepVid, delVid]);
+    useStore.setState({ gridSelectionIds: new Set(['keep-vid', 'del-vid']), gridSelectionAnchorId: 'del-vid' });
+
+    useStore.getState().setSearchQuery('keep');
+    expect(hasActiveFilters(useStore.getState())).toBe(true);
+    expect([...useStore.getState().gridSelectionIds]).toEqual(['keep-vid']);
+    expect(useStore.getState().gridSelectionAnchorId).toBeNull();
+
+    useStore.getState().setSearchQuery('');
+    useStore.getState().setStatusFilter('keep');
+    useStore.getState().toggleResolutionFilter('4k+');
+    useStore.getState().setFolderFilter({ path: 'D:\\Media', includeSubfolders: true });
+    useStore.getState().setSearchQuery('foo');
+    expect(hasActiveFilters(useStore.getState())).toBe(true);
+
+    useStore.getState().clearFilters();
+    const after = useStore.getState();
+    expect(hasActiveFilters(after)).toBe(false);
+    expect(after.searchQuery).toBe('');
+    expect(after.resolutionFilter).toEqual([]);
+    expect(after.statusFilter).toBe('all');
+    expect(after.folderFilter).toBeNull();
+  });
+
+  test('enabling groupByFolder or loading grouped folder defaults normalizes sortBy from folder to name', () => {
+    useStore.getState().setGroupByFolder(false);
+    useStore.getState().setSortBy('folder', 'desc');
+    expect(useStore.getState().sortBy).toBe('folder');
+
+    useStore.getState().setGroupByFolder(true);
+    expect(useStore.getState().sortBy).toBe('name');
+
+    useStore.getState().updateSettings({ defaultGroupByFolder: true, defaultSortBy: 'folder' });
+    expect(useStore.getState().groupByFolder).toBe(true);
+    expect(useStore.getState().sortBy).toBe('name');
   });
 });

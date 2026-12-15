@@ -20,6 +20,7 @@ function makeStoreState(overrides: Partial<VideoStore> = {}): VideoStore {
     minRatingFilter: 0,
     favoritesFilter: false,
     incompatibleFilter: false,
+    resolutionFilter: [],
     sortBy: 'name',
     sortOrder: 'asc',
     groupByFolder: false,
@@ -72,7 +73,7 @@ describe('review statistics', () => {
 describe('sidebar aggregates', () => {
   test('captures max ranges and duplicate and incompatible counts from the loaded library', () => {
     const aggregates = __test__.computeSidebarAggregates([
-      makeVideo('a', { sizeBytes: 10, durationSecs: 15, duplicateGroupId: 'group-1', compatible: false }),
+      makeVideo('a', { sizeBytes: 10, durationSecs: 15, duplicateGroupId: 'group-1', compatible: false, width: 1920, height: 1080 }),
       makeVideo('b', { sizeBytes: 25, durationSecs: 45, duplicateGroupId: null, compatible: true }),
       makeVideo('c', { sizeBytes: 5, durationSecs: null, duplicateGroupId: 'group-2', compatible: false }),
     ]);
@@ -82,6 +83,7 @@ describe('sidebar aggregates', () => {
       maxDurationSeconds: 45,
       duplicateCount: 2,
       incompatibleCount: 2,
+      resolutionCounts: { '4k+': 0, '1440p': 0, '1080p': 1, '720p': 0, sd: 0 },
     });
   });
 });
@@ -227,6 +229,7 @@ describe('video state updates', () => {
       maxDurationSeconds: 60,
       duplicateCount: 1,
       incompatibleCount: 1,
+      resolutionCounts: { '4k+': 0, '1440p': 0, '1080p': 0, '720p': 0, sd: 0 },
     });
   });
 });

@@ -27,6 +27,7 @@ const filterState = {
   favoritesFilter: false,
   incompatibleFilter: false,
   duplicateFilter: false,
+  resolutionFilter: [],
   sortBy: 'name' as const,
   sortOrder: 'asc' as const,
   groupByFolder: true,

@@ -902,7 +902,7 @@
 .pill-count {
   flex: 0 0 auto;
   min-width: 16px;
-  max-width: 32px;
+  max-width: 52px;
   padding: 1px 4px;
   border-radius: 6px;
   background: var(--bg-control);
@@ -1002,100 +1002,6 @@
   font-weight: 600;
 }
 
-/* The native thumb's centre travels from half a thumb in to half a thumb short of the far end, so
-   the track and the fill are inset the same way and meet the thumbs exactly. */
-.range-slider {
-  --range-thumb: 16px;
-  --range-travel: calc(100% - var(--range-thumb));
-  position: relative;
-  height: 24px;
-}
-
-.range-slider::before,
-.range-slider::after {
-  content: "";
-  position: absolute;
-  top: 10px;
-  height: 4px;
-  border-radius: 999px;
-}
-
-.range-slider::before {
-  left: calc(var(--range-thumb) / 2);
-  right: calc(var(--range-thumb) / 2);
-  background: var(--bg-surface-hover);
-}
-
-.range-slider::after {
-  left: calc(var(--range-thumb) / 2 + var(--range-travel) * var(--range-start, 0));
-  right: calc(var(--range-thumb) / 2 + var(--range-travel) * (1 - var(--range-end, 1)));
-  background: var(--accent);
-  opacity: var(--range-fill-visible, 1);
-}
-
-/* The global input rule gives every input a border and 10px of padding. On a slider that insets the
-   thumb's travel, so the track and fill no longer line up with it. */
-.range-input,
-.range-input:focus {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  appearance: none;
-  -webkit-appearance: none;
-  background: transparent;
-  pointer-events: none;
-  z-index: 1;
-}
-
-.range-input::-webkit-slider-thumb {
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  border: 3px solid var(--accent);
-  background: var(--bg-surface);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
-  cursor: grab;
-  pointer-events: auto;
-  -webkit-appearance: none;
-  transition: transform 120ms ease-out, box-shadow 120ms ease-out;
-}
-
-.range-input::-moz-range-thumb {
-  width: 16px;
-  height: 16px;
-  box-sizing: border-box;
-  border-radius: 50%;
-  border: 3px solid var(--accent);
-  background: var(--bg-surface);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
-  cursor: grab;
-  pointer-events: auto;
-}
-
-.range-input:hover::-webkit-slider-thumb,
-.range-input:focus-visible::-webkit-slider-thumb {
-  transform: scale(1.12);
-  box-shadow: 0 0 0 4px var(--accent-dim);
-}
-
-.range-input:active::-webkit-slider-thumb {
-  cursor: grabbing;
-}
-
-.range-input:disabled::-webkit-slider-thumb {
-  opacity: 0.35;
-  cursor: not-allowed;
-}
-
-.range-input:disabled::-moz-range-thumb {
-  opacity: 0.35;
-  cursor: not-allowed;
-}
-
 .filter-star-row {
   position: relative;
   display: flex;
@@ -1168,54 +1074,6 @@
 }
 .sort-row .sidebar-select {
   flex: 1;
-}
-
-/* Nested Sort Options */
-.sort-nested-options {
-  background: var(--bg-app);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  padding: 8px 10px 10px;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-}
-
-.sort-group-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  min-height: 20px;
-}
-
-.sort-order-btn {
-  width: 22px;
-  height: 20px;
-  padding: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--text-tertiary);
-  cursor: pointer;
-}
-
-.sort-order-btn:hover {
-  background: var(--bg-surface-hover);
-  color: var(--text-primary);
-}
-
-.sort-nested-options .sidebar-select {
-  padding: 6px 8px;
-  font-size: 12px;
-}
-
-.sort-group {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
 }
 
 .sort-label {
@@ -1532,27 +1390,6 @@
 .btn-danger:hover {
   background: color-mix(in srgb, var(--color-delete) 22%, transparent);
 }
-.btn-toggle {
-  background: var(--bg-surface);
-  color: var(--text-secondary);
-  border: 1px solid var(--border);
-  width: 100%;
-  font-size: 12px;
-}
-.btn-toggle:hover {
-  background: var(--bg-surface-hover);
-  border-color: var(--border-hover);
-  color: var(--text-primary);
-}
-.btn-toggle-active {
-  background: var(--accent-dim);
-  color: var(--accent);
-  border-color: var(--accent);
-}
-.btn-toggle-active:hover {
-  background: var(--accent-dim);
-  color: var(--accent-hover);
-}
 .btn:disabled {
   opacity: 0.5;
   cursor: not-allowed;
@@ -1561,42 +1398,6 @@
 /* Spin animation */
 .spin {
   animation: spin 1s linear infinite;
-}
-
-/* Card Size Slider */
-.slider-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-.slider-row-disabled {
-  opacity: 0.45;
-}
-
-.slider-row-disabled .view-range-shell {
-  pointer-events: none;
-}
-
-.view-slider-label {
-  width: 100%;
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--text-tertiary);
-}
-
-.view-range-shell {
-  flex: 1;
-  min-width: 0;
-}
-
-.slider-value {
-  font-size: 12px;
-  color: var(--text-tertiary);
-  min-width: 36px;
-  text-align: right;
-  font-variant-numeric: tabular-nums;
 }
 
 /* Settings Footer */

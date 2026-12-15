@@ -11,6 +11,7 @@ const baseState: ViewInvalidationState = {
   favoritesFilter: false,
   incompatibleFilter: false,
   duplicateFilter: false,
+  resolutionFilter: [],
   duplicateGroupsMode: false,
   sortBy: 'name',
   groupByFolder: false,
@@ -37,6 +38,7 @@ test('compatibility and media metric changes affect only dependent views', () =>
 
   expect(changeAffectsCurrentView(['resolution'], baseState)).toBe(false);
   expect(changeAffectsCurrentView(['resolution'], { ...baseState, sortBy: 'resolution' })).toBe(true);
+  expect(changeAffectsCurrentView(['resolution'], { ...baseState, resolutionFilter: ['1080p'] })).toBe(true);
 
   expect(changeAffectsCurrentView(['fps'], baseState)).toBe(false);
   expect(changeAffectsCurrentView(['fps'], { ...baseState, sortBy: 'fps' })).toBe(true);
