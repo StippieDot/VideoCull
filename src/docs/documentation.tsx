@@ -7,6 +7,7 @@ import quickStartSource from '../../docs/getting-started/quickstart.mdx?raw';
 import faqSource from '../../docs/help/faq.mdx?raw';
 import troubleshootingSource from '../../docs/help/troubleshooting.mdx?raw';
 import reviewModeSource from '../../docs/features/review-mode.mdx?raw';
+import compareViewSource from '../../docs/features/compare-view.mdx?raw';
 import keyboardShortcutsSource from '../../docs/reference/keyboard-shortcuts.mdx?raw';
 import cacheProcessingSource from '../../docs/reference/cache-and-processing.mdx?raw';
 import settingsSource from '../../docs/reference/settings.mdx?raw';
@@ -95,6 +96,7 @@ const DOCUMENTATION_SOURCES: DocumentationSource[] = [
   { id: 'sessions-folders', group: 'Get started', href: '/features/sessions-and-folders', raw: sessionsFoldersSource },
   { id: 'grid-view', group: 'Workflows', href: '/features/grid-view', raw: gridViewSource },
   { id: 'review-mode', group: 'Workflows', href: '/features/review-mode', raw: reviewModeSource },
+  { id: 'compare-view', group: 'Workflows', href: '/features/compare-view', raw: compareViewSource },
   { id: 'duplicate-review', group: 'Workflows', href: '/features/duplicate-review', raw: duplicateReviewSource },
   { id: 'partial-clips', group: 'Workflows', href: '/features/partial-clips', raw: partialClipsSource },
   { id: 'delete-safety', group: 'Workflows', href: '/features/delete-and-safety', raw: deleteSafetySource },

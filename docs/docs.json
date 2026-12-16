@@ -65,6 +65,7 @@
         "pages": [
           "features/grid-view",
           "features/review-mode",
+          "features/compare-view",
           "features/duplicate-review",
           "features/partial-clips",
           "features/delete-and-safety"

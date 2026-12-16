@@ -1,0 +1,57 @@
+---
+title: Compare view
+description: Compare two videos side by side with synchronized playback, frame stepping, audio solo switching, time offset alignment, and pair decisions.
+---
+
+{/* in-app-meta
+{
+  "summary": "Judge two videos side by side before choosing which file stays.",
+  "actions": ["open-settings-duplicates"]
+}
+*/}
+
+Compare view places two videos side by side with synchronized playback, quality comparisons, and one-click decisions, so you can settle close matches or partial clips without switching back and forth in Review.
+
+## Open Compare view
+
+You can open Compare view from three places:
+
+- **Library (Grid or List)**: select exactly two videos and choose **Compare 2** in the bottom batch bar.
+- **Duplicate groups**: click **Compare** in any group header. When a group has three or more copies, use the dropdowns at the top of each pane to swap between any member of the group.
+- **Partial clips**: click **Compare** in a partial clip card header. Compare view opens with Video B already aligned to the detected matching stretch and jumps to that moment.
+
+## Synchronized playback and controls
+
+Use the shared transport bar at the bottom to inspect both clips together:
+
+- **Sync play / Pause both** (`Space`) starts and pauses both videos together, keeping them aligned during playback and pausing to wait if one file buffers.
+- **Shared seek bar** and `Left` / `Right` (5 seconds) seek both videos together.
+- **1f buttons** (`,` and `.`) step both videos backward or forward by a single frame.
+- **Playback speed** switches between `0.25x`, `0.5x`, `1x`, `1.5x`, and `2x`.
+- **Swap sides** (`S`) exchanges Video A and Video B along with their time offset and audio solo state.
+- **Audio source** (`A`, `B`, or `M` to mute both) lets you listen to either track on its own, plus a shared volume slider.
+
+When one video starts earlier or later than the other, open **Offset** in the transport bar to shift Video B earlier or later in `1s` or `0.1s` steps (`-1s`, `-0.1s`, `+0.1s`, `+1s`), click **Auto-sync** to jump back to a detected partial clip match, or reset the offset to `+0.0s`.
+
+If a file cannot play in the built-in player, its pane keeps the thumbnail strip and metadata visible and shows an **Open externally** button.
+
+## Judge quality and decide
+
+Each pane lists resolution, bitrate, frame rate, duration, file size, and video/audio codecs, highlighting the stronger resolution, bitrate, and FPS in green. Suggested keepers carry a **Keeper** badge.
+
+- Use the **Keep**, **Delete**, and **Skip** icons in each pane header to toggle individual statuses.
+- Or choose **Keep A · Delete B**, **Keep Both**, or **Keep B · Delete A** in the transport bar to apply both decisions and return to the previous view in one step.
+
+Every decision made in Compare view can be reversed as one step with Undo (`Ctrl + Z`), and marking a file Delete does not remove it from disk until you run the delete staging dialog.
+
+## Keyboard shortcuts
+
+| Shortcut | Action |
+| --- | --- |
+| `Space` | Sync play or pause both |
+| `Left` / `Right` | Seek backward or forward 5 seconds |
+| `,` / `.` | Step backward or forward 1 frame |
+| `A` / `B` | Listen to audio from Video A or Video B |
+| `M` | Mute both tracks |
+| `S` | Swap left and right videos |
+| `Esc` | Close the offset popover, or exit Compare view |

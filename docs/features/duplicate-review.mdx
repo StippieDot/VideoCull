@@ -16,7 +16,7 @@ Duplicate Review finds exact or visually similar files across all loaded videos 
 
 ## Run detection
 
-Duplicate detection needs at least two videos in its configured scope and waits for required metadata work to finish. Start it from the sidebar, or enable **Run after each scan** when duplicate review is the normal purpose of every session.
+Duplicate detection needs at least two videos in its configured scope and waits for required metadata work to finish. Switch to **Duplicates** from the sidebar workspace switcher, or enable **Run after each scan** when duplicate review is the normal purpose of every session. If another long-running job or folder change check is active when you start a search, VideoCull lets you queue the run behind it.
 
 Choose **All loaded videos** to compare across every session root. Choose **Current filtered view** to limit work to the active grid filters, such as one folder, date range, rating, or status.
 
@@ -71,7 +71,7 @@ Switch between compact rows and thumbnail gallery cards from the duplicate sideb
 
 Duplicate-list filters are independent from the main grid filters. Search duplicate paths or filenames, set a minimum similarity to hide groups whose weakest match scores lower, and sort groups by similarity, group size, or total size. **Reset duplicate filters** returns to all groups sorted by highest similarity.
 
-Play any result to open Review at that video with only its duplicate group as the navigation scope. Returning restores the duplicate-list scroll position.
+Play any result to open Review at that video with only its duplicate group as the navigation scope. Returning restores the duplicate-list scroll position. Use **Compare** on any group card to open two copies side by side in [Compare view](/features/compare-view) with synchronized playback and quality highlights (and candidate selectors when a group has three or more copies).
 
 ## Understand keeper suggestions
 
@@ -102,7 +102,7 @@ Status protection and keeper suggestions do not lock a file. Targeted context-me
 
 ## Ignore false matches
 
-Use **Not a match** after selecting exactly two videos from the same group. The pair is saved in ignored-match settings and excluded from later duplicate runs. In a two-video group, the current group disappears immediately; in a larger group, rerun detection to rebuild the remaining relationships.
+Use **Not a match** after selecting exactly two videos from the same group. The pair is saved in ignored-match settings and excluded from later duplicate runs. In a two-video group, the current group disappears immediately; in a larger group, the group is rebuilt immediately from the matches that remain.
 
 Right-click actions provide broader corrections:
 

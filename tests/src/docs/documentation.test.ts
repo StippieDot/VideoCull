@@ -16,6 +16,7 @@ describe('documentation source adapter', () => {
       { id: 'sessions-folders', group: 'Get started' },
       { id: 'grid-view', group: 'Workflows' },
       { id: 'review-mode', group: 'Workflows' },
+      { id: 'compare-view', group: 'Workflows' },
       { id: 'duplicate-review', group: 'Workflows' },
       { id: 'partial-clips', group: 'Workflows' },
       { id: 'delete-safety', group: 'Workflows' },
@@ -249,6 +250,19 @@ Shared text.
     expect(linux).not.toMatch(macOnly);
     expect(linux).not.toMatch(windowsOnly);
     expect(`${windows} ${mac} ${linux}`).not.toContain('<tab');
+  });
+
+  test('compare view page explains opening, synced playback, decisions, and shortcuts', () => {
+    const page = DOCUMENTATION_PAGES.find((candidate) => candidate.id === 'compare-view');
+
+    expect(page?.headings.map((heading) => heading.title)).toEqual(expect.arrayContaining([
+      'Open Compare view',
+      'Synchronized playback and controls',
+      'Judge quality and decide',
+      'Keyboard shortcuts',
+    ]));
+    expect(page?.nodes.filter((node) => node.type === 'table')).toHaveLength(1);
+    expect(page?.searchableText).toContain('auto-sync');
   });
 
   test('rejects unsupported MDX components instead of rendering broken prose', () => {

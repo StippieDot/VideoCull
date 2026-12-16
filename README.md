@@ -27,9 +27,9 @@
 
 VideoCull is a free, open-source app for Windows, macOS and Linux for local video collections that are too large or messy to review file by file: downloaded videos, old archives and backups, external drives, screen recordings, and camera footage. It samples several frames from every video and lays them out in a grid, so you can identify clips without opening each one.
 
-Make Keep, Delete, and Skip decisions from the grid or work through a focused keyboard queue. Play and scrub uncertain clips inside the app, add ratings or favorites, and find exact copies and visually similar videos as separate comparison groups.
+Make Keep, Delete, and Skip decisions from the grid or sortable Details list view, or work through a focused keyboard queue. Play and scrub uncertain clips inside the app, compare two videos side by side with synchronized playback, add ratings or favorites, and find exact copies, visually similar videos, and partial clips.
 
-The workflow stays local. Marking Delete only changes the review state. Files move to the Recycle Bin (Trash on macOS and Linux) when possible after you inspect and confirm the complete batch.
+The workflow stays local. Marking Delete only changes the review state. Files move to the Recycle Bin (Trash on macOS and Linux) when possible after you inspect and uncheck or confirm them in a folder-grouped delete dialog.
 
 ---
 
@@ -74,26 +74,28 @@ The Windows direct-download edition checks GitHub Releases for updates. Both edi
 
 ## Features
 
-### Grid View
+### Library (Grid and Details List View)
 
-Every video gets a strip of thumbnails pulled from different points in the file. You know what you're looking at without opening anything.
+Browse your videos as multi-frame thumbnail cards in **Grid view** or switch to **List view** (Details list view) for a sortable table, then triage without opening every file.
 
-- Adjustable card size (`Ctrl++` / `Ctrl+-`)
-- Search by filename or path (`Ctrl+F` by default, customizable)
-- Group by subfolder with per-folder counts and sizes
-- Filter by exact status, minimum rating, favorites, compatibility, duplicates, file size, and duration
-- Sort by name, size, duration, date, rating, resolution, or FPS
+- **Grid and Details list views**: switch from the top bar; List view offers resizable, toggleable columns (**Name**, **Folder**, **Status**, **Date**, **Duration**, **Size**, **Resolution**, **Codec**, **FPS**, **Bitrate**, **Type**, **Fav**, **Rating**, **Actions**), column header sorting, separate sort/grouping state from Grid view, and at-a-glance status rows
+- **Workspace switcher and collapsible sidebar**: switch between **Library**, **Duplicates**, and **Clips** with live counts, or collapse the sidebar to a compact icon rail
+- **Docked Folder Explorer**: browse a searchable tree of subfolders and roots with counts and sizes, filter to any folder or root-only files, and act on folders from the context menu
+- **Top-bar sorting, grouping, and sizing**: sort videos (name, size, duration, date, rating, resolution, or FPS, plus status, codec, bitrate, type, and folder in List view), group by subfolder, sort folders by name, size, or **Unreviewed** count, and adjust card size (`Ctrl++` / `Ctrl+-`) or visible columns
+- **Search and filter**: search by filename or path (`Ctrl+F`) and filter by exact status, resolution (`4K+`, `1440p`, `1080p`, `720p`, `SD`), minimum rating, favorites, compatibility, duplicates, file size, and duration
+- **Keyboard triage**: navigate cards or rows with arrow keys, `Home`, and `End`, open Review with `Enter` (`Ctrl+Enter` externally), and mark focused or selected videos directly with Keep, Delete, Skip, Reset, favorite, and rating shortcuts
 - Codec, resolution, FPS, favorite, rating, and compatibility badges
-- Drag across cards or `Shift`-click to select ranges for batch actions, with Keep, Delete, Skip, Reset, Clear, and Regenerate Thumbnails and Metadata actions
+- Drag across cards or `Shift`-click to select ranges for batch actions, with Keep, Delete, Skip, Reset, Clear, **Compare 2** (for 2 selected videos), and Regenerate Thumbnails and Metadata
 - Mark all the short videos in the current view for deletion at once, from the Actions menu or the small button beside the Duration filter, with a preview and one Undo
 - Right-click quick actions for videos and folders, including reveal/copy-path, status changes, and thumbnail regeneration
 - Per-folder Review button to scope review mode to one folder
 - Drag and drop folder opening, multi-directory sessions, and removing one folder without a rescan
-- Drag video cards (from the filename/info area) out to Finder, Explorer, or your file manager to copy files while keeping VideoCull in sync (selected cards drag together)
+- Drag video cards (from the filename/info area) or list rows out to Finder, Explorer, or your file manager to copy files while keeping VideoCull in sync (selected items drag together)
 - Folders you have opened before appear at once and are checked for changes in the background
 - Recent sessions with timestamps: every loaded folder plus the **Include subfolders** choice, and a session whose drive is unplugged stays listed as unavailable
 - Optionally reopen the last session at startup
 - Optionally follow symbolic links (and junctions on Windows) while scanning (experimental)
+- Folder-grouped delete staging dialog (**Delete marked videos**) to filter, check or uncheck folders and files, or unmark individual items before deleting
 - Privacy screen toggle (`Shift+Esc`)
 
 ### Review Mode
@@ -101,7 +103,8 @@ Every video gets a strip of thumbnails pulled from different points in the file.
 Fullscreen, one at a time, keyboard first.
 
 - Thumbnail strip with dynamic aspect ratio (drag the preview or playing video out to Finder, Explorer, or your file manager to copy the file)
-- In-app player with mouse wheel and trackpad scrubbing, configurable skip length, pause and resume in place, playback speed, loop playback (current video or all videos), bookmarks, and global mute
+- In-app player with mouse wheel and trackpad scrubbing (`Alt`/`Option` for 4x faster, `Shift` for 0.1x fine scrubbing), configurable skip length, pause and resume in place, playback speed, loop playback (current video or all videos), bookmarks, and global mute
+- **Reveal** button in the action bar to open the current video in your file manager
 - Ratings and favorites directly on the current video, with keys for both
 - Review summary with pending counts and delete totals
 - Next-undecided navigation for skipping videos you've already handled
@@ -109,6 +112,14 @@ Fullscreen, one at a time, keyboard first.
 - External player handoff for files the built-in player should not play
 - Preview and playback layouts adapt to normal, maximized, and high-resolution displays
 - Undo any decision before you commit the final delete
+
+### Side-by-Side Compare
+
+Compare two videos side by side from a 2-video selection in the Library (**Compare 2**), from a duplicate group (**Compare**), or from a partial clip card (**Compare**).
+
+- Synchronized playback (`Space`), shared scrubber and `Left`/`Right` seeking, single-frame stepping (`,` and `.`), and playback speed (`0.25x` to `2x`)
+- Audio solo switching (`A`, `B`, or `M` to mute both), side swapping (`S`), and manual or automatic time offset controls (partial clips open aligned to the matching stretch)
+- Quality highlights on resolution, bitrate, and FPS, candidate dropdowns for groups of 3 or more, per-pane status toggles, and **Keep A · Delete B**, **Keep Both**, or **Keep B · Delete A** decisions with one Undo
 
 ### Duplicate Review
 
@@ -119,6 +130,7 @@ Find likely duplicates across all loaded videos or just the current filtered vie
 - Adjustable similarity threshold and sample count; results below roughly 95% deserve careful review
 - Optional mirrored-copy comparison, and matches for copies with black bars, a start shifted by a moment, or damaged stretches
 - Optional **Find Partial Clips**: finds videos that contain part of another, such as an excerpt of a longer recording or a compilation, by comparing sound and then pictures. Copies and excerpts of one video share a card, each placed on the longest video's timeline with what it is missing, and the list can be filtered by kind and sorted by shared length, similarity, size or space to free
+- **Compare** button on duplicate groups and partial clip cards opens two videos side by side in Compare view (automatically aligned for partial clips)
 - Groups come back when you reopen a session
 - Suggested keeper priority based on resolution, bitrate, duration, FPS, file size, and codec
 - Protection rules for videos already marked Keep or Skip
@@ -138,7 +150,7 @@ Frames are compared at matching points in each file, so duplicate groups do not 
 - **Parallel processing**: RAM and CPU-aware auto-detect, or set manually up to 32 processes
 - **Cached**: already-processed videos are skipped on rescan when their thumbnail set is complete
 - **Hardware acceleration**: optional GPU decoding (beta)
-- **Unattended runs**: the PC stays awake while VideoCull processes, and **Actions › When Processing Finishes** can put it to sleep or shut it down once a long run is done
+- **Queued runs and unattended completion**: duplicate, partial clip, and larger thumbnail runs can wait in a queue behind active work (manageable from the title bar status popover), the PC stays awake while VideoCull processes, and **Actions › When Processing Finishes** waits for the queue before sleeping or shutting down
 - **Rebuild warning**: changing thumbnails per video warns when existing thumbnail sets may need to be rebuilt
 
 ### Cache
@@ -177,6 +189,9 @@ On macOS, use `Cmd` where these tables say `Ctrl`.
 | `F11` | Toggle fullscreen |
 | `?` | Keyboard shortcuts reference |
 | `Shift + Esc` | Toggle privacy screen |
+| `Arrow keys` / `Home` / `End` | Move focus in Library Grid or List view |
+| `Enter` / `Ctrl + Enter` | Open focused video in Review / external player |
+| `K` / `D` / `S` / `R` / `V` / `=` / `-` | Mark focused or selected videos directly in Library |
 
 ### Review Mode
 
@@ -195,7 +210,19 @@ On macOS, use `Cmd` where these tables say `Ctrl`.
 | `Ctrl + Enter` | Open in external player |
 | `B` | Drop bookmark |
 | `[` / `]` | Playback speed down / up |
+| `Scroll` / `Alt + Scroll` / `Shift + Scroll` | Scrub timeline over playing video (1x / 4x / 0.1x) |
 | `Esc` | Stop / exit review |
+
+### Compare View
+
+| Shortcut | Action |
+|----------|--------|
+| `Space` | Sync play / pause both |
+| `Left` / `Right` | Seek backward / forward 5s |
+| `,` / `.` | Step backward / forward 1 frame |
+| `A` / `B` / `M` | Audio solo A / B / mute both |
+| `S` | Swap left and right videos |
+| `Esc` | Close offset popover / exit compare |
 
 Review shortcuts are customizable in Settings.
 
@@ -208,7 +235,7 @@ Review shortcuts are customizable in Settings.
 | Cache location | Centralised / Per-drive / Distributed | Centralised |
 | Thumbnails per video | 1, 2, 4, 6, 9 | 6 |
 | Default card scale | 0.5x - 2.0x | 1.0x |
-| Default sort | Name / Size / Date / Duration / Rating / Resolution / FPS | Name |
+| Default sort | Name / Size / Date / Duration / Rating / Resolution / FPS (plus Status, Codec, Bitrate, Type, Folder in List view) | Name |
 | Group by folder | On / Off | On |
 | Keep Review playback controls visible | On / Off | Off |
 | Skip length in Review | 2 / 5 / 10 / 15 / 30 seconds | 5s |
@@ -227,7 +254,7 @@ Review shortcuts are customizable in Settings.
 | Feature toggles | Ratings, favorites | On |
 | Keyboard shortcuts | Any key or combination | K / D / S / Z / Space |
 
-Duplicate detection also has its own settings tab with options for comparison method, similarity threshold, sample count, scope, keeper priority, ignored matches, sampling windows, and retry behavior.
+Settings also includes a search box at the top to filter options and keyboard shortcuts across every tab, and Duplicate detection has its own tab with options for comparison method, similarity threshold, sample count, scope, keeper priority, ignored matches, sampling windows, and retry behavior.
 
 ---
 

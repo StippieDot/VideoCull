@@ -26,6 +26,8 @@ A folder with a cache appears at once, showing the videos VideoCull saw last tim
 - The check waits while you play a video from the same drive, so playback from slow network or cloud drives is not held up.
 - A folder that cannot be reached during a rescan or the check, including a folder inside a loaded one, keeps its videos. They are dimmed as offline and cannot be deleted. Rescan once the folder is back.
 
+When a session includes subfolders or multiple roots, toggle the docked **Folder Explorer** pane in the sidebar to browse the folder tree, search folders, filter to a subfolder or root-only files, and run right-click folder actions.
+
 With the **Per-drive** or **Distributed** [cache mode](/reference/cache-and-processing) the cache can be on the drive itself, so a disconnected drive may have no videos to show.
 
 ## Add or replace folders
@@ -85,7 +87,7 @@ Close the session when you want to return to the landing screen. Closing unloads
 
 ## Follow background work
 
-Scanning discovers files first. Metadata and thumbnails can continue afterward, and the grid updates as results arrive. You can browse and make decisions while thumbnails generate, but duplicate detection waits when required metadata is still being refreshed.
+Scanning discovers files first. Metadata and thumbnails can continue afterward, and the grid updates as results arrive. You can browse and make decisions while thumbnails generate, and duplicate, partial clip, or larger thumbnail regeneration runs started while another job or folder check is active can be queued to run automatically as soon as it finishes.
 
 Warnings identify folders that could not be scanned and processing jobs that did not complete. Rescan after fixing access, drive, or codec problems.
 

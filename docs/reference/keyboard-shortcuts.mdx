@@ -74,6 +74,30 @@ VideoCull is built around keyboard-first review. The web tables show the default
 | `Shift + Scroll` | Scrub timeline 0.1x (fine) |
 {/* /in-app-shortcuts */}
 
+## Library navigation and triage
+
+| Shortcut | Action |
+| --- | --- |
+| `Arrow keys` | Move focus between cards or list rows |
+| `Home` / `End` | Jump to the first or last visible video |
+| `Enter` | Open the focused video in Review |
+| `Ctrl + Enter` | Open the focused video in your external player |
+| `K` / `D` / `S` / `R` | Mark the focused video or current selection Keep, Delete, Skip, or Pending (uses your configured Review keys) |
+| `V` / `=` / `-` | Toggle favorite or raise / lower rating on the focused video or current selection (when enabled) |
+| `Esc` | Clear search, exit batch selection, or clear item focus |
+
+## Compare view
+
+| Shortcut | Action |
+| --- | --- |
+| `Space` | Sync play or pause both |
+| `Left` / `Right` | Seek backward or forward 5 seconds |
+| `,` / `.` | Step backward or forward 1 frame |
+| `A` / `B` | Listen to audio from Video A or Video B |
+| `M` | Mute both tracks |
+| `S` | Swap left and right videos |
+| `Esc` | Close the offset popover, or exit Compare view |
+
 ## Menu bar
 
 Every command is also in the menu bar at the top of the window, and **Ctrl + K** (or the search icon in the title bar) finds and runs any of them by name, along with folders and videos (see below). Commands that cannot do anything right now, such as **Rescan** without an open folder or **Reveal** without an open or selected video, are greyed out.
@@ -88,7 +112,7 @@ Every command is also in the menu bar at the top of the window, and **Ctrl + K**
 | --- | --- |
 | File | Open Folder, Add Folder to Session, Remove from Session, Open Recent, Rescan, Reveal Folder, Close Session, Export Report, Settings, Clear Cache and Reload, Exit |
 | Actions | Undo and Redo (each names the edit it acts on), Find Duplicates, Mark Short Videos for Deletion, Pause Processing, When Processing Finishes, Delete Marked Videos |
-| View | Command Palette, Go to Folder, Sort By, Group by Folder, Clear All Filters, Larger and Smaller Cards, Privacy Screen, Mute In-App Playback (when enabled), Dark / Light theme, Full Screen |
+| View | Command Palette, Go to Folder, Sort By (Name, Size, Duration, Date, Rating, Resolution, FPS, plus Status, Codec, Bitrate, Type, and Folder), Group by Folder, Clear All Filters, Larger and Smaller Cards, Privacy Screen, Mute In-App Playback (when enabled), Dark / Light theme, Full Screen |
 | Video | Play Externally, Reveal, Copy Path and Regenerate Thumbnails and Metadata for the video open in Review or the videos selected in the grid; Play Externally and Reveal need exactly one video |
 | Help | Documentation, Online Help, Keyboard Shortcuts, What's New, Release Notes, Report a Problem, Open Log Folder, Check for Updates (only where VideoCull updates itself), Support VideoCull (GitHub Sponsors or PayPal), About VideoCull |
 
@@ -124,9 +148,9 @@ The actions for a part of the path open from the `▾` after the last part, by r
 
 In these menus and in right-click menus, the arrow keys move through the items, a letter jumps to the next item starting with it, and `Esc` closes the menu. In the path menus, `Left` and `Right` move to the neighbouring part of the path.
 
-While videos are marked for deletion, the right side of the title bar shows how many and their total size; select it to send them to the Recycle Bin or Trash, with the usual confirmation. In a narrow window it shows only the count.
+While videos are marked for deletion, the right side of the title bar shows how many and their total size; select it to open **Delete marked videos** and review the batch before sending files to the Recycle Bin or Trash. In a narrow window it shows only the count.
 
-While VideoCull is processing, the right side of the title bar shows what it is working on and how far it is, with a pause button. A progress line runs along the bar's bottom edge. A `+1` means another job runs at the same time, and a moon or power icon means the PC will sleep or shut down afterwards. Select the status for a panel with every running job and, after a few seconds, about how long each has left, plus **Pause Processing** and **When Processing Finishes**. In a narrow window the status shows only how far it is, then only a progress ring; point at it to see the full status.
+While VideoCull is processing, the right side of the title bar shows what it is working on and how far it is, with a pause button. A progress line runs along the bar's bottom edge. A `+1` means another job runs at the same time (or queued actions are waiting), and a moon or power icon means the PC will sleep or shut down afterwards. Select the status for a panel with every running job, any **Queued next** items with cancel and **Clear queue** controls, and, after a few seconds, about how long each running job has left, plus **Pause Processing** and **When Processing Finishes**. In a narrow window the status shows only how far it is, then only a progress ring; point at it to see the full status.
 
 While the privacy screen is shown, only **Privacy Screen**, **Full Screen** and **Exit** work.
 

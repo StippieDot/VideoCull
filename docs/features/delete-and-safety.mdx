@@ -36,14 +36,16 @@ It only marks the videos you are looking at, so a filter or a folder limits it. 
 
 ## Review the batch first
 
-Before confirming deletion:
+Triggering delete from the sidebar, title bar, menu, or `Ctrl+Backspace` opens the **Delete marked videos** staging dialog instead of deleting straight away:
 
-1. Filter the grid to **Delete** and scan the marked files again.
-2. Compare the confirmation count and total size with what you expect.
-3. Export an HTML report when you need a record of the decisions or want to review them outside the app.
-4. Cancel the confirmation if anything looks wrong. Cancelling does not change statuses or files.
+1. Marked videos are listed grouped by folder with per-folder counts and sizes.
+2. Use the filter box to search by filename or path, check or uncheck whole folders or individual videos (or use **Include all** and **Uncheck all**), or click **Unmark** on a row to set a video back to Pending in place.
+3. Offline videos are flagged and skipped automatically until their folder is reachable again.
+4. Check the total count and size on the button (and whether empty-folder cleanup is active), or cancel to leave files and decisions untouched.
 
-The sidebar delete count is global to the loaded session, not the current filter. A filtered grid is useful for reviewing the Delete set, but hiding a marked video does not remove it from the batch.
+Before opening the dialog, you can also filter the Library to **Delete** or export an HTML report when you need a written record of the decisions.
+
+The sidebar delete count is global to the loaded session, not the current filter. A filtered Library is useful for inspecting the Delete set, and unchecking a video in **Delete marked videos** leaves it out of that run without changing its Delete mark (while **Unmark** returns it to Pending).
 
 The report export can include all loaded videos or only the current filtered result. Exporting never changes files or decisions.
 
@@ -53,8 +55,8 @@ VideoCull first sends each marked file to the Recycle Bin or Trash. A file that 
 
 - A folder opened from the cache is [checked for changes](/features/sessions-and-folders#open-a-folder-you-have-opened-before) first. A video the check has not reached yet is reported as **not checked yet**; try again when the check has finished. Videos in an offline folder cannot be deleted.
 - Before deleting, VideoCull stops thumbnail and metadata work on those files and leaves Review so the player lets go of them.
-- For files still in use, the app offers to try again with just those files. Close the program holding them first.
-- Only when no Recycle Bin or Trash is available for a file does the app ask whether it may be deleted permanently. Choose **Cancel** to leave it in place, or **Delete permanently** only when you accept that it cannot be restored through VideoCull or the Recycle Bin or Trash.
+- For files still in use, the dialog lists the affected paths and offers **Retry** for just those files or **Skip busy files**. Close the program holding them first.
+- Only when no Recycle Bin or Trash is available for a file does the dialog list the affected paths and ask whether they may be deleted permanently. Choose **Cancel** to leave them in place, or **Delete permanently** only when you accept that they cannot be restored through VideoCull or the Recycle Bin or Trash.
 - Files already moved to the Recycle Bin or Trash remain there. The result message reports successful, failed, and permanent deletions.
 
 ## Path and cache safety

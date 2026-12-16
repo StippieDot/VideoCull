@@ -100,18 +100,16 @@ This matters because VideoCull is fastest when you avoid clip-by-clip review on 
   <Step title="Wait for scanning and thumbnail generation">
     VideoCull scans the folder to find video files, then starts generating thumbnail strips in the background with the bundled FFmpeg. You do not need to wait for all thumbnails to finish. You can start browsing immediately while the rest complete. The next time you open the folder, its videos appear at once and VideoCull checks for changes in the background.
   </Step>
-  <Step title="Browse the grid">
-    Every video appears as a card with thumbnail frames sampled from across the file. Use search, filters, grouping, and sorting to narrow the list.
+  <Step title="Browse the grid or list">
+    Switch between thumbnail cards in **Grid view** and a sortable table in **List view** from the top bar, and open the docked **Folder Explorer** when working across subfolders. Use search, filters, grouping, and sorting to narrow the list.
 
-    - Press `Ctrl++` to make cards larger.
-    - Press `Ctrl+-` to make cards smaller.
-    - Filter by status, file size, duration, rating, or favorites.
-    - Sort by name, size, duration, date, rating, resolution, or FPS.
-
-    When a filter or folder isolates several videos with the same outcome, `Shift`-click a card to start batch selection. Apply Keep, Delete, Skip, Reset, or thumbnail regeneration from the batch bar.
+    - Press `Ctrl++` to make cards larger, or `Ctrl+-` to make them smaller.
+    - Filter by status, resolution (`4K+`, `1440p`, `1080p`, `720p`, `SD`), file size, duration, rating, or favorites.
+    - Sort by name, size, duration, date, rating, resolution, or FPS (and status, codec, bitrate, type, or folder in List view), and order grouped folders by name, size, or unreviewed count.
+    - Triage focused cards or rows directly from the keyboard, or `Shift`-click / drag across cards to apply Keep, Delete, Skip, Reset, thumbnail regeneration, or **Compare 2** from the batch bar.
   </Step>
-  <Step title="Enter review mode">
-    When thumbnail strips are not enough to make a call, switch to review mode. This opens a fullscreen, one-at-a-time view with the full thumbnail strip, video metadata, and an in-app player you can scrub through.
+  <Step title="Enter review or compare mode">
+    When thumbnail strips are not enough to make a call, open Review for a fullscreen, one-at-a-time view with the full thumbnail strip, video metadata, and an in-app player you can scrub with the timeline or mouse wheel. Or select two videos (or click **Compare** in duplicate or partial clip results) to judge them side by side with synchronized playback.
 
     Press `Enter` to play the video in-app, or `Ctrl+Enter` to open it in your default system player.
   </Step>
@@ -133,7 +131,7 @@ This matters because VideoCull is fastest when you avoid clip-by-clip review on 
     Press `B` while a video is playing to drop a bookmark at the current position.
   </Step>
   <Step title="Commit the delete batch">
-    Press `Ctrl+Backspace` from anywhere in the app to send files marked for deletion to the Recycle Bin or Trash when possible.
+    Press `Ctrl+Backspace` from anywhere in the app to open **Delete marked videos**, review the marked files grouped by folder, and send the checked files to the Recycle Bin or Trash when possible.
   </Step>
 </Steps>
 
@@ -152,6 +150,9 @@ This matters because VideoCull is fastest when you avoid clip-by-clip review on 
   </Card>
   <Card title="Review mode" icon="play" href="/features/review-mode">
     See the full playback and decision workflow in the one-at-a-time review screen.
+  </Card>
+  <Card title="Compare view" icon="columns-2" href="/features/compare-view">
+    Compare two videos side by side with synchronized playback, frame stepping, and offset alignment.
   </Card>
   <Card title="Duplicate review" icon="copy" href="/features/duplicate-review">
     Work through likely duplicate files with suggested keepers and override controls.

@@ -127,6 +127,14 @@ The choice covers everything that is processing at that moment, including stages
 
 You can browse and review while thumbnails continue in the background. Metadata-dependent actions, including duplicate detection, may wait until the required metadata is ready.
 
+## Queue long-running actions
+
+When a long job or folder change check is already active, starting **Find Duplicates**, **Find Partial Clips**, or a larger **Regenerate Thumbnails and Metadata** run asks whether to queue it behind the active work (or run immediately during folder checks).
+
+- Small thumbnail and metadata regenerations (10 or fewer videos) run right away without waiting.
+- Queued actions appear under **Queued next** in the title bar status panel, where you can remove individual items or clear the queue, and show a queued state on the matching sidebar button.
+- If **When Processing Finishes** (Sleep or Shut Down) is set, VideoCull waits until every queued action finishes before starting the countdown.
+
 ## Regenerate thumbnails and metadata or clear cache
 
 Use grid batch **Thumbs** when generated images are stale, incomplete, or based on settings you no longer want. This clears and regenerates thumbnails for the selected videos and reads their file metadata (duration, codecs, bitrate, resolution, frame rate) again, while preserving statuses, ratings, favorites, and bookmarks.

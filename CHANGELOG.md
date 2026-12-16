@@ -4,24 +4,43 @@ All notable changes to VideoCull will be documented here.
 
 ## [Unreleased]
 
-Folders open at once, and Review gets wheel scrubbing and looping.
+Side-by-side comparison, a Details list view, a docked folder explorer, folder-grouped delete staging, faster cached startup, and queued jobs.
 
-- **Folders you have opened before appear right away**, and are checked for changes in the background.
-- **Scrub with the mouse wheel or trackpad** over a playing video.
-- **Loop a video**, or every video you play.
+- **Compare two videos side by side** with synchronized playback, frame stepping, audio switching and automatic alignment for partial clips.
+- **Details list view, folder explorer and workspace tabs.** Switch between thumbnail cards and a sortable details table, browse subfolders in a docked tree, collapse the sidebar to an icon rail and move between **Library**, **Duplicates** and **Clips**.
+- **Review deletes before they happen.** A folder-grouped delete dialog lets you filter, uncheck or unmark individual videos before moving them to the Recycle Bin or Trash.
+- **Folders open at once, and jobs queue cleanly.** Cached folders appear right away while changes are checked in the background, and duplicate, partial clip and thumbnail runs can wait behind active work.
+- **Scrub with the wheel, loop videos and drag files out.** Scrub Review playback with the mouse wheel or trackpad (with fast and fine speed keys), loop videos, and drag videos straight out to your file manager.
+- **Upgraded light theme and searchable settings.** Higher-contrast light surfaces across every view, and instant search across all settings and keyboard shortcuts.
 
 ### Added
+- **Side-by-side Compare view**: compare two videos side by side from a 2-video selection in the Library (**Compare 2**), from a duplicate group (**Compare**), or from a partial clip card (**Compare**, which opens aligned to the matching stretch). Synchronized playback (`Space`), seeking (`Left`/`Right` and a shared scrubber), single-frame stepping (`,` and `.`), playback speed (`0.25x` to `2x`), audio solo switching (`A`, `B`, or `M` to mute), side swapping (`S`), and manual or automatic time offset controls let you judge copies frame by frame. Each pane highlights the stronger resolution, bitrate and frame rate, lets you swap candidates when comparing a group of 3 or more, and applies **Keep A · Delete B**, **Keep Both**, **Keep B · Delete A** or individual statuses with one Undo.
+- **Details list view and Library keyboard triage**: switch the Library between **Grid view** and **List view** from the top bar. List view shows resizable, toggleable columns (**Name**, **Folder**, **Status**, **Date**, **Duration**, **Size**, **Resolution**, **Codec**, **FPS**, **Bitrate**, **Type**, **Fav**, **Rating** and **Actions**), sorts by clicking column headers, remembers its sort and grouping separately from Grid view, and marks Keep, Delete and Skipped rows at a glance. In both Grid and List views, navigate with the arrow keys, `Home` and `End`, open Review with `Enter`, and mark focused or selected videos directly with your Keep, Delete, Skip, Reset, favorite and rating shortcuts.
+- **Workspace switcher, collapsible sidebar rail and docked Folder Explorer**: switch between **Library**, **Duplicates** and **Clips** from the sidebar (with counts on each tab), collapse the sidebar into a compact icon rail with quick status filters and actions, and toggle a docked **Folder Explorer** pane whenever the session has subfolders or multiple roots to browse, search, filter and act on folders in a tree.
+- **Folder-grouped delete staging modal**: deleting marked videos now opens **Delete marked videos**, listing every marked file grouped by folder with counts and sizes. Filter the list, include or uncheck whole folders or individual videos, unmark a video back to Pending in place, see offline videos flagged as skipped, and review busy-file retries or permanent-delete fallbacks in the same window.
+- **Searchable Settings**: a search box in Settings filters settings and keyboard shortcuts across every tab and jumps straight to the matching tab.
+- **Resolution filter and Unreviewed folder sort**: filter the Library by resolution (**4K+**, **1440p**, **1080p**, **720p**, **SD**) in the sidebar, and sort grouped folders by **Unreviewed** count (alongside name and size).
+- **Action queue for long-running jobs**: starting **Find Duplicates**, **Find Partial Clips** or **Regenerate Thumbnails and Metadata** while another long job or folder check is running prompts to queue it behind active work (or run right away during folder checks; small regenerations of 10 or fewer videos run immediately). Queued actions appear in the title bar status popover with cancel and clear controls, show a queued state in the sidebar, and keep **When processing finishes** waiting until the queue drains.
+- **Drag videos out to the file manager**: drag one or more selected videos from the Library (grid or list), or the current video from Review's thumbnail strip or player, straight into Explorer, Finder or your file manager to copy the files without disturbing your session.
+- **Reveal button in Review**: a **Reveal** button in the Review action bar opens the current video in your file manager.
 - **Folders open from the cache.** Opening, rescanning or adding a folder shows the videos VideoCull already knows at once, then checks the folders in the background and applies what changed: new videos are added, missing ones removed and changed ones replaced. You can browse, review and mark videos during the check, and the title bar says **Checking folders for changes**. A folder without a cache is scanned first, as before.
-- A video cannot be deleted until the check has reached it; the delete result says **not checked yet**.
-- The check waits while you play a video from the same drive, so playback on slow network and cloud drives is not held up.
-- A folder that cannot be reached during a rescan or the check keeps its videos, dimmed as offline, with a notice. They cannot be deleted while offline.
-- **Mouse wheel and trackpad scrubbing** over the playing video in Review, also in fullscreen. A full turn of a mouse wheel is about one minute. Turn it off or set its sensitivity (0.25x to 4x) in Settings > Grid & review. Scrolling over the player controls, or with `Ctrl` or `Cmd` held, does not seek.
+  - A video cannot be deleted until the check has reached it; the delete result says **not checked yet**.
+  - The check waits while you play a video from the same drive, so playback on slow network and cloud drives is not held up.
+  - A folder that cannot be reached during a rescan or the check keeps its videos, dimmed as offline, with a notice. They cannot be deleted while offline.
+- **Mouse wheel and trackpad scrubbing** over the playing video in Review, also in fullscreen. A full turn of a mouse wheel is about one minute. Hold `Alt` (`Option` on macOS) to scrub 4x faster, or `Shift` for 0.1x fine scrubbing. Turn it off or set its sensitivity (0.25x to 4x) in Settings > Grid & review. Scrolling over the player controls, or with `Ctrl` or `Cmd` held, does not seek.
 - **Loop button** in the Review player, between Play and Volume: **Off**, **This video only** (off again when you leave the video) or **All videos** (kept until you turn it off, also after a restart).
 
 ### Changed
-- Checking near misses in a duplicate search computes picture fingerprints about 15 times faster, and the app stays responsive while it runs. Stored fingerprints stay valid.
+- **Library top bar**: video sorting, folder grouping and folder sorting, and the **Card size** slider (or **Columns** picker in List view) moved from the sidebar into the Library header bar alongside search and the result count.
+- **Window startup**: VideoCull now opens maximized by default while keeping its standard restore size.
+- **Refined visual styling and upgraded Light theme**: higher-contrast light mode surfaces, cards, workspace tabs, folder headers and controls across every view, aligned lavender accent and text selection contrast, framed sidebar header actions, and unified header alignment and spacing across workspaces.
+- **Faster duplicate fingerprinting and cache reads**: checking near misses in a duplicate search computes picture fingerprints about 15 times faster, and the app stays responsive while it runs (stored fingerprints stay valid). Duplicate and audio fingerprint caches are now loaded read-only in batches with progress updates.
 
 ### Fixed
+- **Duplicate and partial-clip path handling and error reporting**: duplicate detection and Find Partial Clips on Windows no longer drop or misclassify videos when file paths differ in letter case, and they report an error instead of silently returning empty results when pre-checks leave fewer than two comparable videos. Automatic duplicate detection after a scan also respects **Videos to search** and surfaces errors if a run fails.
+- **Duplicate group pruning**: if a video is removed while a duplicate search is running, affected groups are rebuilt from the remaining matches instead of keeping broken entries.
+- **Windows virtual drives**: videos on Windows virtual drives (such as `subst` drives) now resolve and open properly.
+- **Paths starting with `..`**: folders and files whose names start with `..` are no longer blocked by path containment checks.
 - With a whole drive loaded (such as `D:\`, or `/` on macOS and Linux), **Clear Cache** and the clean-up of missing folders skipped everything below it.
 - The title bar status is centred while a folder is being scanned.
 

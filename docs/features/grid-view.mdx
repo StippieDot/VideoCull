@@ -1,29 +1,36 @@
 ---
 title: Grid view
-description: Browse, filter, sort, group, select, and batch-edit videos from thumbnail cards.
+description: Browse, filter, sort, group, select, and batch-edit videos from thumbnail cards or the Details list view.
 ---
 
 {/* in-app-meta
 {
-  "summary": "Use the grid to shrink a noisy library into a precise review or batch-action queue.",
+  "summary": "Use the Library in Grid or Details list view to shrink a noisy library into a precise review or batch-action queue.",
   "actions": ["open-settings-view"]
 }
 */}
 
-Grid view is the main workspace for large-library triage. Each card combines sampled frames, file metadata, review status, and quick actions, so many clips can be judged without opening them.
+The Library is the main workspace for large-library triage, available as thumbnail cards in **Grid view** or as a sortable table in **List view** (Details list view). Each item combines sampled frames, file metadata, review status, and quick actions, so many clips can be judged without opening them.
 
 ![VideoCull grid showing Blender Open Movie footage as multi-frame cards with folder controls, search, sorting, and status counts](/screenshots/grid-overview-dark.webp)
 
+## Switch workspaces, collapse the sidebar, and use Folder Explorer
+
+- **Workspace switcher**: when duplicate detection is enabled or results are loaded, the switcher at the top of the sidebar moves between **Library**, **Duplicates**, and **Clips** with live counts.
+- **Collapsible sidebar rail**: collapse the sidebar into a compact icon rail to free horizontal space while keeping workspace switching, the Folder Explorer toggle, status filters, Review, Delete, theme, and Settings one click away.
+- **Folder Explorer**: when your session has subfolders or multiple roots, toggle the docked **Folder Explorer** pane from the sidebar to browse a searchable folder tree with video counts and sizes, filter to any folder or root-only files, and run right-click folder actions.
+
 ## Search and filter
 
-Search matches both the filename and full path. Press `Ctrl+F` to focus the search field, then press `Esc` to clear the query and return focus to the grid.
+Search, the result count, folder grouping, video sorting, and the **Card size** slider (or **Columns** picker in List view) live in the Library top bar. Search matches both the filename and full path. Press `Ctrl+F` to focus the search field, then press `Esc` to clear the query and return focus to the Library.
 
-All active filters combine. For example, **Pending**, **Favorites**, **2+ stars**, and a duration range shows only videos satisfying every condition. The counter at the top of Filters shows the visible count against the full loaded count. Use **Clear all** to remove every grid filter at once. The sidebar remembers which sections you collapsed, shows how much of the library is reviewed above the status tiles, and keeps **Delete** and **Review** pinned to the bottom with a summary of the marked videos.
+All active filters combine. For example, **Pending**, **Favorites**, **2+ stars**, and a duration range shows only videos satisfying every condition. The counter in the top bar shows the visible count against the full loaded count. Use **Clear all** to remove every filter at once. The sidebar remembers which sections you collapsed, shows how much of the library is reviewed above the status tiles, and keeps **Delete** and **Review** pinned to the bottom with a summary of the marked videos.
 
 | Filter | Behavior |
 | --- | --- |
 | Status | Shows All, Pending, Keep, Delete, or Skipped videos. Status matching is exact. |
-| Folder | Restricts the grid to one parent folder. Folder-header actions can set this filter. |
+| Folder | Restricts the Library to one parent folder. Folder Explorer, title bar path actions, and folder-header actions can set this filter. |
+| Resolution | Filters by resolution tier (`4K+`, `1440p`, `1080p`, `720p`, or `SD`). Only tiers present in the session are shown. |
 | Favorites | Shows only videos with the favorite heart enabled. |
 | Rating | Cumulative: selecting 3 stars means 3 stars or higher. Clear the stars to include unrated videos again. |
 | Incompatible | Shows videos that should use an external player. This appears when incompatible files exist. |
@@ -35,15 +42,32 @@ Filtering changes the current grid, Review button scope, filtered report scope, 
 
 ## Sort and group
 
-Sort videos by name, size, duration, date, rating, resolution, or FPS, in either direction. Name sorting is numeric-aware, so names such as `clip2` and `clip10` stay in a natural order.
+In **Grid view**, sort videos by name, size, duration, date, rating, resolution, or FPS, in either direction, from the top bar. **List view** also sorts by status, codec, bitrate, file type, and folder. Name sorting is numeric-aware, so names such as `clip2` and `clip10` stay in a natural order. Grid view and List view remember their sort and grouping choices separately.
 
-With **Group by folder** enabled, folders are ordered separately by folder name or total folder size. The selected video sort still controls the order inside each folder. Folder headers show total and currently visible counts and sizes, which makes an active filter visible at folder level.
+With **Group by folder** enabled, folders are ordered separately by **Name**, **Size**, or **Unreviewed** count. The selected video sort still controls the order inside each folder. Folder headers show total and currently visible counts and sizes, which makes an active filter visible at folder level.
 
 Use the floating down-arrow when several folder groups are visible to jump to the next folder. Turn grouping off when you need one global sorted queue across every loaded root.
 
+## Details list view
+
+Switch between **Grid view** and **List view** using the view toggle at the right of the Library top bar.
+
+- Choose which columns appear from the **Columns** button (or by right-clicking the column header): **Name**, **Folder**, **Status**, **Date**, **Duration**, **Size**, **Resolution**, **Codec**, **FPS**, **Bitrate**, **Type**, **Fav**, **Rating**, and **Actions**.
+- Drag column dividers (or use the Left and Right arrow keys on a focused divider) to resize columns, and click any sortable column header to sort by that field.
+- Rows mark **Keep**, **Delete**, and **Skipped** decisions at a glance and include inline Keep, Delete, Skip, and Play controls.
+
+## Triage from the keyboard
+
+In both Grid view and List view, you can work through items without leaving the Library:
+
+- Move focus between cards or rows with the arrow keys, `Home`, and `End`.
+- Press `Enter` to open the focused video in Review, or `Ctrl+Enter` to open it in your external player.
+- Press your Keep (`K`), Delete (`D`), Skip (`S`), Reset (`R`), favorite (`V`), or rating (`=` / `-`) shortcuts to mark the focused video or the current batch selection directly, and press `Ctrl+Z` to undo.
+- Press `Esc` to clear an active search, exit batch selection, or clear item focus.
+
 ## Read and open cards
 
-Click a card to open Review on its thumbnails, as before. `Ctrl`+click a frame of the strip to play from the moment that frame was taken; in Review, clicking a frame plays from there. Thumbnails made by older versions open at an estimated moment, which can be a few seconds off, until you regenerate them.
+Click a card to open Review on its thumbnails, as before. `Ctrl`+click a frame of the strip to play from the moment that frame was taken; in Review, clicking a frame plays from there. Thumbnails made by older versions open at an estimated moment, which can be a few seconds off, until you regenerate them. You can also drag a card (from its info area) or a list row, or several selected videos together, straight into your file manager to copy the files without disturbing your session.
 
 Cards show the filename, file size, duration, thumbnail strip, and Keep/Delete controls. Depending on enabled features and available metadata, they also show rating, favorite, resolution, codec, FPS, duplicate, status, and compatibility information.
 
@@ -71,10 +95,10 @@ Batch selection is useful when a filter, folder, or visible range already identi
     Hold `Shift` and click another card to add the full visible range between the selection anchor and that card. The range follows the current filtered and sorted order, including across folder groups.
   </Step>
   <Step title="Or drag over cards">
-    With **Selecting several videos** set to Drag or Both (Settings > View), press on a thumbnail and drag across other cards. Starting on an unselected card selects what you pass over, starting on a selected one unselects it, and `Esc` undoes the drag. Jumping to a card further along, such as the row below, also covers the cards in between. The grid scrolls when you hold the pointer near its top or bottom edge. Both ways of selecting are on by default.
+    With **Selecting several videos** set to Drag or Both (Settings > Grid & review), press on a thumbnail and drag across other cards. Starting on an unselected card selects what you pass over, starting on a selected one unselects it, and `Esc` undoes the drag. Jumping to a card further along, such as the row below, also covers the cards in between. The grid scrolls when you hold the pointer near its top or bottom edge. Both ways of selecting are on by default.
   </Step>
   <Step title="Apply one action">
-    Choose Keep, Delete, Skip, Reset status, Reset everything, or Thumbs from the batch bar. Status and thumbnail actions clear the selection after they finish.
+    Choose Keep, Delete, Skip, Reset status, Reset everything, Thumbs, or Compare 2 (when two videos are selected) from the batch bar. Status and thumbnail actions clear the selection after they finish.
   </Step>
 </Steps>
 
@@ -89,7 +113,8 @@ Changing filters removes selected videos that are no longer visible. Press `Esc`
 | Skip | Marks every selected video Skipped for a later decision. |
 | Reset status | Returns every selected video to Pending. Ratings, favorites, and bookmarks remain unchanged. |
 | Reset everything | Returns every selected video to Pending and clears its bookmarks, and its rating and favorite while those features are shown. Also in the right-click menu of a card and of a folder header. |
-| Thumbs | Regenerates thumbnails (the old frames stay until the new ones are saved) and reads the file metadata again for the selected videos. It is unavailable during scanning or other thumbnail generation. |
+| Thumbs | Regenerates thumbnails (the old frames stay until the new ones are saved) and reads the file metadata again for the selected videos. Batches of 10 or fewer videos run immediately; larger runs started while another long job or folder check is active prompt to queue behind it (or run immediately during folder checks). |
+| Compare 2 | Shown when exactly two videos are selected. Opens both videos side by side in [Compare view](/features/compare-view). |
 | Clear | Clears selection only. It does not alter videos. |
 
 Each batch change is undoable as one step, from the **Undo** button in the notice that follows it or with `Ctrl + Z`. The final sidebar Delete action is different: it acts on every loaded video marked Delete, including videos hidden by current filters. See [Delete and safety](/features/delete-and-safety) before committing a large batch.
