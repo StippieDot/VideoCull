@@ -4,6 +4,10 @@ All notable changes to VideoCull will be documented here.
 
 ## [Unreleased]
 
+### Fixed
+- **Duplicates list stayed blank after a run**: opening **Duplicates** before any results existed and then running **Find Duplicates** could finish without showing any groups until the app was restarted. The results list now appears as soon as the run completes.
+- **Duplicates empty state off-centre**: the "Find duplicate videos", scanning and "No duplicate groups found" messages now fill the whole Duplicates workspace and are centred, instead of sitting against the left edge.
+
 ## [2.8.0] - 2026-12-17
 
 Side-by-side comparison, a Details list view, a docked folder explorer, folder-grouped delete staging, faster cached startup, and queued jobs.

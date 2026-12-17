@@ -483,6 +483,9 @@
 }
 
 .duplicate-empty {
+  /* Standalone empty states sit in a flex row in App; without flex they shrink to content and hug the left edge. */
+  flex: 1;
+  min-width: 0;
   display: grid;
   justify-items: center;
   place-content: center;
