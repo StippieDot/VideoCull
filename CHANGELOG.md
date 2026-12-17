@@ -4,14 +4,17 @@ All notable changes to VideoCull will be documented here.
 
 ## [Unreleased]
 
+## [2.8.0] - 2026-12-17
+
 Side-by-side comparison, a Details list view, a docked folder explorer, folder-grouped delete staging, faster cached startup, and queued jobs.
 
 - **Compare two videos side by side** with synchronized playback, frame stepping, audio switching and automatic alignment for partial clips.
 - **Details list view, folder explorer and workspace tabs.** Switch between thumbnail cards and a sortable details table, browse subfolders in a docked tree, collapse the sidebar to an icon rail and move between **Library**, **Duplicates** and **Clips**.
 - **Review deletes before they happen.** A folder-grouped delete dialog lets you filter, uncheck or unmark individual videos before moving them to the Recycle Bin or Trash.
 - **Folders open at once, and jobs queue cleanly.** Cached folders appear right away while changes are checked in the background, and duplicate, partial clip and thumbnail runs can wait behind active work.
-- **Scrub with the wheel, loop videos and drag files out.** Scrub Review playback with the mouse wheel or trackpad (with fast and fine speed keys), loop videos, and drag videos straight out to your file manager.
-- **Upgraded light theme and searchable settings.** Higher-contrast light surfaces across every view, and instant search across all settings and keyboard shortcuts.
+- **Scrub with the wheel and loop videos.** Scrub Review playback with the mouse wheel or trackpad (with fast and fine speed keys), and loop the current clip or all videos from the player bar.
+- **Upgraded light theme.** Higher-contrast light surfaces, cards, workspace tabs and controls across every view.
+- **Searchable settings, resolution filters and file-manager actions.** Search settings and shortcuts across every tab, filter the Library by resolution, sort folders by unreviewed count, drag videos out to your file manager, or click Reveal in Review.
 
 ### Added
 - **Side-by-side Compare view**: compare two videos side by side from a 2-video selection in the Library (**Compare 2**), from a duplicate group (**Compare**), or from a partial clip card (**Compare**, which opens aligned to the matching stretch). Synchronized playback (`Space`), seeking (`Left`/`Right` and a shared scrubber), single-frame stepping (`,` and `.`), playback speed (`0.25x` to `2x`), audio solo switching (`A`, `B`, or `M` to mute), side swapping (`S`), and manual or automatic time offset controls let you judge copies frame by frame. Each pane highlights the stronger resolution, bitrate and frame rate, lets you swap candidates when comparing a group of 3 or more, and applies **Keep A · Delete B**, **Keep Both**, **Keep B · Delete A** or individual statuses with one Undo.
