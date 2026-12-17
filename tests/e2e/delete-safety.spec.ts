@@ -31,10 +31,12 @@ test('batch delete only removes intended files', async () => {
     await expect(alphaCard).toBeVisible();
     await alphaCard.getByTitle('Delete (D)').click();
 
-    page.once('dialog', (dialog) => dialog.accept());
-    await page.getByRole('button', { name: /Delete 1 videos/ }).click();
-
     const trashName = process.platform === 'win32' ? 'Recycle Bin' : 'Trash';
+    await page.getByRole('button', { name: /Delete 1 videos/ }).click();
+    const deleteDialog = page.getByRole('dialog', { name: 'Delete marked videos' });
+    await expect(deleteDialog).toBeVisible();
+    await deleteDialog.getByRole('button', { name: new RegExp(`Move 1 to ${trashName}`) }).click();
+
     await expect(page.getByText(`Moved to ${trashName}`)).toBeVisible();
     await expect(page.getByText('alpha.mp4')).toHaveCount(0);
     await expect(page.getByText('beta.mp4')).toBeVisible();

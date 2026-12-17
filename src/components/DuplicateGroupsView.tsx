@@ -679,7 +679,7 @@ function DuplicateGroupsView({
 
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [contextMenu, setContextMenu] = useState<DuplicateContextMenuState | null>(null);
-  const listShellRef = useRef<HTMLDivElement>(null);
+  const [listShellNode, setListShellNode] = useState<HTMLDivElement | null>(null);
   const listRef = useRef<ListImperativeAPI | null>(null);
   const previousReviewModeRef = useRef(reviewMode);
   const restoringScrollRef = useRef(false);
@@ -774,16 +774,19 @@ function DuplicateGroupsView({
     }
   }, [contextMenu, groupViewsById, visibleVideoIds]);
 
+  // The list shell unmounts while empty or scanning, so observe the node whenever it mounts.
   useEffect(() => {
-    const shell = listShellRef.current;
-    if (!shell) return;
+    if (!listShellNode) {
+      setDimensions({ width: 0, height: 0 });
+      return undefined;
+    }
     const observer = new ResizeObserver((entries) => {
       const { width, height } = entries[0].contentRect;
       setDimensions({ width, height });
     });
-    observer.observe(shell);
+    observer.observe(listShellNode);
     return () => observer.disconnect();
-  }, []);
+  }, [listShellNode]);
 
   const isProtectedFromSuggestion = useCallback((video: Video) => (
     (protectKeep && video.status === 'keep') ||
@@ -1492,7 +1495,7 @@ function DuplicateGroupsView({
   return (
     <div className="duplicate-groups-view">
       {renderToolbar()}
-      <div className="duplicate-list-shell" ref={listShellRef}>
+      <div className="duplicate-list-shell" ref={setListShellNode}>
         {visibleGroupViews.length === 0 ? (
           <div className="duplicate-empty duplicate-empty-panel">
             <h2>No groups match the current filters</h2>

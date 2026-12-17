@@ -54,7 +54,8 @@ test('editing shortcuts in a text field edit the text instead of running menu ac
     expect(await menuActions()).toEqual([]);
 
     // Outside a text field a Ctrl shortcut does reach the menu, so the check above is meaningful.
-    await search.blur();
+    await page.locator('.grid-result-count').click();
+    await expect(search).not.toBeFocused();
     await pressWithControl(app, ',');
     await expect.poll(menuActions).toEqual(['open-settings']);
   } finally {

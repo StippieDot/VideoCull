@@ -10,7 +10,8 @@ import {
 import type { ElectronApplication, Locator, Page } from '@playwright/test';
 
 async function waitForFindDuplicates(page: Page) {
-  const button = page.getByRole('button', { name: 'Find Duplicates' });
+  await page.getByRole('group', { name: 'Workspace' }).getByRole('button', { name: /^Duplicates/ }).click();
+  const button = page.locator('aside').getByRole('button', { name: 'Find Duplicates' });
   await expect(button).toBeVisible();
   await expect(button).toBeEnabled();
   return button;
@@ -40,14 +41,15 @@ test('duplicate rerun preserves manual keeper and ignored-pair behavior', async 
     await expect(page.getByText('Selected keeper updated')).toBeVisible();
     await expect(betaRow).toContainText('Selected keeper');
 
-    await page.getByRole('button', { name: 'Run Again', exact: true }).click();
+    await page.locator('aside').getByRole('button', { name: 'Run Again', exact: true }).click();
     await expect(betaRow).toContainText('Selected keeper');
 
     await page.getByRole('button', { name: 'Dismiss group' }).click();
     await expect(page.getByText('Group dismissed')).toBeVisible();
     await expect(page.locator('.duplicate-row')).toHaveCount(0);
 
-    await page.getByRole('button', { name: /Run Again|Find Duplicates/ }).click();
+    await page.getByRole('group', { name: 'Workspace' }).getByRole('button', { name: /^Duplicates/ }).click();
+    await page.locator('aside').getByRole('button', { name: 'Run Again', exact: true }).click();
     await expect(page.getByText('No duplicates found')).toBeVisible();
     await expect(page.locator('.duplicate-row')).toHaveCount(0);
   } finally {

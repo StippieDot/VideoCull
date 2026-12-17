@@ -713,4 +713,28 @@ describe('DuplicateGroupsView behavior', () => {
     expect(useStore.getState().duplicateMinSimilarity).toBe(0);
     expect(await screen.findByText('a.mp4')).toBeTruthy();
   });
+
+  test('renders duplicate rows after transitioning from the empty state into results', async () => {
+    const keeper = makeVideo('a', { duplicateGroupId: 'g1', filename: 'first.mp4' });
+    const duplicate = makeVideo('b', { duplicateGroupId: 'g1', filename: 'second.mp4' });
+    useStore.setState({
+      videos: [keeper, duplicate],
+      duplicateGroups: [],
+      duplicateRun: null,
+    });
+
+    render(<DuplicateGroupsView onFindDuplicates={vi.fn()} />);
+    expect(screen.getByRole('heading', { name: 'Find duplicate videos' })).toBeTruthy();
+    expect(screen.queryByTestId('virtual-list')).toBeNull();
+
+    act(() => {
+      useStore.setState({
+        duplicateGroups: [makeDuplicateGroup({ id: 'g1', videoIds: ['a', 'b'], suggestedKeeperId: 'a' })],
+      });
+    });
+
+    expect(await screen.findByTestId('virtual-list')).toBeTruthy();
+    expect(screen.getByText('first.mp4')).toBeTruthy();
+    expect(screen.getByText('second.mp4')).toBeTruthy();
+  });
 });
