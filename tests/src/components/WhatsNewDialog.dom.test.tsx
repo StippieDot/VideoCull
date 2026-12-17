@@ -255,12 +255,12 @@ describe('WhatsNewDialog', () => {
     expect(screen.getByText(`1 / ${TOTAL_ALL}`)).toBeTruthy();
 
     const first270Index = TOTAL_280 + 1;
-    await user.click(screen.getByRole('button', { name: `${first270Index}. Partial clips on a timeline` }));
+    await user.click(screen.getByRole('button', { name: `${first270Index}. New in 2.7.0` }));
     expect(screen.getByText('Version 2.7.0')).toBeTruthy();
     expect(screen.getByText(`${first270Index} / ${TOTAL_ALL}`)).toBeTruthy();
   });
 
-  test('saves 2.7.0 choices as soon as clicked across slides', async () => {
+  test('saves 2.7.0 choices as soon as clicked on the one-page roundup', async () => {
     const user = userEvent.setup();
     const onClose = vi.fn();
     render(<WhatsNewDialog releases={[RELEASE_270]} onClose={onClose} onOpenSettings={vi.fn()} />);
@@ -270,10 +270,7 @@ describe('WhatsNewDialog', () => {
     expect(useStore.getState().settings.duplicates.partialClipKeeper).toBe(false);
     expect((await screen.findByText('Saved')).textContent).toContain('Saved');
 
-    await user.click(screen.getByRole('button', { name: 'Next' }));
     await user.click(screen.getByRole('radio', { name: 'Shift-click' }));
-
-    await user.click(screen.getByRole('button', { name: 'Next' }));
     await user.click(screen.getByRole('radio', { name: '30 s' }));
 
     expect(saveConfig).toHaveBeenLastCalledWith(expect.objectContaining({ selectionGesture: 'shift', singleThumbnailBelowSecs: 30 }));
@@ -285,7 +282,6 @@ describe('WhatsNewDialog', () => {
     useStore.getState().updateSettings({ singleThumbnailBelowSecs: 45 });
     render(<WhatsNewDialog releases={[RELEASE_270]} onClose={vi.fn()} onOpenSettings={vi.fn()} />);
 
-    await user.click(screen.getByRole('button', { name: '3. One thumbnail for short clips' }));
     expect(screen.getByRole('radio', { name: '45 s' }).getAttribute('aria-checked')).toBe('true');
   });
 

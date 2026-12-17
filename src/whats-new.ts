@@ -176,36 +176,43 @@ export const RELEASES: WhatsNewRelease[] = [
   },
   {
     version: '2.7.0',
+    // One roundup page, as it was shown in 2.7.0, so people catching up from older versions see it at a glance.
     highlights: [
       {
         icon: 'partial-clips',
-        title: 'Partial clips on a timeline',
-        text: 'See what each clip covers side by side and filter by match type.',
-        action: { label: 'Duplicate settings', settingsTab: 'duplicates' },
-        setting: 'partialClipKeeper',
-        wide: true,
-      },
-      {
-        icon: 'drag-select',
-        title: 'Drag to select',
-        text: 'Sweep across cards to select or unselect them. `Esc` undoes the drag.',
-        setting: 'selectionGesture',
-      },
-      {
-        icon: 'image',
-        title: 'One thumbnail for short clips',
-        text: 'Videos shorter than this get just one. Applies to new thumbnails.',
-        setting: 'singleThumbnailBelowSecs',
-      },
-      {
-        icon: 'play',
-        title: 'Play from any thumbnail',
-        text: '`Mod` + click a grid frame, or click one in Review. Hover the seek bar to preview.',
-      },
-      {
-        icon: 'delete-safety',
-        title: 'Clearer delete errors',
-        text: 'See why a file couldn\'t be deleted, and retry files that were in use.',
+        title: 'New in 2.7.0',
+        text: '',
+        items: [
+          {
+            icon: 'partial-clips',
+            title: 'Partial clips on a timeline',
+            text: 'See what each clip covers side by side and filter by match type.',
+            action: { label: 'Duplicate settings', settingsTab: 'duplicates' },
+            setting: 'partialClipKeeper',
+          },
+          {
+            icon: 'drag-select',
+            title: 'Drag to select',
+            text: 'Sweep across cards to select or unselect them. `Esc` undoes the drag.',
+            setting: 'selectionGesture',
+          },
+          {
+            icon: 'image',
+            title: 'One thumbnail for short clips',
+            text: 'Videos shorter than this get just one. Applies to new thumbnails.',
+            setting: 'singleThumbnailBelowSecs',
+          },
+          {
+            icon: 'play',
+            title: 'Play from any thumbnail',
+            text: '`Mod` + click a grid frame, or click one in Review. Hover the seek bar to preview.',
+          },
+          {
+            icon: 'delete-safety',
+            title: 'Clearer delete errors',
+            text: 'See why a file couldn\'t be deleted, and retry files that were in use.',
+          },
+        ],
       },
     ],
   },

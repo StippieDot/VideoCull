@@ -2150,7 +2150,7 @@ describe("What's New window", () => {
     expect(screen.getByText('Version 2.8.0')).toBeTruthy();
     expect(screen.getByText(`1 / ${totalAll}`)).toBeTruthy();
 
-    await user.click(screen.getByRole('button', { name: `${total280 + 1}. Partial clips on a timeline` }));
+    await user.click(screen.getByRole('button', { name: `${total280 + 1}. New in 2.7.0` }));
     expect(screen.getByText('Version 2.7.0')).toBeTruthy();
     expect(electron.api.saveConfig).toHaveBeenCalledWith(expect.objectContaining({
       lastSeenVersion: '2.8.0',
