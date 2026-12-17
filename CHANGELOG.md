@@ -4,9 +4,27 @@ All notable changes to VideoCull will be documented here.
 
 ## [Unreleased]
 
+## [2.8.1] - 2026-12-17
+
+A fix for the Duplicates workspace, on top of everything in 2.8.0. If you are updating from 2.7.0 or earlier, the highlights below are new for you.
+
 ### Fixed
 - **Duplicates list stayed blank after a run**: opening **Duplicates** before any results existed and then running **Find Duplicates** could finish without showing any groups until the app was restarted. The results list now appears as soon as the run completes.
 - **Duplicates empty state off-centre**: the "Find duplicate videos", scanning and "No duplicate groups found" messages now fill the whole Duplicates workspace and are centred, instead of sitting against the left edge.
+
+### Changed
+- **What's New for people catching up**: when updating from a version older than 2.7.0, the 2.7.0 highlights now appear on one page after the 2.8.0 tour, instead of as five separate steps.
+
+### Also in this update (from 2.8.0)
+- **Compare two videos side by side** with synchronized playback, frame stepping, audio switching and automatic alignment for partial clips.
+- **Details list view, folder explorer and workspace tabs.** Switch between thumbnail cards and a sortable details table, browse subfolders in a docked tree, collapse the sidebar to an icon rail and move between **Library**, **Duplicates** and **Clips**.
+- **Review deletes before they happen.** A folder-grouped delete dialog lets you filter, uncheck or unmark individual videos before moving them to the Recycle Bin or Trash.
+- **Folders open at once, and jobs queue cleanly.** Cached folders appear right away while changes are checked in the background, and duplicate, partial clip and thumbnail runs can wait behind active work.
+- **Scrub with the wheel and loop videos.** Scrub Review playback with the mouse wheel or trackpad (with fast and fine speed keys), and loop the current clip or all videos from the player bar.
+- **Upgraded light theme.** Higher-contrast light surfaces, cards, workspace tabs and controls across every view.
+- **Searchable settings, resolution filters and file-manager actions.** Search settings and shortcuts across every tab, filter the Library by resolution, sort folders by unreviewed count, drag videos out to your file manager, or click Reveal in Review.
+
+The full list of 2.8.0 changes is in the [2.8.0 release notes](https://github.com/StippieDot/VideoCull/releases/tag/v2.8.0).
 
 ## [2.8.0] - 2026-12-17
 
