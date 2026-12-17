@@ -166,12 +166,6 @@ An adaptive limit can provide best-effort headroom, but it cannot guarantee smoo
 - Moving the row beside the real file is not safe with the current cache: every scan of a folder prunes all rows in its database that the scan did not see (`pruneStaleVideosBefore`), so the target folder's next scan would delete the linked video's review decisions. About a dozen call sites also derive the cache folder from `path.dirname(video.path)` (main.js, duplicates.js, cache-folder-tracker.js).
 - Do with Phase L (persistent library), which reworks where rows live and how they are pruned: route every cache lookup through one resolver that uses the real path, and prune only rows whose real folder is the scanned folder.
 
-### 15. Pictures in the What's New window
-
-- The window shows highlights as text with an icon. A picture per highlight, in light and dark, would show a change faster than a sentence.
-- Capture them with a script that reuses the Playwright Electron harness: each highlight names the steps to stage it, the script crops and saves the result, and refuses a capture that shows the user's name in a path. A highlight without a picture keeps its icon.
-- Blocked on demo footage: the source footage behind the existing screenshots is gone, and the test fixtures are plain black clips. Record or license a small demo set first, keep it outside the repository, and note where it lives.
-
 ### 17. Play videos inside the grid
 
 - Issue #32. A first-time user expected the large grid cards to play in place, so a decision could be made without leaving the grid. Today a card shows its frames and playback means opening Review.
@@ -253,6 +247,7 @@ These entries retain a compact audit trail for issues removed from the active ba
 
 | Issue | Former problem | Fixed |
 | --- | --- | --- |
+| Pictures in the What's New window | What's New highlights showed only text and icons without theme-aware previews. | What's New window visuals, 16-12-2026 |
 | No summary of changes after an update | The only place to read about an update was the full release notes on GitHub. | What's New window, 03-12-2026 |
 | Renderer media-pipeline crash | A development run recorded a renderer crash (`STATUS_BREAKPOINT`) while playback and metadata work overlapped. | Never reproduced again; removed 03-12-2026 |
 | Duplicate results not persisted between launches | Finished duplicate groups were lost when the app closed. | Stored results with settings-based invalidation, restored after the scan (commits `5bb21d9` to `16c4c79`) |

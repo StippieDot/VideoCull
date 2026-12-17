@@ -34,6 +34,7 @@ Side-by-side comparison, a Details list view, a docked folder explorer, folder-g
 - **Library top bar**: video sorting, folder grouping and folder sorting, and the **Card size** slider (or **Columns** picker in List view) moved from the sidebar into the Library header bar alongside search and the result count.
 - **Window startup**: VideoCull now opens maximized by default while keeping its standard restore size.
 - **Refined visual styling and upgraded Light theme**: higher-contrast light mode surfaces, cards, workspace tabs, folder headers and controls across every view, aligned lavender accent and text selection contrast, framed sidebar header actions, and unified header alignment and spacing across workspaces.
+- **What's New window tour and previews**: the What's New dialog now steps through each highlight one at a time with large theme-aware screenshots and looping video previews, plus live controls for mouse wheel scrubbing, sensitivity, and Dark/Light theme.
 - **Faster duplicate fingerprinting and cache reads**: checking near misses in a duplicate search computes picture fingerprints about 15 times faster, and the app stays responsive while it runs (stored fingerprints stay valid). Duplicate and audio fingerprint caches are now loaded read-only in batches with progress updates.
 
 ### Fixed

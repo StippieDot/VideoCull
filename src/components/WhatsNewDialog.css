@@ -3,7 +3,7 @@
 }
 
 .whats-new-modal {
-  width: min(720px, 100%);
+  width: min(760px, calc(100vw - 40px));
   max-height: calc(100vh - 40px);
   border-radius: var(--radius-lg);
 }
@@ -13,15 +13,22 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
-  padding: 20px 24px 16px;
+  padding: 18px 22px 14px;
   border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
 }
 
-.whats-new-header h2 {
-  margin: 4px 0 0;
-  font-size: 20px;
+.whats-new-header-titles h2 {
+  margin: 3px 0 0;
+  font-size: 19px;
   font-weight: 600;
   color: var(--text-primary);
+}
+
+.whats-new-header-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
 
 .whats-new-version {
@@ -31,12 +38,19 @@
   font-variant-numeric: tabular-nums;
 }
 
+.whats-new-step {
+  color: var(--text-tertiary);
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
 .whats-new-close {
   display: grid;
   place-items: center;
   width: 28px;
   height: 28px;
-  margin: -6px -6px 0 0;
+  margin: -4px -6px 0 0;
   border: none;
   border-radius: var(--radius-sm);
   background: transparent;
@@ -50,29 +64,59 @@
 }
 
 .whats-new-body {
-  padding: 16px 24px 20px;
+  padding: 16px 22px 18px;
   overflow-y: auto;
 }
 
-.whats-new-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.whats-new-card {
+.whats-new-slide {
   display: flex;
-  gap: 12px;
-  padding: 16px;
-  border-radius: 12px;
-  background: var(--bg-subtle);
+  flex-direction: column;
+  gap: 14px;
+  animation: whats-new-fade 0.2s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.whats-new-card-wide {
-  grid-column: 1 / -1;
+.whats-new-slide-text-only {
+  padding: 16px 4px;
+}
+
+@keyframes whats-new-fade {
+  from { opacity: 0; transform: translateY(4px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .whats-new-slide {
+    animation: none;
+  }
+}
+
+.whats-new-stage-media {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg-app);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.18);
+}
+
+.whats-new-media-el {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top center;
+}
+
+.whats-new-slide-content {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.whats-new-slide-header {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
 }
 
 .whats-new-icon {
@@ -86,38 +130,184 @@
   color: var(--accent);
 }
 
-.whats-new-text {
+.whats-new-icon-saved {
+  background: var(--color-keep-dim);
+  color: var(--color-keep);
+}
+
+.whats-new-icon-sm {
+  width: 32px;
+  height: 32px;
+}
+
+.whats-new-roundup {
   display: flex;
-  flex: 1;
   flex-direction: column;
+  gap: 12px;
+}
+
+.whats-new-roundup-header h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.whats-new-roundup-header p {
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.whats-new-roundup-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.whats-new-roundup-item {
+  display: flex;
   align-items: flex-start;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+}
+
+.whats-new-roundup-item-full {
+  grid-column: 1 / -1;
+}
+
+.whats-new-roundup-content {
+  flex: 1;
   min-width: 0;
 }
 
-.whats-new-text h3 {
-  margin: 0 0 4px;
+.whats-new-roundup-content h4 {
+  margin: 0 0 3px;
   font-size: 14px;
   font-weight: 600;
   color: var(--text-primary);
 }
 
-.whats-new-card-slim p,
-.whats-new-card:not(:has(.whats-new-segmented, .whats-new-link, .whats-new-switch)) p {
-  margin-bottom: 0;
+.whats-new-roundup-content p {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  line-height: 1.48;
+}
+
+.whats-new-roundup-content kbd {
+  display: inline-block;
+  padding: 0 5px;
+  border: 1px solid var(--border-strong);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  background: var(--bg-control);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 11px;
+  line-height: 15px;
+}
+
+.whats-new-roundup-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  margin-top: 10px;
+  padding-top: 9px;
+  border-top: 1px solid var(--border);
+}
+
+.whats-new-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.whats-new-text h3 {
+  margin: 0 0 4px;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text-primary);
 }
 
 .whats-new-text p {
-  margin: 0 0 12px;
+  margin: 0;
   color: var(--text-secondary);
-  font-size: 13px;
-  line-height: 1.5;
+  font-size: 13.5px;
+  line-height: 1.55;
 }
 
-/* Pinned to the bottom, so the controls of two cards in a row line up. */
-.whats-new-segmented {
+.whats-new-text kbd {
+  display: inline-block;
+  padding: 0 5px;
+  border: 1px solid var(--border-strong);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  background: var(--bg-control);
+  color: var(--text-primary);
+  /* The shorthand resets line-height, so the cap's own line-height has to follow it. */
+  font: inherit;
+  font-size: 11.5px;
+  line-height: 15px;
+}
+
+.whats-new-slide-controls {
   display: flex;
-  align-self: stretch;
-  margin-top: auto;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.whats-new-settings-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 18px;
+  flex: 1;
+  min-width: 0;
+}
+
+.whats-new-range {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
+.whats-new-range.is-disabled {
+  opacity: 0.45;
+}
+
+.whats-new-range input[type='range'] {
+  width: 104px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.whats-new-range.is-disabled input[type='range'] {
+  cursor: default;
+}
+
+.whats-new-range-value {
+  min-width: 38px;
+  color: var(--text-primary);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.whats-new-segmented {
+  display: inline-flex;
   gap: 2px;
   padding: 3px;
   border-radius: 8px;
@@ -125,8 +315,8 @@
 }
 
 .whats-new-segment {
-  flex: 1;
-  padding: 5px 8px;
+  min-width: 64px;
+  padding: 5px 12px;
   border: none;
   border-radius: 5px;
   background: transparent;
@@ -148,6 +338,24 @@
   color: var(--text-on-accent);
 }
 
+/* Switch first, so it sits beside its label instead of across the dialog from it. */
+.whats-new-switch .settings-row {
+  flex-direction: row-reverse;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 0;
+  border: none;
+}
+
+.whats-new-switch .settings-row-text {
+  flex: 0 1 auto;
+}
+
+.whats-new-switch .settings-row-label {
+  font-size: 13px;
+  font-weight: 500;
+}
+
 .whats-new-link {
   display: inline-flex;
   align-items: center;
@@ -166,7 +374,6 @@
 }
 
 .whats-new-link-quiet {
-  margin: 0 auto 0 0;
   color: var(--text-secondary);
 }
 
@@ -175,117 +382,90 @@
 }
 
 .whats-new-footer {
-  display: flex;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
   align-items: center;
-  gap: 14px;
-  padding: 14px 24px;
+  gap: 12px;
+  padding: 13px 22px;
   border-top: 1px solid var(--border);
   flex-shrink: 0;
 }
 
-.whats-new-icon-saved {
-  background: var(--color-keep-dim);
-  color: var(--color-keep);
+.whats-new-footer .whats-new-link-quiet {
+  justify-self: start;
 }
 
-/* Announced to screen readers; the green check is what is seen. */
-.whats-new-sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
-.whats-new-text kbd {
-  display: inline-block;
-  padding: 0 5px;
-  border: 1px solid var(--border-strong);
-  border-bottom-width: 2px;
-  border-radius: 5px;
-  background: var(--bg-control);
-  color: var(--text-primary);
-  /* The shorthand resets line-height, so the cap's own line-height has to follow it. */
-  font: inherit;
-  font-size: 11.5px;
-  line-height: 15px;
-}
-
-/* The wide card keeps its choice and the way to more options on one line under the text. */
-.whats-new-controls {
+.whats-new-dots {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px 16px;
-  align-self: stretch;
-  padding-top: 12px;
-  border-top: 1px solid var(--border);
+  justify-content: center;
+  gap: 2px;
 }
 
-/* Switch first, so it sits beside its label instead of across the card from it. */
-.whats-new-switch .settings-row {
-  flex-direction: row-reverse;
-  justify-content: flex-end;
-  gap: 10px;
+.whats-new-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 24px;
   padding: 0;
   border: none;
+  border-radius: 999px;
+  background: transparent;
+  cursor: pointer;
 }
 
-.whats-new-switch .settings-row-text {
-  flex: 0 1 auto;
+.whats-new-dot::after {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--border-strong);
+  transition: width 0.18s ease, background 0.18s ease;
 }
 
-.whats-new-switch .settings-row-label {
+.whats-new-dot:hover::after {
+  background: var(--text-tertiary);
+}
+
+.whats-new-dot.active::after {
+  width: 20px;
+  background: var(--accent);
+}
+
+.whats-new-nav {
+  grid-column: 3;
+  display: flex;
+  align-items: center;
+  justify-self: end;
+  gap: 8px;
+}
+
+.whats-new-back {
+  padding: 7px 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-primary);
   font-size: 13px;
   font-weight: 500;
+  cursor: pointer;
 }
 
-.whats-new-card-slim {
-  grid-column: 1 / -1;
-  align-items: center;
-  padding: 10px 15px;
-  background: transparent;
-  border: 1px solid var(--border);
+.whats-new-back:hover:not(:disabled) {
+  background: var(--bg-control);
 }
 
-/* As wide as in the cards above, so every title starts on the same line. */
-.whats-new-card-slim .whats-new-icon {
-  height: 30px;
-}
-
-.whats-new-card-slim h3 {
-  font-size: 13px;
-  margin-bottom: 0;
-}
-
-.whats-new-card-slim p {
-  margin-top: 3px;
-  font-size: 12.5px;
-}
-
-.whats-new-card {
-  animation: whats-new-rise 0.35s cubic-bezier(0.22, 1, 0.36, 1) backwards;
-}
-
-.whats-new-card:nth-child(2) { animation-delay: 40ms; }
-.whats-new-card:nth-child(3) { animation-delay: 80ms; }
-.whats-new-card:nth-child(4) { animation-delay: 120ms; }
-.whats-new-card:nth-child(5) { animation-delay: 160ms; }
-
-@keyframes whats-new-rise {
-  from { opacity: 0; transform: translateY(8px); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .whats-new-card {
-    animation: none;
-  }
+.whats-new-back:disabled {
+  opacity: 0.4;
+  cursor: default;
 }
 
 .whats-new-done {
-  padding: 8px 20px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 18px;
   border: none;
   border-radius: 8px;
   background: var(--accent);
@@ -299,13 +479,36 @@
   background: color-mix(in srgb, var(--accent) 86%, #000);
 }
 
+/* Announced to screen readers; the green check is what is seen. */
+.whats-new-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 .whats-new-modal button:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
-@media (max-width: 620px) {
-  .whats-new-grid {
-    grid-template-columns: minmax(0, 1fr);
+@media (max-width: 580px) {
+  .whats-new-roundup-list {
+    grid-template-columns: 1fr;
+  }
+
+  .whats-new-footer {
+    grid-template-columns: 1fr auto;
+  }
+
+  .whats-new-dots {
+    grid-column: 1 / -1;
+    order: -1;
+  }
+
+  .whats-new-nav {
+    grid-column: 2;
   }
 }

@@ -7,6 +7,7 @@ import userEvent from '@testing-library/user-event';
 import useStore from '../../src/store';
 import { copyTextToClipboard } from '../../src/components/ContextMenu';
 import { finishOutboundFileDrag, startVideoFileDrag } from '../../src/fileDrag';
+import { RELEASES } from '../../src/whats-new';
 import { resetPerfDevMock } from '../helpers/perfDevMock';
 import { makeDuplicateGroup, makeVideo } from '../helpers/videoFactory';
 import type {
@@ -2115,6 +2116,45 @@ describe("What's New window", () => {
       lastSeenVersion: '2.7.0',
     })));
     expect(screen.queryByRole('dialog', { name: "What's new in VideoCull" })).toBeNull();
+  });
+
+  test('opens once after updating from 2.7.0 to 2.8.0 and persists lastSeenVersion', async () => {
+    vi.stubGlobal('__APP_VERSION__', '2.8.0');
+    electron.api.getConfig.mockResolvedValue({
+      recentSessions: [{ folders: ['D:\\Trips'], includeSubfolders: true, openedAt: 1 }],
+      lastSeenVersion: '2.7.0',
+    });
+
+    render(<App />);
+
+    await waitFor(() => expect(screen.getByRole('dialog', { name: "What's new in VideoCull" })).toBeTruthy());
+    expect(screen.getByText('Version 2.8.0')).toBeTruthy();
+    expect(electron.api.saveConfig).toHaveBeenCalledWith(expect.objectContaining({
+      lastSeenVersion: '2.8.0',
+    }));
+  });
+
+  test('opens once after updating from 2.6.0 to 2.8.0, shows both releases, and persists lastSeenVersion', async () => {
+    const user = userEvent.setup();
+    const totalAll = RELEASES.reduce((sum, r) => sum + r.highlights.length, 0);
+    const total280 = RELEASES.find((r) => r.version === '2.8.0')!.highlights.length;
+    vi.stubGlobal('__APP_VERSION__', '2.8.0');
+    electron.api.getConfig.mockResolvedValue({
+      recentSessions: [{ folders: ['D:\\Trips'], includeSubfolders: true, openedAt: 1 }],
+      lastSeenVersion: '2.6.0',
+    });
+
+    render(<App />);
+
+    await waitFor(() => expect(screen.getByRole('dialog', { name: "What's new in VideoCull" })).toBeTruthy());
+    expect(screen.getByText('Version 2.8.0')).toBeTruthy();
+    expect(screen.getByText(`1 / ${totalAll}`)).toBeTruthy();
+
+    await user.click(screen.getByRole('button', { name: `${total280 + 1}. Partial clips on a timeline` }));
+    expect(screen.getByText('Version 2.7.0')).toBeTruthy();
+    expect(electron.api.saveConfig).toHaveBeenCalledWith(expect.objectContaining({
+      lastSeenVersion: '2.8.0',
+    }));
   });
 
   test('opens once after updating from an older version and persists lastSeenVersion', async () => {
