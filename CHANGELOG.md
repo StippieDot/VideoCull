@@ -52,6 +52,9 @@ Side-by-side comparison, a Details list view, a docked folder explorer, folder-g
 - With a whole drive loaded (such as `D:\`, or `/` on macOS and Linux), **Clear Cache** and the clean-up of missing folders skipped everything below it.
 - The title bar status is centred while a folder is being scanned.
 
+### Known issues
+- **Duplicates results can stay blank**: if you open **Duplicates** before any results exist and then run **Find Duplicates**, the run can finish without showing the groups. The "Find duplicate videos" message is also drawn against the left edge of the workspace instead of centred. Both are fixed in the next release.
+
 ## [2.7.0] - 2026-12-03
 
 Clearer partial clips, quicker selecting and playback, and deletes that explain themselves.
