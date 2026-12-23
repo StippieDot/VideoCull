@@ -3,6 +3,7 @@ const fs = require('fs/promises');
 const os = require('os');
 const crypto = require('crypto');
 const { processingPause } = require('./processing-pause');
+const { processingScheduler } = require('./processing-scheduler');
 const mediaProcess = require('./media-process');
 const { pathKey } = require('./path-key');
 const { liveThumbDir, genThumbDir } = require('./thumb-dirs');
@@ -252,15 +253,6 @@ function getGpuCooldownBatchSize(config = {}, concurrentLimit) {
   return Math.max(concurrentLimit, Math.min(500, frameBudget));
 }
 
-function createQueueCursor(items) {
-  let index = 0;
-  return () => {
-    if (index >= items.length) return null;
-    const item = items[index];
-    index += 1;
-    return item;
-  };
-}
 
 /**
  * Fast seeking (-ss before -i). Same arguments, in the same order, that the previous
@@ -522,71 +514,59 @@ async function processVideos(videos, thumbDir, config, onProgress, onVideoReady,
   const concurrentLimit = getConcurrentLimit(config);
   const cooldownMs = getGpuCooldownMs(config);
   const cooldownBatchSize = getGpuCooldownBatchSize(config, concurrentLimit);
+  const reportOne = () => {
+    current++;
+    if (onProgress) onProgress({ current, total });
+  };
+
+  /** @param {any} video */
+  const processOne = async (video) => {
+    if (token.cancelled) return;
+    if (files.isSkipped(video.path)) {
+      reportOne();
+      return;
+    }
+    const endFile = files.begin(video.path);
+    try {
+      const videoThumbRoot = typeof thumbDir === 'function' ? thumbDir(video) : thumbDir;
+      const result = await generateThumbnailsForVideo(video, videoThumbRoot, config, token, options);
+      reportOne();
+      if (onVideoReady) {
+        await onVideoReady(
+          video.id,
+          result.thumbnails,
+          result.durationSecs,
+          result.creationTime,
+          result.videoCodec,
+          result.audioCodec,
+          result.videoBitrate,
+          result.audioBitrate,
+          result.totalBitrate,
+          result.containerFormat,
+          result.width,
+          result.height,
+          result.fps,
+          result.metadataProbeSucceeded,
+          { thumbSeekSecs: result.thumbSeekSecs, thumbGeneration: result.thumbGeneration, replacedDir: result.replacedDir }
+        );
+      }
+    } catch (err) {
+      if (err.message !== 'Cancelled') reportOne();
+    } finally {
+      endFile();
+    }
+  };
 
   for (let batchStart = 0; batchStart < videos.length && !token.cancelled; batchStart += cooldownBatchSize || videos.length) {
     const batchEnd = cooldownBatchSize
       ? Math.min(batchStart + cooldownBatchSize, videos.length)
       : videos.length;
-    const queue = videos.slice(batchStart, batchEnd);
-    const takeNextVideo = createQueueCursor(queue);
-    const workers = [];
-    const workerCount = Math.min(concurrentLimit, queue.length);
-
-    for (let i = 0; i < workerCount; i++) {
-      workers.push(
-        (async () => {
-          while (!token.cancelled) {
-            try {
-              await waitForProcessing(token);
-            } catch (err) {
-              if (token.cancelled) break;
-              throw err;
-            }
-            const video = takeNextVideo();
-            if (!video) break;
-            if (files.isSkipped(video.path)) {
-              current++;
-              if (onProgress) onProgress({ current, total });
-              continue;
-            }
-            const endFile = files.begin(video.path);
-            try {
-              const videoThumbRoot = typeof thumbDir === 'function' ? thumbDir(video) : thumbDir;
-              const result = await generateThumbnailsForVideo(video, videoThumbRoot, config, token, options);
-              current++;
-              if (onProgress) onProgress({ current, total });
-              if (onVideoReady) {
-                await onVideoReady(
-                  video.id,
-                  result.thumbnails,
-                  result.durationSecs,
-                  result.creationTime,
-                  result.videoCodec,
-                  result.audioCodec,
-                  result.videoBitrate,
-                  result.audioBitrate,
-                  result.totalBitrate,
-                  result.containerFormat,
-                  result.width,
-                  result.height,
-                  result.fps,
-                  result.metadataProbeSucceeded,
-                  { thumbSeekSecs: result.thumbSeekSecs, thumbGeneration: result.thumbGeneration, replacedDir: result.replacedDir }
-                );
-              }
-            } catch (err) {
-              if (err.message === 'Cancelled') break;
-              current++;
-              if (onProgress) onProgress({ current, total });
-            } finally {
-              endFile();
-            }
-          }
-        })()
-      );
-    }
-
-    await Promise.all(workers);
+    await processingScheduler.runQueue(videos.slice(batchStart, batchEnd), {
+      getPath: (video) => video.path,
+      isCancelled: () => token.cancelled,
+      cap: concurrentLimit,
+      work: processOne,
+    });
     if (cooldownMs > 0 && batchEnd < videos.length && !token.cancelled) {
       await sleep(cooldownMs);
       if (token.cancelled) break;
@@ -601,62 +581,52 @@ async function processMetadata(videos, config, onProgress, onVideoReady, onVideo
   const files = metadataFiles = createRunFiles();
   const total = videos.length;
   let current = 0;
-  const concurrentLimit = getConcurrentLimit(config);
-  const queue = [...videos];
-  const takeNextVideo = createQueueCursor(queue);
-  const workers = [];
-  const workerCount = Math.min(concurrentLimit, queue.length);
+  const reportOne = () => {
+    current++;
+    if (onProgress) onProgress({ current, total });
+  };
 
-  for (let i = 0; i < workerCount; i++) {
-    workers.push((async () => {
-      while (!token.cancelled) {
-        try {
-          await waitForProcessing(token);
-        } catch (err) {
-          if (token.cancelled) break;
-          throw err;
-        }
-        const video = takeNextVideo();
-        if (!video) break;
-        if (files.isSkipped(video.path)) {
-          current++;
-          if (onProgress) onProgress({ current, total });
-          continue;
-        }
-        const endFile = files.begin(video.path);
-        try {
-          const result = await runProcessingActivity(token, () => readMetadataForVideo(video, token));
-          if (token.cancelled) break;
-          current++;
-          if (onProgress) onProgress({ current, total });
-          if (onVideoReady) {
-            await onVideoReady(video.id, result);
-          }
-        } catch (err) {
-          if (token.cancelled || err.message === 'Cancelled') break;
-          current++;
-          if (onProgress) onProgress({ current, total });
-          if (onVideoFailed) {
-            await onVideoFailed(video.id, err);
-          }
-        } finally {
-          endFile();
-        }
+  await processingScheduler.runQueue(videos, {
+    getPath: (video) => video.path,
+    isCancelled: () => token.cancelled,
+    cap: getConcurrentLimit(config),
+    work: async (video) => {
+      if (token.cancelled) return;
+      if (files.isSkipped(video.path)) {
+        reportOne();
+        return;
       }
-    })());
-  }
-
-  await Promise.all(workers);
+      const endFile = files.begin(video.path);
+      try {
+        const result = await runProcessingActivity(token, () => readMetadataForVideo(video, token));
+        if (token.cancelled) return;
+        reportOne();
+        if (onVideoReady) {
+          await onVideoReady(video.id, result);
+        }
+      } catch (err) {
+        if (token.cancelled || err.message === 'Cancelled') return;
+        reportOne();
+        if (onVideoFailed) {
+          await onVideoFailed(video.id, err);
+        }
+      } finally {
+        endFile();
+      }
+    },
+  });
 }
 
 function cancelThumbnails() {
   cancelRun(thumbToken);
   processingPause.wake();
+  processingScheduler.wake();
 }
 
 function cancelMetadata() {
   cancelRun(metadataToken);
   processingPause.wake();
+  processingScheduler.wake();
 }
 
 /** Leave these files alone for the rest of the current run. */
@@ -701,7 +671,6 @@ module.exports = {
     expectedThumbnailCount,
     getGpuCooldownMs,
     getGpuCooldownBatchSize,
-    createQueueCursor,
     getReusableThumbnailPaths,
     isNonemptyFile,
     getThumbToken: () => thumbToken,

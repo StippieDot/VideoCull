@@ -148,7 +148,7 @@ Frames are compared at matching points in each file, so duplicate groups do not 
 - **Short videos**: videos under a length you choose (10 seconds by default) get a single thumbnail
 - **Play from a frame**: `Ctrl`/`Cmd`+click a frame in the grid, or click one in Review, to start playback at that moment
 - **Intro skip**: first frame offset by a configurable delay to avoid black fades (default: 3s)
-- **Parallel processing**: RAM and CPU-aware auto-detect, or set manually up to 32 processes
+- **Parallel processing**: RAM and CPU-aware auto-detect, or set manually up to 32 processes, shared by every processing job, with a lower limit per hard disk on Windows and priority for playback
 - **Cached**: already-processed videos are skipped on rescan when their thumbnail set is complete
 - **Hardware acceleration**: optional GPU decoding (beta)
 - **Queued runs and unattended completion**: duplicate, partial clip, and larger thumbnail runs can wait in a queue behind active work (manageable from the title bar status popover), the PC stays awake while VideoCull processes, and **Actions › When Processing Finishes** waits for the queue before sleeping or shutting down

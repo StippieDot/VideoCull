@@ -41,14 +41,6 @@ test('gpu cooldown helpers honor hardware acceleration and bounds', () => {
   assert.equal(__test.getGpuCooldownBatchSize({ hardwareAccel: true, thumbsPerVideo: 12 }, 8), 100);
 });
 
-test('createQueueCursor returns items sequentially and then null', () => {
-  const next = __test.createQueueCursor(['a', 'b']);
-  assert.equal(next(), 'a');
-  assert.equal(next(), 'b');
-  assert.equal(next(), null);
-  assert.equal(next(), null);
-});
-
 test('a run tracks skipped and in-progress files by path, counting overlapping work', () => {
   const files = __test.createRunFiles();
   const path = require('node:path').resolve('/lib/a.mp4');

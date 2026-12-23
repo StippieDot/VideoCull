@@ -8,6 +8,8 @@ const { scanDirectory } = require('./scanner');
 const { pathKey } = require('./path-key');
 const { createLibraryRegistry } = require('./library-registry');
 const { createPlaybackActivity } = require('./playback-activity');
+const { processingScheduler } = require('./processing-scheduler');
+const { createStorageDevices } = require('./storage-devices');
 const { createFileOpsDelete } = require('./file-ops-delete');
 const { startFileDrag } = require('./file-drag');
 const {
@@ -155,6 +157,13 @@ const ALLOWED_EXTERNAL_HTTPS_HOSTS = new Set(['docs.videocull.app']);
 // file paths validate against it.
 const libraryRegistry = createLibraryRegistry();
 const playbackActivity = createPlaybackActivity();
+const storageDevices = createStorageDevices({ log: (message, detail) => log.info(message, detail) });
+// Processing gives way to playback on the drive being played from, and caps work per hard disk.
+// shortcut: the hold is per drive letter or share, so another partition of the played disk is not held.
+processingScheduler.configure({
+  deviceOf: (filePath) => storageDevices.deviceOf(filePath),
+  isHeld: (filePath) => playbackActivity.isBusy(getDriveKeyForPath(filePath)),
+});
 // Valid video ID format: 16 hex characters (MD5-derived from path+size in scanner.js)
 const VALID_VIDEO_ID = /^[0-9a-f]{16}$/;
 
@@ -573,6 +582,7 @@ app.whenReady().then(async () => {
     app.exit(0);
     return;
   }
+  void storageDevices.start();
   const initialConfig = settingsStore.get();
   powerManager.setKeepAwake(initialConfig.keepAwakeWhileProcessing !== false);
   createWindow(initialConfig.theme, initialConfig.micaTitleBar !== false);
