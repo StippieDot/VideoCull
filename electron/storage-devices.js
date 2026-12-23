@@ -33,9 +33,10 @@ function parseWindowsDiskList(text) {
   return drives;
 }
 
-/** @param {string} filePath */
-function rootOf(filePath) {
-  return path.win32.parse(path.resolve(filePath)).root.toUpperCase();
+/** @param {string} filePath @param {string} platform */
+function rootOf(filePath, platform) {
+  const pathImpl = platform === 'win32' ? path.win32 : path.posix;
+  return pathImpl.parse(pathImpl.resolve(filePath)).root.toUpperCase();
 }
 
 /** @returns {Promise<string>} */
@@ -78,7 +79,7 @@ function createStorageDevices({ platform = process.platform, query = runWindowsD
      * @returns {{ key: string, cap: number }}
      */
     deviceOf(filePath) {
-      const root = rootOf(filePath);
+      const root = rootOf(filePath, platform);
       const letter = /^([A-Z]):\\$/.exec(root)?.[1];
       const drive = letter ? drives.get(letter) : undefined;
       if (!drive) return { key: root, cap: Infinity };
