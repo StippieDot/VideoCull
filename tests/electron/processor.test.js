@@ -514,7 +514,7 @@ describe('dark thumbnail replacement', () => {
   };
   const pick = (overrides = {}) => __test.pickBrighterFrame({
     videoPath: 'v.mp4', timestamp: 10, slotWidth: 10, outputPath: path.join(dir, 'thumb_01.jpg'),
-    config: {}, token: { cancelled: false, children: new Set() }, budget: __test.createExtractionBudget(), measure, ...overrides,
+    config: {}, token: { cancelled: false, children: new Set() }, search: __test.createDarkSearch(), measure, ...overrides,
   });
 
   beforeEach(async () => {
@@ -549,7 +549,7 @@ describe('dark thumbnail replacement', () => {
     await fs.writeFile(path.join(dir, 'thumb_01.jpg'), '0.95');
     const calls = [];
     mediaProcess.runFfmpeg = fakeFfmpeg(() => 0.9, calls);
-    const search = { exhausted: false };
+    const search = __test.createDarkSearch();
     assert.equal(await pick({ search }), null);
     assert.equal(search.exhausted, true);
     calls.length = 0;
@@ -563,6 +563,23 @@ describe('dark thumbnail replacement', () => {
     assert.equal(await pick(), 6.5);
     assert.equal(await fs.readFile(path.join(dir, 'thumb_01.jpg'), 'utf8'), '0.3');
     assert.deepEqual(await fs.readdir(dir), ['thumb_01.jpg']);
+  });
+
+  test('a candidate that times out ends the search but not the remaining frames of the video', async () => {
+    const video = { id: 'a', path: path.join(dir, 'a.mp4'), filename: 'a.mp4', sizeBytes: 1, date: 1, thumbnails: [], durationSecs: 60 };
+    let candidates = 0;
+    const [result] = await runThumbnailBuild({
+      video, thumbRoot: dir, options: { measureDarkRatio: () => 0.95 },
+      runFfmpeg: async (args) => {
+        if (path.basename(args[args.length - 1]).startsWith('candidate_')) {
+          candidates += 1;
+          throw Object.assign(new Error('timed out'), { code: 'ETIMEDOUT' });
+        }
+        await writeFrame(args);
+      },
+    });
+    assert.equal(result.thumbnails.length, 2);
+    assert.equal(candidates, 1);
   });
 
   test('cancelling during the search keeps the original frame', async () => {

@@ -97,6 +97,22 @@ describe('tag controls', () => {
     expect(useStore.getState().filteredVideos.map((video) => video.id)).toEqual(['a']);
   });
 
+  test('choosing a colour saves once, when the picker closes', async () => {
+    seed([holiday]);
+    render(<TagManager />);
+    act(() => useStore.getState().setTagManagerOpen(true));
+    const input = screen.getByLabelText<HTMLInputElement>('Colour of Holiday');
+
+    fireEvent.input(input, { target: { value: '#111111' } });
+    fireEvent.input(input, { target: { value: '#222222' } });
+    expect(input.value).toBe('#222222');
+    expect(useStore.getState().settings.tags[0].color).toBe(holiday.color);
+
+    fireEvent(input, new Event('change', { bubbles: true }));
+    await waitFor(() => expect(useStore.getState().settings.tags[0].color).toBe('#222222'));
+    expect(window.electronAPI?.saveConfig).toHaveBeenCalledTimes(1);
+  });
+
   test('the manager reorders with the keyboard, and merges and deletes only after a second step', async () => {
     seed([holiday, family], { a: [family] });
     render(<TagManager />);

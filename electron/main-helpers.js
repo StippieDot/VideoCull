@@ -285,6 +285,8 @@ function normalizeTagList(value) {
   for (const tag of value) {
     if (!tag || typeof tag !== 'object') return null;
     const name = typeof tag.name === 'string' ? tag.name.trim() : '';
+    // Checked as strings first: a pattern test turns undefined into the valid-looking id "undefined".
+    if (typeof tag.id !== 'string' || typeof tag.color !== 'string') return null;
     if (!TAG_ID_PATTERN.test(tag.id) || !name || name.length > 100 || !TAG_COLOR_PATTERN.test(tag.color)) return null;
     byId.set(tag.id, { id: tag.id, name, color: tag.color });
   }

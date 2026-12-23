@@ -7,7 +7,7 @@ import type {
   Video, VideoStatus, VideoStats, SidebarAggregates, VideoStore, ThumbReadyEvent,
   ScanProgress, ThumbProgress, UndoEntry,
   StatusFilter, SortField, SortOrder, FolderSortField, ViewSortState, FolderFilter, RatingFilter, ResolutionBucket,
-  ToastInput, ToastKind, SavedSession, PartialClipKind, QueuedAction, TagDefinition,
+  ToastInput, ToastKind, RecentSession, SavedSession, PartialClipKind, QueuedAction, TagDefinition,
 } from './types';
 import { countTags, createTagId, findTagByName, matchesTagFilter, MAX_TAG_NAME_LENGTH, moveTagTo, nextTagColor, reconcileFolderTags, restoreFoundTags, tagStateOf, withTag } from './tags';
 import { queuedActionKey } from './actionQueue';
@@ -2270,69 +2270,80 @@ const useStore = create<VideoStore>((set, get) => ({
     if (!await persistSettings()) throw new Error('Settings could not be saved');
   },
   loadSettings: async () => {
-    if (window.electronAPI) {
-      // Checking the recent folders can take a while (an offline share times out); a folder opened
-      // meanwhile must not be replaced by the session read from disk.
-      const sessionChangesBeforeLoad = sessionChangeCount;
+    if (!window.electronAPI) return;
+    // A folder opened while the settings are read must not be replaced by the session read from disk.
+    const sessionChangesBeforeLoad = sessionChangeCount;
+    // Until the settings are applied the store holds defaults, so saves wait: written now, those
+    // defaults would replace what is on disk.
+    let releaseWrites: (ok: boolean) => void = () => {};
+    const applied = new Promise<boolean>((resolve) => { releaseWrites = resolve; });
+    settingsWrites = settingsWrites.then(() => applied);
+    let recentsOnDisk: RecentSession[] = [];
+    try {
       const raw = await window.electronAPI.getConfig();
-      // Before any other await: a save made while the recent folders are checked must diff against the disk.
       set({ persistedSettings: raw ?? {} });
-      if (raw) {
-        let migrated = migrateSettings(raw as unknown as Record<string, unknown>);
+      if (!raw) return;
+      let migrated = migrateSettings(raw as unknown as Record<string, unknown>);
+      recentsOnDisk = migrated.recentSessions ?? [];
 
-        // Drop recent sessions none of whose folders exist any more
-        if (migrated.recentSessions && migrated.recentSessions.length > 0) {
-          try {
-            const { recentSessions, missingFolders } = await pruneRecentSessions(
-              migrated.recentSessions,
-              (path: string) => window.electronAPI!.validateDroppedPath(path)
-            );
-            migrated = { ...migrated, recentSessions };
-            get().markFolderReachability([], missingFolders);
-          } catch (err) {
-            console.warn('[store] Failed to prune recent sessions:', err);
-          }
-        }
-
-        if (sessionChangeCount !== sessionChangesBeforeLoad) {
-          const liveSession = get().settings.lastSession;
-          migrated = {
-            ...migrated,
-            lastSession: liveSession,
-            recentSessions: liveSession
-              ? rememberSession(migrated.recentSessions ?? [], liveSession, Date.now())
-              : migrated.recentSessions,
-          };
-        }
-
-        const fullSettings = {
-          ...get().settings,
+      if (sessionChangeCount !== sessionChangesBeforeLoad) {
+        const liveSession = get().settings.lastSession;
+        migrated = {
           ...migrated,
-          features: normalizeFeatureSettings({
-            ...get().settings.features,
-            ...(migrated.features ?? {}),
-          }),
+          lastSession: liveSession,
+          recentSessions: liveSession
+            ? rememberSession(recentsOnDisk, liveSession, Date.now())
+            : recentsOnDisk,
         };
-        const initialViewSort: ViewSortState = {
-          ...DEFAULT_VIEW_SORT_STATE,
-          sortBy: normalizeSortForGrouping(fullSettings.defaultSortBy, fullSettings.defaultGroupByFolder),
-          sortOrder: fullSettings.defaultSortOrder,
-          groupByFolder: fullSettings.defaultGroupByFolder,
-        };
-        set({
-          settings: fullSettings,
-          cardScale: fullSettings.defaultCardScale,
-          ...initialViewSort,
-          viewSortState: {
-            grid: { ...initialViewSort },
-            list: { ...initialViewSort },
-          },
-        });
+      }
 
-        // Save pruned and migrated settings back to disk
-        if (!await persistSettings()) console.warn('[store] Failed to save pruned settings');
+      const fullSettings = {
+        ...get().settings,
+        ...migrated,
+        features: normalizeFeatureSettings({
+          ...get().settings.features,
+          ...(migrated.features ?? {}),
+        }),
+      };
+      const initialViewSort: ViewSortState = {
+        ...DEFAULT_VIEW_SORT_STATE,
+        sortBy: normalizeSortForGrouping(fullSettings.defaultSortBy, fullSettings.defaultGroupByFolder),
+        sortOrder: fullSettings.defaultSortOrder,
+        groupByFolder: fullSettings.defaultGroupByFolder,
+      };
+      set({
+        settings: fullSettings,
+        cardScale: fullSettings.defaultCardScale,
+        ...initialViewSort,
+        viewSortState: {
+          grid: { ...initialViewSort },
+          list: { ...initialViewSort },
+        },
+      });
+    } finally {
+      releaseWrites(true);
+    }
+
+    // Drop recent sessions none of whose folders exist any more. This can take a while (an offline share
+    // times out), so it only removes those entries from the settings as they are by then.
+    if (recentsOnDisk.length > 0) {
+      try {
+        const { recentSessions, missingFolders } = await pruneRecentSessions(
+          recentsOnDisk,
+          (path: string) => window.electronAPI!.validateDroppedPath(path)
+        );
+        const gone = new Set(recentsOnDisk.filter((recent) => !recentSessions.includes(recent)));
+        set((state) => ({
+          settings: { ...state.settings, recentSessions: state.settings.recentSessions.filter((recent) => !gone.has(recent)) },
+        }));
+        get().markFolderReachability([], missingFolders);
+      } catch (err) {
+        console.warn('[store] Failed to prune recent sessions:', err);
       }
     }
+
+    // Save pruned and migrated settings back to disk
+    if (!await persistSettings()) console.warn('[store] Failed to save pruned settings');
   },
 }));
 

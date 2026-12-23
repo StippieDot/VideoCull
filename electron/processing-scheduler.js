@@ -92,16 +92,23 @@ function createProcessingScheduler(options = {}) {
   /** @param {SchedulerRun} run */
   function takeRunnable(run) {
     let held = false;
+    // Drive letters found unavailable in this pass: with thousands of files queued on one busy drive,
+    // asking again for each of them would keep the main process busy during playback.
+    /** @type {Set<string>} */
+    const unavailable = new Set();
     for (let index = 0; index < run.pending.length; index += 1) {
       const filePath = run.getPath(run.pending[index]);
+      const drive = /^[A-Za-z]:/.exec(filePath)?.[0];
+      if (drive && unavailable.has(drive)) continue;
       if (isHeld(filePath)) {
         held = true;
-        continue;
+      } else {
+        const device = deviceOf(filePath);
+        if ((activeByDevice.get(device.key) ?? 0) < device.cap) {
+          return { item: run.pending.splice(index, 1)[0], device, held };
+        }
       }
-      const device = deviceOf(filePath);
-      if ((activeByDevice.get(device.key) ?? 0) < device.cap) {
-        return { item: run.pending.splice(index, 1)[0], device, held };
-      }
+      if (drive) unavailable.add(drive);
     }
     return { item: undefined, device: null, held };
   }

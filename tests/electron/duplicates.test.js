@@ -4,6 +4,7 @@ const os = require('os');
 const path = require('path');
 const { clearDuplicateSessionCache, DuplicateCancelledError, __test__ } = require('../../electron/duplicates');
 const { normalizeDuplicateSettings } = require('../../electron/duplicate-utils');
+const { processingScheduler } = require('../../electron/processing-scheduler');
 
 function video(id) {
   return {
@@ -531,6 +532,32 @@ test('exact duplicate pass skips hashing same-size videos outside duration toler
     assert.equal(writeAttempts, 0);
   } finally {
     vi.restoreAllMocks();
+    await fs.rm(tempRoot, { recursive: true, force: true });
+  }
+});
+
+test('exact duplicate pass waits for a processing slot before reading quick signatures', async () => {
+  const tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'videocull-duplicates-'));
+  const videos = ['a', 'b'].map((id) => ({ ...video(id), path: path.join(tempRoot, `${id}.mp4`), sizeBytes: 4096 }));
+  await Promise.all(videos.map((item, index) => fs.writeFile(item.path, Buffer.alloc(4096, index))));
+  let signatures = 0;
+  const cacheAccess = { updateVideoSignatures: async () => { signatures++; } };
+
+  // Take every slot, as another processing step would.
+  let freeSlot;
+  const busy = processingScheduler.runQueue(['busy'], { getPath: () => tempRoot, cap: 1, work: () => new Promise((resolve) => { freeSlot = resolve; }) });
+  try {
+    const pass = __test__.findExactGroups(
+      videos, { signatureById: new Map() }, normalizeDuplicateSettings({}), { cancelled: false }, () => {}, cacheAccess, {},
+    );
+    await new Promise((resolve) => { setTimeout(resolve, 50); });
+    assert.equal(signatures, 0);
+    freeSlot();
+    assert.deepEqual(await pass, []);
+    assert.equal(signatures, 2);
+  } finally {
+    freeSlot();
+    await busy;
     await fs.rm(tempRoot, { recursive: true, force: true });
   }
 });

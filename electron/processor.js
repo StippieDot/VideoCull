@@ -49,6 +49,8 @@ function resolveSingleThumbnailCutoff(value) {
 // or a file on a very slow share, from holding a worker slot for the rest of the run.
 const FRAME_EXTRACTION_TIMEOUT_MS = 120_000;
 const VIDEO_EXTRACTION_BUDGET_MS = 300_000;
+// Looking for a brighter frame is optional, so all tries for one video together get far less.
+const DARK_SEARCH_BUDGET_MS = 30_000;
 
 function parseFpsRational(value) {
   if (!value || value === '0/0') return null;
@@ -289,6 +291,14 @@ function createExtractionBudget() {
 }
 
 /**
+ * One video's search for brighter frames. Its budget is its own: a try that hangs ends the search,
+ * never the extraction of the frames that are still to come.
+ */
+function createDarkSearch() {
+  return { exhausted: false, budget: { remainingMs: DARK_SEARCH_BUDGET_MS, timedOut: false } };
+}
+
+/**
  * Extract a single frame from a video at a given timestamp, retrying at nearby offsets. Resolves the
  * path and the time the frame was really taken at (a retry offset, not the requested time).
  * After any attempt times out, no further attempts are made for this video: a decoder that hung
@@ -356,7 +366,7 @@ function measureThumbDarkRatio(filePath) {
  * candidate is skipped; cancelling stops the search. A search that finds nothing marks `search.exhausted`:
  * the video is likely dark throughout, so its later slots skip the search instead of paying for it again.
  */
-async function pickBrighterFrame({ videoPath, timestamp, slotWidth, outputPath, config, token, budget, search = { exhausted: false }, measure = measureThumbDarkRatio }) {
+async function pickBrighterFrame({ videoPath, timestamp, slotWidth, outputPath, config, token, search, measure = measureThumbDarkRatio }) {
   if (search.exhausted) return null;
   const original = measure(outputPath);
   if (original === null || original < DARK_THUMB_RATIO || !(slotWidth > 0)) return null;
@@ -365,12 +375,12 @@ async function pickBrighterFrame({ videoPath, timestamp, slotWidth, outputPath, 
   try {
     for (let k = 0; k < DARK_CANDIDATE_OFFSETS.length; k++) {
       if (token.cancelled) throw new Error('Cancelled');
-      if (budget.timedOut) break;
+      if (search.budget.timedOut) break;
       const time = Math.round((timestamp + DARK_CANDIDATE_OFFSETS[k] * slotWidth) * 100) / 100;
       if (time < 0) continue;
       const candidatePath = path.join(path.dirname(outputPath), `candidate_${path.basename(outputPath, '.jpg')}_${k}.jpg`);
       try {
-        await runProcessingActivity(token, () => extractFrame(videoPath, time, candidatePath, config, token, budget, { retry: false }));
+        await runProcessingActivity(token, () => extractFrame(videoPath, time, candidatePath, config, token, search.budget, { retry: false }));
       } catch (err) {
         await discard(candidatePath);
         if (token.cancelled || err?.message === 'Cancelled') throw err;
@@ -502,7 +512,7 @@ async function buildThumbnailsInDir(video, videoThumbDir, config, token, options
   const budget = createExtractionBudget();
   // Candidates for a dark frame stay inside its slot, so the set still covers the whole video.
   const slotWidth = timestamps.length > 1 ? timestamps[1] - timestamps[0] : (duration > 0 ? duration * 0.6 : 0);
-  const darkSearch = { exhausted: false };
+  const darkSearch = createDarkSearch();
 
   // Extract frames sequentially within each video. Overall parallelism is handled
   // by processVideos(), so maxConcurrent now maps to active FFmpeg commands.
@@ -514,7 +524,7 @@ async function buildThumbnailsInDir(video, videoThumbDir, config, token, options
       const frame = await runProcessingActivity(token, () => extractFrame(video.path, timestamp, outputPath, config, token, budget));
       if (await isNonemptyFile(outputPath)) {
         const brighterAt = await pickBrighterFrame({
-          videoPath: video.path, timestamp: frame.seekSecs, slotWidth, outputPath, config, token, budget, search: darkSearch, measure: options.measureDarkRatio,
+          videoPath: video.path, timestamp: frame.seekSecs, slotWidth, outputPath, config, token, search: darkSearch, measure: options.measureDarkRatio,
         });
         thumbnails.push({ index: i, path: outputPath, seekSecs: brighterAt ?? frame.seekSecs });
       }
@@ -753,6 +763,7 @@ module.exports = {
     getVideoMetadata,
     buildFrameArgs,
     createExtractionBudget,
+    createDarkSearch,
     extractFrame,
     pickBrighterFrame,
     measureThumbDarkRatio,

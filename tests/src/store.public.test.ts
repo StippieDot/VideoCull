@@ -880,6 +880,47 @@ describe('useStore public behavior', () => {
     });
   });
 
+  describe('settings saved while they are still loading', () => {
+    const onDisk = { cacheLocation: 'distributed', thumbsPerVideo: 9, recentSessions: [{ folders: ['D:\\A'], includeSubfolders: true, openedAt: 1 }] };
+
+    test('a save before the settings are read waits, so defaults never replace the values on disk', async () => {
+      let resolveConfig: (config: unknown) => void = () => {};
+      electronAPI.getConfig.mockReturnValue(new Promise((resolve) => { resolveConfig = resolve; }));
+      const loading = useStore.getState().loadSettings();
+      const save = persistSettings();
+      await Promise.resolve();
+      expect(electronAPI.saveConfig).not.toHaveBeenCalled();
+
+      resolveConfig(onDisk);
+      await Promise.all([loading, save]);
+      for (const [patch] of electronAPI.saveConfig.mock.calls) {
+        expect(patch).not.toHaveProperty('cacheLocation');
+        expect(patch).not.toHaveProperty('thumbsPerVideo');
+      }
+      expect(useStore.getState().settings.cacheLocation).toBe('distributed');
+    });
+
+    test('a change made while the recent folders are checked is kept and sends no defaults', async () => {
+      let answer: (result: { valid: boolean; isDirectory: boolean }) => void = () => {};
+      electronAPI.getConfig.mockResolvedValue(onDisk);
+      electronAPI.validateDroppedPath.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+      const loading = useStore.getState().loadSettings();
+      await vi.waitFor(() => expect(electronAPI.validateDroppedPath).toHaveBeenCalled());
+
+      useStore.getState().updateSettings({ globalMute: true });
+      await persistSettings();
+      const patch = electronAPI.saveConfig.mock.calls[0][0];
+      expect(patch).toHaveProperty('globalMute', true);
+      expect(patch).not.toHaveProperty('cacheLocation');
+      expect(patch).not.toHaveProperty('thumbsPerVideo');
+      expect(patch).not.toHaveProperty('recentSessions');
+
+      answer({ valid: true, isDirectory: true });
+      await loading;
+      expect(useStore.getState().settings).toMatchObject({ ...onDisk, globalMute: true });
+    });
+  });
+
   describe('saved sessions', () => {
     const A = 'D:\\A';
     const B = 'E:\\B';

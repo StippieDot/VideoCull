@@ -75,6 +75,21 @@ describe('processing scheduler', () => {
     await done;
   });
 
+  test('a drive that cannot take work is checked once per pass, not once per queued file', async () => {
+    const isHeld = vi.fn((p) => p.startsWith('F:'));
+    const scheduler = createProcessingScheduler({ deviceOf: byPrefix({}), isHeld, holdRecheckMs: 60_000 });
+    const run = controlledWork();
+    let cancelled = false;
+    const done = scheduler.runQueue(['F:/1', 'F:/2', 'F:/3', 'G:/1'], { getPath: (p) => p, work: run.work, isCancelled: () => cancelled, cap: 1 });
+    await flush();
+    expect(run.started).toEqual(['G:/1']);
+    expect(isHeld.mock.calls).toEqual([['F:/1'], ['G:/1']]);
+
+    cancelled = true;
+    run.finish('G:/1');
+    await done;
+  });
+
   test('nothing starts while paused; cancelling while paused drops the queue; resume starts each item once', async () => {
     let paused = true;
     let cancelled = false;

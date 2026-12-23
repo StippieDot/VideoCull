@@ -12,7 +12,7 @@ All notable changes to VideoCull will be documented here.
 - **Tags**: label videos with your own coloured tags. Click a tag in the bar under the video in Review, in the selection bar or in a card's right-click menu, press `Shift+1` to `Shift+9` for your first nine tags, or press `T` to find or create one. Tagging a whole selection is one undoable step. The sidebar shows each tag with its number of videos, filters the Library to videos carrying every chosen tag or to untagged videos, and opens **Manage tags**, where you create, rename, recolour, reorder, merge and delete tags. Tags are stored with each folder's cache, so they survive rescans, and tags found in a folder from another profile or computer are offered back instead of being added silently. Tags can be turned off under Optional features.
 
 ### Fixed
-- **Settings are saved reliably**: overlapping settings changes can no longer overwrite each other, a failed save shows **Settings not saved** instead of being lost silently, and a damaged settings file is kept and reported at startup with a choice to **Restore last good settings** or **Start with defaults**, instead of being replaced by defaults. Settings you choose not to restore are kept in a separate file.
+- **Settings are saved reliably**: overlapping settings changes can no longer overwrite each other, a change made while VideoCull starts can no longer replace your saved settings with defaults, a failed save shows **Settings not saved** instead of being lost silently, and a damaged settings file is kept and reported at startup with a choice to **Restore last good settings** or **Start with defaults**, instead of being replaced by defaults. Settings you choose not to restore are kept in a separate file.
 
 ## [2.8.1] - 2026-12-17
 

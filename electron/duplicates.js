@@ -223,11 +223,12 @@ async function quickSignature(video) {
   return hash.digest('hex');
 }
 
-async function fullFileHash(video, run) {
+/** Reads a video in a slot of the shared scheduler, so hashing keeps to the same caps as other processing. */
+async function withProcessingSlot(video, run, read) {
   const release = await processingScheduler.acquire(video.path, () => Boolean(run?.cancelled));
   if (!release) throw new DuplicateCancelledError();
   try {
-    return await hashWholeFile(video, run);
+    return await read();
   } finally {
     release();
   }
@@ -386,7 +387,7 @@ async function findExactGroups(videos, duplicateState, settings, run, sendProgre
       for (const video of durationGroup) {
         await waitForDuplicateProcessing(run);
         const cached = signatureById.get(video.id);
-        const quick = cached?.file_signature_quick || await runDuplicateActivity(run, () => quickSignature(video));
+        const quick = cached?.file_signature_quick || await withProcessingSlot(video, run, () => runDuplicateActivity(run, () => quickSignature(video)));
         if (cached?.file_signature_quick) quickCacheHits++;
         if (!cached?.file_signature_quick) {
           assertNotCancelled(run);
@@ -403,7 +404,7 @@ async function findExactGroups(videos, duplicateState, settings, run, sendProgre
         const fullRows = [];
         for (const row of quickGroup) {
           await waitForDuplicateProcessing(run);
-          const full = row.cachedFull || await fullFileHash(row.video, run);
+          const full = row.cachedFull || await withProcessingSlot(row.video, run, () => hashWholeFile(row.video, run));
           if (row.cachedFull) fullCacheHits++;
           if (!row.cachedFull) {
             assertNotCancelled(run);

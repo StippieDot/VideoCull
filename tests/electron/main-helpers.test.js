@@ -173,6 +173,8 @@ test('review state validation accepts well-formed tag definitions only', () => {
   assert.deepEqual(normalizeReviewStateChanges({ tags: [] }), { tags: [] });
   assert.equal(normalizeReviewStateChanges({ tags: 'Red' }), null);
   assert.equal(normalizeReviewStateChanges({ tags: [{ ...red, id: 'bad id' }] }), null);
+  assert.equal(normalizeReviewStateChanges({ tags: [{ ...red, id: undefined }] }), null);
+  assert.equal(normalizeReviewStateChanges({ tags: [{ ...red, color: ['#ff0000'] }] }), null);
   assert.equal(normalizeReviewStateChanges({ tags: [{ ...red, name: '   ' }] }), null);
   assert.equal(normalizeReviewStateChanges({ tags: [{ ...red, color: 'red' }] }), null);
   assert.equal(normalizeReviewStateChanges({ tags: Array.from({ length: 201 }, (_, i) => ({ ...red, id: `t${i}` })) }), null);

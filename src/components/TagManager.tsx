@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { GripVertical, Merge, Plus, Trash2, X } from 'lucide-react';
 import useStore from '../store';
 import { countTags, findTagByName, MAX_TAG_NAME_LENGTH, TAG_SLOT_COUNT } from '../tags';
@@ -134,6 +134,36 @@ function NewTagForm() {
   );
 }
 
+function TagColorInput({ tag }: { tag: TagDefinition }) {
+  const updateTag = useStore((s) => s.updateTag);
+  const [color, setColor] = useState(tag.color);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  // React's onChange fires for every step while dragging in the colour picker. The native change event
+  // comes once, when the picker closes, so only the chosen colour is saved.
+  useEffect(() => {
+    const input = inputRef.current;
+    if (!input) return;
+    const save = async () => {
+      if (input.value !== tag.color && !await updateTag(tag.id, { color: input.value })) setColor(tag.color);
+    };
+    const onCommit = () => void save();
+    input.addEventListener('change', onCommit);
+    return () => input.removeEventListener('change', onCommit);
+  }, [tag.id, tag.color, updateTag]);
+
+  return (
+    <input
+      ref={inputRef}
+      type="color"
+      className="tag-manager-color"
+      value={color}
+      aria-label={`Colour of ${tag.name}`}
+      onChange={(event) => setColor(event.target.value)}
+    />
+  );
+}
+
 function TagRow({ tag, count }: { tag: TagDefinition; count: number }) {
   const tags = useStore((s) => s.settings.tags);
   const updateTag = useStore((s) => s.updateTag);
@@ -186,13 +216,7 @@ function TagRow({ tag, count }: { tag: TagDefinition; count: number }) {
   }
   return (
     <>
-      <input
-        type="color"
-        className="tag-manager-color"
-        value={tag.color}
-        aria-label={`Colour of ${tag.name}`}
-        onChange={(event) => void updateTag(tag.id, { color: event.target.value })}
-      />
+      <TagColorInput tag={tag} />
       <input
         type="text"
         className="tag-manager-name"
