@@ -85,6 +85,7 @@ test('migrateJsonIfNeeded imports legacy JSON review decisions and deletes the o
       fileSignatureQuick: null,
       fileSignatureFull: null,
       signatureUpdatedAt: null,
+      tags: [],
     });
     await assert.rejects(fs.access(jsonPath));
   } finally {
