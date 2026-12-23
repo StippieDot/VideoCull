@@ -14,7 +14,8 @@ export type InvalidationField =
   | 'fps'
   | 'codec'
   | 'bitrate'
-  | 'type';
+  | 'type'
+  | 'tags';
 
 export type ViewInvalidationState = Pick<
   VideoStore,
@@ -25,6 +26,7 @@ export type ViewInvalidationState = Pick<
   | 'maxDurationFilter'
   | 'minRatingFilter'
   | 'favoritesFilter'
+  | 'tagFilter'
   | 'incompatibleFilter'
   | 'duplicateFilter'
   | 'resolutionFilter'
@@ -66,6 +68,9 @@ export function changeAffectsCurrentView(
         break;
       case 'favorite':
         if (state.favoritesFilter) return true;
+        break;
+      case 'tags':
+        if (state.tagFilter.length > 0) return true;
         break;
       case 'compatible':
         if (state.incompatibleFilter) return true;

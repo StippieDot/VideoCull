@@ -25,6 +25,7 @@ const filterState = {
   folderFilter: null,
   minRatingFilter: 0 as const,
   favoritesFilter: false,
+  tagFilter: [],
   incompatibleFilter: false,
   duplicateFilter: false,
   resolutionFilter: [],

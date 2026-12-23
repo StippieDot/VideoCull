@@ -5,7 +5,7 @@ import { makeDuplicateGroup as makeGroup, makeVideo } from '../helpers/videoFact
 
 type FilterState = Pick<VideoStore,
   'videos' | 'searchQuery' | 'statusFilter' | 'minSizeFilter' | 'maxSizeFilter' | 'minDurationFilter' | 'maxDurationFilter' |
-  'folderFilter' | 'minRatingFilter' | 'favoritesFilter' | 'incompatibleFilter' | 'duplicateFilter' | 'resolutionFilter' |
+  'folderFilter' | 'minRatingFilter' | 'favoritesFilter' | 'tagFilter' | 'incompatibleFilter' | 'duplicateFilter' | 'resolutionFilter' |
   'sortBy' | 'sortOrder' | 'groupByFolder' | 'folderSortBy' | 'folderSortOrder'
 >;
 
@@ -21,6 +21,7 @@ function makeFilterState(overrides: Partial<FilterState> = {}): FilterState {
     folderFilter: null,
     minRatingFilter: 0,
     favoritesFilter: false,
+    tagFilter: [],
     incompatibleFilter: false,
     duplicateFilter: false,
     resolutionFilter: [],

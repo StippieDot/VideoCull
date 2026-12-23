@@ -19,6 +19,7 @@ function makeStoreState(overrides: Partial<VideoStore> = {}): VideoStore {
     folderFilter: null,
     minRatingFilter: 0,
     favoritesFilter: false,
+    tagFilter: [],
     incompatibleFilter: false,
     resolutionFilter: [],
     sortBy: 'name',

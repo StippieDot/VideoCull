@@ -1,0 +1,158 @@
+.tag-manager {
+  width: min(520px, calc(100vw - 40px));
+  max-height: min(640px, calc(100vh - 80px));
+}
+
+.tag-manager-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  padding: 14px 16px 16px;
+}
+
+.tag-manager-new {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.tag-manager-error,
+.tag-manager-hint {
+  margin: 0;
+  color: var(--text-tertiary);
+  font-size: 12px;
+}
+
+.tag-manager-error {
+  flex-basis: 100%;
+}
+
+.tag-manager-list {
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.tag-manager-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  border-radius: var(--radius-sm);
+}
+
+.tag-manager-row.dragging {
+  opacity: 0.4;
+}
+
+.tag-manager-row.drop-target {
+  background: var(--accent-dim);
+}
+
+.tag-manager-grip,
+.tag-manager-icon-btn {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-tertiary);
+  cursor: pointer;
+}
+
+.tag-manager-grip {
+  width: 18px;
+  cursor: grab;
+}
+
+.tag-manager-grip:hover,
+.tag-manager-icon-btn:hover:not(:disabled) {
+  background: var(--bg-surface-hover);
+  color: var(--text-primary);
+}
+
+.tag-manager-icon-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.tag-manager-slot {
+  width: 18px;
+  flex-shrink: 0;
+  text-align: center;
+  color: var(--text-tertiary);
+  font-size: 11px;
+}
+
+.tag-manager-color {
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  cursor: pointer;
+}
+
+.tag-manager-name {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface-hover);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 13px;
+}
+
+.tag-manager-count {
+  min-width: 28px;
+  color: var(--text-tertiary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.tag-manager-btn {
+  flex-shrink: 0;
+  width: auto;
+}
+
+.tag-manager-question {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+}
+
+.tag-manager-merge {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tag-manager-merge span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tag-manager-merge select {
+  flex: 1;
+  min-width: 110px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface-hover);
+  color: var(--text-primary);
+}

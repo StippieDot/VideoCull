@@ -333,7 +333,9 @@ export default function SettingsModal({ initialTab = 'general', tabRequestId = 0
               customEndPercent: normalizedCustomEnd,
             },
           };
-      updateSettings(settingsToSave);
+      // Tags are saved as soon as they change, here or anywhere else, so this window's copy may be old.
+      const { tags, tagTombstones, tagMerges } = useStore.getState().settings;
+      updateSettings({ ...settingsToSave, tags, tagTombstones, tagMerges });
       await saveSettings();
       close();
       if (cacheToast) pushToast(cacheToast);

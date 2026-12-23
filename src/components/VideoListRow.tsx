@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import type { RenderedListColumn } from '../listColumns';
 import useStore from '../store';
+import useVideoTags from '../hooks/useVideoTags';
 import type { Video } from '../types';
 import {
   formatBitrate,
@@ -72,9 +73,10 @@ function VideoListRow({
     ? `thumb://local/${encodeURIComponent(video.thumbnails[0])}`
     : video.osThumbnail ?? null;
 
-  const subTags: string[] = [];
-  if (video.offline) subTags.push('Offline');
-  if (incompatible) subTags.push('Incompatible');
+  const notes: string[] = [];
+  const tags = useVideoTags(video);
+  if (video.offline) notes.push('Offline');
+  if (incompatible) notes.push('Incompatible');
 
   const statusClass =
     video.status === 'keep'
@@ -134,8 +136,16 @@ function VideoListRow({
               <span className="list-row-name" title={video.path}>
                 {video.filename}
               </span>
-              {subTags.length > 0 && (
-                <span className="list-row-sub">{subTags.join(' · ')}</span>
+              {(notes.length > 0 || tags.length > 0) && (
+                <span className="list-row-sub">
+                  {notes.length > 0 && <span className="list-row-note">{notes.join(' · ')}</span>}
+                  {tags.map((tag) => (
+                    <span key={tag.id} className="list-row-tag">
+                      <span className="tag-dot" style={{ background: tag.color }} aria-hidden="true" />
+                      {tag.name}
+                    </span>
+                  ))}
+                </span>
               )}
             </div>
           </div>

@@ -7,8 +7,9 @@ import type {
   Video, VideoStatus, VideoStats, SidebarAggregates, VideoStore, ThumbReadyEvent,
   ScanProgress, ThumbProgress, UndoEntry,
   StatusFilter, SortField, SortOrder, FolderSortField, ViewSortState, FolderFilter, RatingFilter, ResolutionBucket,
-  ToastInput, ToastKind, SavedSession, PartialClipKind, QueuedAction,
+  ToastInput, ToastKind, SavedSession, PartialClipKind, QueuedAction, TagDefinition,
 } from './types';
+import { countTags, createTagId, findTagByName, matchesTagFilter, MAX_TAG_NAME_LENGTH, moveTagTo, nextTagColor, reconcileFolderTags, restoreFoundTags, tagStateOf, withTag } from './tags';
 import { queuedActionKey } from './actionQueue';
 import { DEFAULT_DUPLICATE_SETTINGS, DEFAULT_FEATURES, DEFAULT_KEYBINDS, DEFAULT_WHEEL_SEEK_SENSITIVITY, migrateSettings, normalizeFeatureSettings } from './keybind-defaults';
 import { checkSessionFolders, folderKey, pruneRecentSessions, rememberSession, sameSessionFolders, sessionKey } from './sessions';
@@ -100,7 +101,7 @@ function getFolder(v: Video): string {
 const NAME_COLLATOR = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 const FOLDER_COLLATOR = new Intl.Collator();
 
-type FilterInputs = Pick<VideoStore, 'videos' | 'searchQuery' | 'statusFilter' | 'minSizeFilter' | 'maxSizeFilter' | 'minDurationFilter' | 'maxDurationFilter' | 'folderFilter' | 'minRatingFilter' | 'favoritesFilter' | 'incompatibleFilter' | 'duplicateFilter' | 'resolutionFilter'>;
+type FilterInputs = Pick<VideoStore, 'videos' | 'searchQuery' | 'statusFilter' | 'minSizeFilter' | 'maxSizeFilter' | 'minDurationFilter' | 'maxDurationFilter' | 'folderFilter' | 'minRatingFilter' | 'favoritesFilter' | 'tagFilter' | 'incompatibleFilter' | 'duplicateFilter' | 'resolutionFilter'>;
 
 /** The videos every filter lets through, in session order. */
 function applyFilters(state: FilterInputs): Video[] {
@@ -157,6 +158,10 @@ function applyFilters(state: FilterInputs): Video[] {
 
   if (state.favoritesFilter) {
     filtered = filtered.filter((v) => Boolean(v.favorite));
+  }
+
+  if (state.tagFilter.length > 0) {
+    filtered = filtered.filter((v) => matchesTagFilter(v, state.tagFilter));
   }
 
   if (state.incompatibleFilter) {
@@ -447,6 +452,7 @@ function changeAffectsSidebarAggregates(changedFields: Iterable<InvalidationFiel
       case 'metadataDate':
       case 'rating':
       case 'favorite':
+      case 'tags':
       case 'status':
       case 'fps':
         break;
@@ -721,7 +727,7 @@ function applyReviewEdits(get: StoreGet, set: StoreSet, edits: ReviewEdit[], ext
   });
   const fields = [...new Set(edits.flatMap((edit) => reviewFieldsOf(edit.values)))];
   // Bookmarks affect no filter, sort or count, so they never invalidate the view.
-  const viewFields = fields.filter((field): field is 'status' | 'rating' | 'favorite' => field !== 'bookmarks');
+  const viewFields = fields.filter((field): field is 'status' | 'rating' | 'favorite' | 'tags' => field !== 'bookmarks');
   set({
     ...buildVideoStateUpdate(stateBefore, videos, viewFields, { recomputeStats: fields.includes('status') }),
     ...extra,
@@ -789,6 +795,66 @@ export function runWithUndoAction(edit: () => void): { actionLabel?: string; act
   };
 }
 
+// Found tags already offered back this session, so a folder check does not offer them again.
+const offeredTagIds = new Set<string>();
+
+/** Changes the vocabulary and saves it; puts it back and tells the person when the save failed. */
+async function saveTagVocabulary(get: StoreGet, set: StoreSet, change: (tags: TagDefinition[]) => TagDefinition[], failureTitle: string): Promise<boolean> {
+  const before = get().settings.tags;
+  set({ settings: { ...get().settings, tags: change(before) } });
+  if (await persistSettings()) return true;
+  set({ settings: { ...get().settings, tags: before } });
+  get().pushToast({ title: failureTitle, detail: 'VideoCull could not save its settings.', kind: 'error' });
+  return false;
+}
+
+async function restoreTags(get: StoreGet, set: StoreSet, found: TagDefinition[]) {
+  let renamed: ReturnType<typeof restoreFoundTags>['renamed'] = [];
+  const saved = await saveTagVocabulary(get, set, (tags) => {
+    const result = restoreFoundTags(tags, found);
+    renamed = result.renamed;
+    return result.vocabulary;
+  }, 'Tags not restored');
+  if (!saved) return;
+  for (const { found: restored, existing } of renamed) {
+    get().pushToast({
+      title: `Restored as "${restored.name}"`,
+      detail: `A tag named "${existing.name}" already exists. Merge them to keep one tag.`,
+      kind: 'info',
+      durationMs: 15000,
+      actionLabel: 'Merge',
+      action: () => { void get().mergeTag(restored.id, existing.id); },
+    });
+  }
+}
+
+/**
+ * Deletes a tag, or merges it into another. Not an undoable edit: folders that are not open change when they
+ * load, which an undo could not take back.
+ */
+async function retireTag(get: StoreGet, set: StoreSet, tagId: string, intoId: string | null): Promise<boolean> {
+  const { tags, tagTombstones, tagMerges } = get().settings;
+  const merges = intoId
+    // Tags merged into this one earlier follow it to the new tag.
+    ? { ...Object.fromEntries(Object.entries(tagMerges).map(([from, into]) => [from, into === tagId ? intoId : into])), [tagId]: intoId }
+    : tagMerges;
+  set({
+    settings: { ...get().settings, tags: tags.filter((tag) => tag.id !== tagId), tagTombstones: [...tagTombstones, tagId], tagMerges: merges },
+  });
+  if (!await persistSettings()) {
+    set({ settings: { ...get().settings, tags, tagTombstones, tagMerges } });
+    get().pushToast({ title: intoId ? 'Tags not merged' : 'Tag not deleted', detail: 'VideoCull could not save its settings.', kind: 'error' });
+    return false;
+  }
+  // Videos first, so a filter that moves to the replacing tag finds them.
+  get().reconcileLoadedTags();
+  const { tagFilter } = get();
+  if (tagFilter.includes(tagId)) {
+    get().setTagFilter([...new Set(tagFilter.flatMap((id) => (id === tagId ? intoId ?? [] : id)))]);
+  }
+  return true;
+}
+
 /** One key for a set of copies of one video, whatever order they come in. */
 export const partialClipCopyKey = (copyIds: string[]) => [...copyIds].sort().join('|');
 
@@ -831,6 +897,10 @@ const useStore = create<VideoStore>((set, get) => ({
   folderFilter: null,
   minRatingFilter: 0,
   favoritesFilter: false,
+  tagFilter: [],
+  tagPickerVideoIds: null,
+  tagPickerAnchor: null,
+  tagManagerOpen: false,
   incompatibleFilter: false,
   duplicateFilter: false,
   resolutionFilter: [],
@@ -922,6 +992,9 @@ const useStore = create<VideoStore>((set, get) => ({
     autoUpdates: true,
     globalMute: false,
     features: { ...DEFAULT_FEATURES },
+    tags: [],
+    tagTombstones: [],
+    tagMerges: {},
     duplicates: { ...DEFAULT_DUPLICATE_SETTINGS },
     ...DEFAULT_KEYBINDS,
   },
@@ -1366,6 +1439,90 @@ const useStore = create<VideoStore>((set, get) => ({
 
   setFavoritesFilter: (favoritesFilter: boolean) => set((current) => applyFilterPatch(current, { favoritesFilter })),
 
+  setTagFilter: (tagFilter: string[]) => set((current) => applyFilterPatch(current, { tagFilter })),
+
+  openTagPicker: (videoIds, anchor) => {
+    if (videoIds.length === 0 || !get().settings.features.tags) return;
+    const rect = anchor?.getBoundingClientRect();
+    set({ tagPickerVideoIds: videoIds, tagPickerAnchor: rect ? { left: rect.left, top: rect.top, bottom: rect.bottom } : null });
+  },
+
+  closeTagPicker: () => set({ tagPickerVideoIds: null }),
+
+  setTagManagerOpen: (tagManagerOpen) => set({ tagManagerOpen }),
+
+  createTag: async (name) => {
+    const trimmed = name.trim().slice(0, MAX_TAG_NAME_LENGTH);
+    if (!trimmed) return null;
+    const existing = findTagByName(get().settings.tags, trimmed);
+    if (existing) return existing;
+    const tag: TagDefinition = { id: createTagId(), name: trimmed, color: nextTagColor(get().settings.tags) };
+    if (!await saveTagVocabulary(get, set, (tags) => [...tags, tag], 'Tag not created')) return null;
+    return tag;
+  },
+
+  updateTag: async (tagId, patch) => {
+    const name = patch.name?.trim().slice(0, MAX_TAG_NAME_LENGTH);
+    if (patch.name !== undefined && !name) return false;
+    const clash = name ? findTagByName(get().settings.tags, name) : undefined;
+    if (clash && clash.id !== tagId) {
+      get().pushToast({ title: 'Tag not renamed', detail: `A tag named "${clash.name}" already exists.`, kind: 'warning' });
+      return false;
+    }
+    return saveTagVocabulary(get, set, (tags) => tags.map((tag) => (
+      tag.id === tagId ? { ...tag, ...(name ? { name } : {}), ...(patch.color ? { color: patch.color } : {}) } : tag
+    )), 'Tag not changed');
+  },
+
+  deleteTag: (tagId) => retireTag(get, set, tagId, null),
+
+  mergeTag: async (fromId, intoId) => {
+    const ids = get().settings.tags.map((tag) => tag.id);
+    if (fromId === intoId || !ids.includes(fromId) || !ids.includes(intoId)) return false;
+    return retireTag(get, set, fromId, intoId);
+  },
+
+  moveTag: (tagId, index) => saveTagVocabulary(get, set, (tags) => moveTagTo(tags, tagId, index), 'Tag not moved'),
+
+  toggleTag: (videoIds, tagId) => {
+    const { videosById } = get();
+    const videos = videoIds.flatMap((id) => videosById[id] ?? []);
+    if (videos.length === 0) return;
+    get().setTagOnVideos(videoIds, tagId, tagStateOf(countTags(videos).get(tagId), videos.length) !== 'all');
+  },
+
+  setTagOnVideos: (videoIds, tagId, add) => {
+    const vocabularyById = new Map(get().settings.tags.map((tag) => [tag.id, tag]));
+    const tag = vocabularyById.get(tagId);
+    if (!tag) return;
+    const { videosById } = get();
+    const edits = videoIds.flatMap((videoId) => {
+      const video = videosById[videoId];
+      return video ? [{ videoId, values: { tags: withTag(video, tag, add, vocabularyById) } }] : [];
+    });
+    recordReviewEdit(get, set, `${add ? 'Tag' : 'Untag'} "${tag.name}"`, edits);
+  },
+
+  reconcileLoadedTags: () => {
+    const { videos, settings } = get();
+    const { unknown, withDeletedTags } = reconcileFolderTags(videos, settings.tags, settings.tagTombstones, settings.tagMerges);
+    // Not an edit the person made, so not undoable: the tag was deleted or merged on purpose.
+    if (withDeletedTags.length > 0) {
+      applyReviewEdits(get, set, withDeletedTags.map(({ videoId, tags }) => ({ videoId, values: { tags } })), {});
+    }
+    const fresh = unknown.filter((tag) => !offeredTagIds.has(tag.id));
+    if (fresh.length === 0 || !settings.features.tags) return;
+    for (const tag of fresh) offeredTagIds.add(tag.id);
+    get().pushToast({
+      title: `Restore ${fresh.length === 1 ? '1 tag' : `${fresh.length} tags`} found in these folders?`,
+      detail: fresh.map((tag) => tag.name).join(', '),
+      kind: 'info',
+      durationMs: 15000,
+      actionLabel: 'Restore',
+      action: () => { void restoreTags(get, set, fresh); },
+    });
+  },
+
   setIncompatibleFilter: (incompatibleFilter: boolean) => set((current) => applyFilterPatch(current, { incompatibleFilter })),
 
   setDuplicateFilter: (duplicateFilter: boolean) => set((current) => applyFilterPatch(current, { duplicateFilter })),
@@ -1388,6 +1545,7 @@ const useStore = create<VideoStore>((set, get) => ({
       statusFilter: 'all' as StatusFilter,
       folderFilter: null,
       favoritesFilter: false,
+      tagFilter: [],
       incompatibleFilter: false,
       duplicateFilter: false,
       resolutionFilter: [],
@@ -2063,6 +2221,7 @@ const useStore = create<VideoStore>((set, get) => ({
       viewSortState: nextViewSortState,
       minRatingFilter: mergedSettings.features.ratings ? state.minRatingFilter : 0,
       favoritesFilter: mergedSettings.features.favorites ? state.favoritesFilter : false,
+      tagFilter: mergedSettings.features.tags ? state.tagFilter : [],
       incompatibleFilter: mergedSettings.features.compatibilityCheck ? state.incompatibleFilter : false,
     };
     set({
@@ -2205,6 +2364,7 @@ export function hasNonSearchFilters(state: VideoStore): boolean {
   return state.statusFilter !== 'all'
     || Boolean(state.folderFilter)
     || state.favoritesFilter
+    || state.tagFilter.length > 0
     || state.incompatibleFilter
     || state.duplicateFilter
     || state.resolutionFilter.length > 0
@@ -2264,6 +2424,7 @@ export function videosOutsideFolderFilter(state: VideoStore): Video[] {
     folderFilter: null,
     minRatingFilter: state.minRatingFilter,
     favoritesFilter: state.favoritesFilter,
+    tagFilter: state.tagFilter,
     incompatibleFilter: state.incompatibleFilter,
     duplicateFilter: state.duplicateFilter,
     resolutionFilter: state.resolutionFilter,

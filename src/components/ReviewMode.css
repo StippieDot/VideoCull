@@ -179,10 +179,15 @@
 
 
 /* ── Video Player ── */
+/* Wider than a small preview, so more tags fit. */
+.review-tag-bar {
+  max-width: min(900px, calc(100vw - 64px));
+}
+
 .video-player {
   width: 100%;
   aspect-ratio: 16 / 9;
-  max-height: calc(100vh - 370px - var(--title-bar-height, 0px));
+  max-height: calc(100vh - 370px - var(--review-tag-bar-height, 0px) - var(--title-bar-height, 0px));
   object-fit: contain;
   background: #000;
   display: block;

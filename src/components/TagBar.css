@@ -1,0 +1,76 @@
+/* One row, so the space it takes in Review does not depend on the number of tags. */
+.tag-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  height: 30px;
+  flex-shrink: 0;
+}
+
+.tag-bar-list {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.tag-bar-list:empty {
+  display: none;
+}
+
+.tag-chip,
+.tag-bar-manage {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 9px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.tag-chip:hover,
+.tag-bar-manage:hover {
+  border-color: var(--border-strong);
+  background: var(--bg-surface-hover);
+  color: var(--text-primary);
+}
+
+.tag-chip-all,
+.tag-chip-all:hover {
+  border-color: var(--tag-color);
+  background: color-mix(in srgb, var(--tag-color) 26%, var(--bg-surface));
+  color: var(--text-primary);
+}
+
+.tag-chip-some {
+  border-color: var(--tag-color);
+  border-style: dashed;
+}
+
+.tag-chip-name {
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tag-chip-add {
+  border-style: dashed;
+}
+
+.tag-bar-manage {
+  width: 26px;
+  padding: 0;
+  justify-content: center;
+  border-color: transparent;
+  background: transparent;
+}

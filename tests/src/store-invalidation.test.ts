@@ -9,6 +9,7 @@ const baseState: ViewInvalidationState = {
   maxDurationFilter: null,
   minRatingFilter: 0,
   favoritesFilter: false,
+  tagFilter: [],
   incompatibleFilter: false,
   duplicateFilter: false,
   resolutionFilter: [],

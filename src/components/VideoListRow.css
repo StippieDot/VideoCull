@@ -220,6 +220,17 @@
   white-space: nowrap;
 }
 
+.list-row-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.list-row-tag,
+.list-row-note {
+  margin-right: 8px;
+}
+
 .list-row-sub {
   font-size: 11px;
   color: var(--text-muted);

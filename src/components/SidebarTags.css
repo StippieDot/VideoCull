@@ -1,0 +1,60 @@
+.sidebar-tags {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sidebar-tags-heading {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.sidebar-tags-heading .sidebar-section-title {
+  flex: 1;
+}
+
+/* A long list scrolls here instead of pushing the filters out of view. */
+.sidebar-tags-pills {
+  max-height: 150px;
+  overflow-y: auto;
+}
+
+.sidebar-tags-pills .pill {
+  flex: 0 1 auto;
+  max-width: 100%;
+}
+
+.sidebar-tags-pills .pill-text {
+  overflow: hidden;
+}
+
+.sidebar-tags-input {
+  width: 100%;
+  padding: 7px 9px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 12px;
+}
+
+.sidebar-tags-first {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px 9px;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.sidebar-tags-first:hover {
+  background: var(--bg-surface-hover);
+  color: var(--text-primary);
+}

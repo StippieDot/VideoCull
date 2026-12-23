@@ -16,6 +16,8 @@ import DeleteStagingModal from './components/DeleteStagingModal';
 import DuplicateGroupsView from './components/DuplicateGroupsView';
 import PartialClipsView from './components/PartialClipsView';
 import ShortcutsHelp from './components/ShortcutsHelp';
+import TagManager from './components/TagManager';
+import TagPicker from './components/TagPicker';
 import ShortVideosDialog from './components/ShortVideosDialog';
 import DocumentationModal from './components/DocumentationModal';
 import StoreTransition from './components/StoreTransition';
@@ -72,6 +74,8 @@ export default function App() {
   const reviewMode = useStore((s) => s.reviewMode);
   const isScanning = useStore((s) => s.isScanning);
   const isVerifying = useStore((s) => s.isVerifying);
+  const tagsEnabled = useStore((s) => s.settings.features.tags);
+  const tagEditorOpen = useStore((s) => s.tagPickerVideoIds !== null || s.tagManagerOpen);
   const globalMute = useStore((s) => s.settings.globalMute);
   const theme = useStore((s) => s.settings.theme);
   const globalMuteEnabled = useStore((s) => s.settings.features.globalMute);
@@ -364,6 +368,11 @@ export default function App() {
       persistedSettings: { ...state.persistedSettings, ...patch },
     }));
   }), []);
+
+  // Once the folders are read, remove deleted tags from them and offer tags from elsewhere back.
+  useEffect(() => {
+    if (!isScanning && !isVerifying) useStore.getState().reconcileLoadedTags();
+  }, [isScanning, isVerifying, tagsEnabled]);
 
   useEffect(() => {
     if (!window.electronAPI?.onUpdateStatus) return;
@@ -957,6 +966,8 @@ export default function App() {
       {paletteQuery !== null && !isPrivate && <CommandPalette key={paletteQuery} initialQuery={paletteQuery} onClose={closePalette} />}
       <SettingsModal initialTab={settingsTab} tabRequestId={settingsTabRequestId} />
       <DeleteStagingModal />
+      <TagPicker />
+      <TagManager />
       <StoreTransition />
       {showShortcutsHelp && (
         <ShortcutsHelp
@@ -1088,6 +1099,7 @@ export default function App() {
                   || dropModalPath !== null
                   || pendingQueueConfirm !== null
                   || deleteStagingOpen
+                  || tagEditorOpen
                   || (compareSession !== null && !isPrivate)
                 }
               />

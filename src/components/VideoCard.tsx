@@ -7,6 +7,10 @@ import { Check, SkipForward, Square, CheckSquare, Trash2, Play, Heart, Star } fr
 import './VideoCard.css';
 import { openVideoExternally } from '../appCommands';
 import { startVideoFileDrag } from '../fileDrag';
+import useVideoTags from '../hooks/useVideoTags';
+import { AddTagButton } from './TagBar';
+
+const MAX_CARD_TAGS = 2;
 
 interface VideoCardProps {
   video: Video;
@@ -56,6 +60,7 @@ export default function VideoCard({ video, style, isSelected = false, isFocused 
   const features = useStore((s) => s.settings.features);
   const skipIntroDelaySecs = useStore((s) => s.settings.skipIntroDelaySecs);
   const thumbsPerVideo = useStore((s) => s.settings.thumbsPerVideo);
+  const tags = useVideoTags(video);
 
   const statusClass =
     video.status === 'keep' ? 'card-keep' :
@@ -158,6 +163,19 @@ export default function VideoCard({ video, style, isSelected = false, isFocused 
           <ThumbnailStrip thumbnails={video.thumbnails} compact onFrameClick={handleFrameClick} frameTitle={frameTitle} />
         ) : (
           <div className="thumb-strip thumb-strip-placeholder thumb-strip-compact" />
+        )}
+
+        {features.tags && (
+          <div className="card-tags" title={tags.map((tag) => tag.name).join(', ') || undefined}>
+            {tags.slice(0, MAX_CARD_TAGS).map((tag) => (
+              <span key={tag.id} className="card-tag">
+                <span className="tag-dot" style={{ background: tag.color }} aria-hidden="true" />
+                {tag.name}
+              </span>
+            ))}
+            {tags.length > MAX_CARD_TAGS && <span className="card-tag">+{tags.length - MAX_CARD_TAGS}</span>}
+            <AddTagButton videoIds={[video.id]} className="card-tag card-tag-add" />
+          </div>
         )}
 
         {video.status === 'skipped' && (

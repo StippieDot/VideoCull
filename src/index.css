@@ -351,3 +351,11 @@ select option {
 :root[data-theme='light'] .range-input::-moz-range-thumb {
   box-shadow: 0 1px 3px rgba(20, 18, 40, 0.22);
 }
+
+/* A tag's colour, wherever a tag is shown. */
+.tag-dot {
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+  border-radius: 50%;
+}
