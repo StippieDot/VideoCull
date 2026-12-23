@@ -52,7 +52,9 @@ test('a menu that cannot open is reported, one that opens is not', async () => {
   useStore.setState({ toasts: [] });
   vi.setSystemTime(now += 60_000);
   installApi({ openAppMenu: vi.fn().mockResolvedValue(true) });
-  await openAppMenuAt('File', 0, 0);
+  expect(await openAppMenuAt('File', 0, 0)).toBeNull();
+  installApi({ openAppMenu: vi.fn().mockResolvedValue('View') });
+  expect(await openAppMenuAt('File', 0, 0)).toBe('View');
   expect(toastTitles()).toEqual([]);
 });
 

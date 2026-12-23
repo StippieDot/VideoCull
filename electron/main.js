@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, shell, protocol, net, Menu, nativeImage, nativeTheme, clipboard, powerSaveBlocker } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, protocol, net, Menu, nativeImage, nativeTheme, clipboard, powerSaveBlocker, screen } = require('electron');
 const path = require('path');
 const fs = require('fs/promises');
 const { randomUUID } = require('crypto');
@@ -640,8 +640,8 @@ function setApplicationMenu() {
 }
 
 // Opens an app menu or submenu by its command id (app-menu.js) at a window position (the title bar
-// buttons). Resolves when the menu closes.
-ipcMain.handle('open-app-menu', (_event, id, x, y) => openMenuAt(Menu.getApplicationMenu(), id, mainWindow, x, y));
+// buttons). Resolves when the menu closes, or moves on to the sibling button the pointer reaches.
+ipcMain.handle('open-app-menu', (_event, id, x, y, siblings) => openMenuAt(Menu.getApplicationMenu(), id, mainWindow, x, y, siblings, () => screen.getCursorScreenPoint()));
 
 // The command palette lists and runs the app menu's items, so both always offer the same commands.
 ipcMain.handle('get-commands', () => listCommands(Menu.getApplicationMenu()?.items ?? []));

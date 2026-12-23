@@ -61,6 +61,24 @@ test('open-app-menu pops a submenu up at rounded coordinates and resolves when i
   assert.equal(await closed, true);
 });
 
+test('open-app-menu moves on to the sibling button the pointer reaches', async () => {
+  let pointer = { x: 150, y: 105 };
+  const siblings = [{ id: 'View', x: 40, y: 0, width: 30, height: 30 }];
+  const window = { ...fakeWindow(), getContentBounds: () => ({ x: 100, y: 100, width: 800, height: 600 }) };
+  const popups = [];
+  const submenu = { popup: (options) => popups.push(options), closePopup: () => popups[0].callback() };
+  const closed = openMenuAt(fakeMenu({ File: fakeItem({ submenu }) }), 'File', window, 0, 30, siblings, () => pointer);
+
+  // A pointer that already rested on View (menu opened with the keyboard) changes nothing.
+  const stillOpen = Symbol('open');
+  const wait = (ms) => new Promise((resolve) => setTimeout(() => resolve(stillOpen), ms));
+  assert.equal(await Promise.race([closed, wait(130)]), stillOpen);
+  pointer = { x: 105, y: 105 };
+  assert.equal(await Promise.race([closed, wait(130)]), stillOpen);
+  pointer = { x: 151, y: 106 };
+  assert.equal(await closed, 'View');
+});
+
 test('open-app-menu resolves false instead of opening something unusable', async () => {
   const withSubmenu = fakeItem({ submenu: { popup() { assert.fail('must not open'); } } });
   const plain = fakeItem();

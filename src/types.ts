@@ -1073,6 +1073,15 @@ export interface StartFileDragPayload {
 /** Bundled legal documents the About panel can open. */
 export type LegalFileName = 'license' | 'notices';
 
+/** A title bar menu button, in window coordinates. */
+export interface AppMenuButtonArea {
+  id: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 // ── Electron API (exposed via preload) ─────────────────────────────
 export interface ElectronAPI {
   initialTheme: ColorTheme;
@@ -1129,8 +1138,11 @@ export interface ElectronAPI {
   chooseReportScope: () => Promise<'all' | 'filtered' | null>;
   setMenuState: (state: AppMenuState) => void;
   setTaskbarProgress: (progress: TaskbarProgress) => void;
-  /** Opens the app menu or submenu with this command id, such as "File" or "Actions > When Processing Finishes". */
-  openAppMenu: (id: string, x: number, y: number) => Promise<boolean>;
+  /**
+   * Opens the app menu or submenu with this command id, such as "File" or "Actions > When Processing Finishes".
+   * Resolves when it closes: true, false when it could not open, or the id of the sibling the pointer moved to.
+   */
+  openAppMenu: (id: string, x: number, y: number, siblings?: AppMenuButtonArea[]) => Promise<boolean | string>;
   getCommands: () => Promise<AppCommand[]>;
   runCommand: (id: string) => Promise<boolean>;
   /** Resolves false when the path was refused or the system could not open it. */

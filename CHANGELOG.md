@@ -7,6 +7,7 @@ All notable changes to VideoCull will be documented here.
 ### Changed
 - **Trackpad scrubbing follows your fingers**: swiping right over the playing video in Review now moves forward and swiping left moves back.
 - **Scrubbing wraps around while looping**: with **Loop** on, scrolling past the end of a video continues from the start, and scrolling back past the start continues from the end.
+- **Menus open as you point at them**: once a menu in the Windows and Linux menu bar is open, moving to another one opens it without a second click.
 - **Processing shares one limit and respects your drives**: thumbnails, file details, duplicate fingerprints, exact-match hashing and partial clip sound reading now share the **Parallel FFmpeg processes** limit instead of each using it separately. On Windows, each hard disk is read by at most two jobs at once while solid state drives keep the full limit, work waiting for a busy hard disk no longer holds up other drives, and playing a video pauses new work on that drive until playback stops reading.
 
 ### Added
