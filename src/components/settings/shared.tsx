@@ -80,6 +80,7 @@ const STATIC_SEARCH_ITEMS: SettingsSearchItem[] = [
   { tab: 'view', tabLabel: 'Grid & review', section: 'Review mode', label: 'Skip length', keywords: 'seek rewind forward jump seconds' },
   { tab: 'view', tabLabel: 'Grid & review', section: 'Review mode', label: 'Scrub video with mouse wheel', keywords: 'scroll wheel seek' },
   { tab: 'view', tabLabel: 'Grid & review', section: 'Review mode', label: 'Wheel scrubbing sensitivity', keywords: 'scroll speed' },
+  { tab: 'view', tabLabel: 'Grid & review', section: 'Review mode', label: 'Reverse wheel scrubbing direction', keywords: 'scroll invert natural trackpad mouse' },
   { tab: 'view', tabLabel: 'Grid & review', section: 'Optional features', label: '5-star rating', keywords: 'stars score' },
   { tab: 'view', tabLabel: 'Grid & review', section: 'Optional features', label: 'Favorites', keywords: 'heart bookmark' },
   { tab: 'library', tabLabel: 'Library & cache', section: 'Scanning', label: 'Follow symbolic links and junctions', keywords: 'symlink link experimental' },

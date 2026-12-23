@@ -295,6 +295,10 @@ export function migrateSettings(raw: Record<string, unknown>): Partial<AppSettin
     );
   }
 
+  if (typeof result.wheelSeekReversed !== 'boolean') {
+    result.wheelSeekReversed = false;
+  }
+
   if (typeof result.loopPlayback !== 'boolean') {
     result.loopPlayback = false;
   }

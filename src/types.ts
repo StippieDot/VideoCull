@@ -589,6 +589,8 @@ export interface AppSettings {
   seekStepSecs: number;
   wheelSeek: boolean;
   wheelSeekSensitivity: number;
+  /** Swaps which way scrolling up and down moves through the video; sideways swipes are unaffected. */
+  wheelSeekReversed: boolean;
   loopPlayback: boolean;
   maxConcurrent: number | 'auto';
   cpuThreadsLimited: boolean;

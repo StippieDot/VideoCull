@@ -50,7 +50,7 @@ describe('ReviewMode helpers', () => {
     // Sensitivity scales proportionally
     expect(__test__.wheelDeltaToSeekSeconds({ deltaX: 0, deltaY: 100, deltaMode: 0 }, 2)).toBe(5);
     // Dominant axis wins on diagonal trackpad gestures
-    expect(__test__.wheelDeltaToSeekSeconds({ deltaX: -120, deltaY: 40, deltaMode: 0 }, 1)).toBe(-3);
+    expect(__test__.wheelDeltaToSeekSeconds({ deltaX: -120, deltaY: 40, deltaMode: 0 }, 1)).toBe(3);
     expect(__test__.wheelDeltaToSeekSeconds({ deltaX: 40, deltaY: 120, deltaMode: 0 }, 1)).toBe(3);
     // Line and page modes normalize before scaling
     expect(__test__.wheelDeltaToSeekSeconds({ deltaX: 0, deltaY: 3, deltaMode: 1 }, 1)).toBeCloseTo(2.5);
@@ -66,6 +66,24 @@ describe('ReviewMode helpers', () => {
     expect(__test__.wheelDeltaToSeekSeconds({ deltaX: 0, deltaY: 100, deltaMode: 0, altKey: true }, 2)).toBe(20);
     expect(__test__.wheelDeltaToSeekSeconds({ deltaX: 0, deltaY: 100, deltaMode: 0, shiftKey: true }, 2)).toBeCloseTo(0.5);
     expect(__test__.wheelDeltaToSeekSeconds({ deltaX: 0, deltaY: 100, deltaMode: 0, altKey: true, shiftKey: true }, 1)).toBe(2.5);
+  });
+
+  test('swiping right moves forward, and reversing only swaps vertical scrolling', () => {
+    const swipeRight = { deltaX: -100, deltaY: 0, deltaMode: 0 };
+    const scrollDown = { deltaX: 0, deltaY: 100, deltaMode: 0 };
+    expect(__test__.wheelDeltaToSeekSeconds(swipeRight, 1)).toBe(2.5);
+    expect(__test__.wheelDeltaToSeekSeconds(swipeRight, 1, true)).toBe(2.5);
+    expect(__test__.wheelDeltaToSeekSeconds(scrollDown, 1, true)).toBe(-2.5);
+    // Shift turns a plain wheel into deltaX, so it follows the vertical direction
+    expect(__test__.wheelDeltaToSeekSeconds({ deltaX: 100, deltaY: 0, deltaMode: 0, shiftKey: true }, 1, true)).toBeCloseTo(-0.25);
+  });
+
+  test('wraps seek times past either end while looping', () => {
+    expect(__test__.wrapSeekTime(125, 120)).toBe(5);
+    expect(__test__.wrapSeekTime(-5, 120)).toBe(115);
+    expect(__test__.wrapSeekTime(-245, 120)).toBe(115);
+    expect(__test__.wrapSeekTime(60, 120)).toBe(60);
+    expect(__test__.wrapSeekTime(5, Number.NaN)).toBe(0);
   });
 
   test('clamps wheel seek target times to valid duration bounds', () => {

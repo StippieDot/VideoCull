@@ -977,6 +977,7 @@ const useStore = create<VideoStore>((set, get) => ({
     seekStepSecs: 5,
     wheelSeek: true,
     wheelSeekSensitivity: DEFAULT_WHEEL_SEEK_SENSITIVITY,
+    wheelSeekReversed: false,
     loopPlayback: false,
     maxConcurrent: 'auto',
     cpuThreadsLimited: true,
