@@ -148,6 +148,7 @@ Frames are compared at matching points in each file, so duplicate groups do not 
 - **Short videos**: videos under a length you choose (10 seconds by default) get a single thumbnail
 - **Play from a frame**: `Ctrl`/`Cmd`+click a frame in the grid, or click one in Review, to start playback at that moment
 - **Intro skip**: first frame offset by a configurable delay to avoid black fades (default: 3s)
+- **Fewer black frames**: a frame that comes out almost black is replaced by a clearly brighter moment from the same part of the video, when there is one
 - **Parallel processing**: RAM and CPU-aware auto-detect, or set manually up to 32 processes, shared by every processing job, with a lower limit per hard disk on Windows and priority for playback
 - **Cached**: already-processed videos are skipped on rescan when their thumbnail set is complete
 - **Hardware acceleration**: optional GPU decoding (beta)

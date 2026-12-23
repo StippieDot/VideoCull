@@ -259,6 +259,32 @@ test('a timed-out frame stops every further extraction attempt for that video', 
   }
 });
 
+test('GPU cooldown still pauses between batches when work goes through the shared scheduler', async () => {
+  const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'videocull-thumb-cooldown-'));
+  const originalRunFfmpeg = mediaProcess.runFfmpeg;
+  const starts = [];
+  try {
+    mediaProcess.runFfmpeg = async (args) => {
+      starts.push(Date.now());
+      await fs.writeFile(args[args.length - 1], 'frame');
+    };
+    const videos = ['a', 'b'].map((id) => ({ id, path: path.join(tempDir, `${id}.mp4`), filename: `${id}.mp4`, thumbnails: [], durationSecs: 120 }));
+    await processVideos(
+      videos,
+      tempDir,
+      { thumbsPerVideo: 1, maxConcurrent: 1, hardwareAccel: true, gpuCooldownBatchSize: 1, gpuCooldownMs: 150 },
+      null,
+      null,
+      { measureDarkRatio: () => 0 },
+    );
+    assert.equal(starts.length, 2);
+    assert.ok(starts[1] - starts[0] >= 140, `second batch started ${starts[1] - starts[0]} ms after the first`);
+  } finally {
+    mediaProcess.runFfmpeg = originalRunFfmpeg;
+    await fs.rm(tempDir, { recursive: true, force: true });
+  }
+});
+
 test('a forced regeneration reads the metadata again and keeps the old values when the probe fails', async () => {
   const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'videocull-thumb-force-'));
   const originalProbe = mediaProcess.probe;
@@ -368,7 +394,7 @@ test('a rebuild goes to its own folder, records frame times and hands back the o
 
     const { thumbSeekSecs, thumbGeneration, replacedDir } = result.frameInfo;
     assert.equal(replacedDir, oldDir);
-    assert.equal(thumbGeneration, 'v2-seek-times');
+    assert.equal(thumbGeneration, 'v3-smart');
     assert.deepEqual(thumbSeekSecs, [14.55, 43.65]);
     assert.ok(result.thumbnails.every((file) => path.basename(path.dirname(file)).startsWith('a.gen-')));
     assert.equal(await fs.readFile(path.join(oldDir, 'thumb_01.jpg'), 'utf8'), 'old', 'the old folder is only removed by the caller');
@@ -469,4 +495,86 @@ test('a rebuild that only makes some of the expected frames keeps the existing f
   } finally {
     await fs.rm(thumbRoot, { recursive: true, force: true });
   }
+});
+
+describe('dark thumbnail replacement', () => {
+  const fsSync = require('node:fs');
+  const originalRunFfmpeg = mediaProcess.runFfmpeg;
+  // Each fake frame file holds its own dark ratio, so `measure` can read it back.
+  const measure = (filePath) => Number(fsSync.readFileSync(filePath, 'utf8'));
+  let dir;
+
+  /** @param {(time: number) => number | Error} ratioAt */
+  const fakeFfmpeg = (ratioAt, calls = []) => async (args) => {
+    const time = Number(args[args.indexOf('-ss') + 1]);
+    calls.push(time);
+    const ratio = ratioAt(time);
+    if (ratio instanceof Error) throw ratio;
+    fsSync.writeFileSync(args[args.length - 1], String(ratio));
+  };
+  const pick = (overrides = {}) => __test.pickBrighterFrame({
+    videoPath: 'v.mp4', timestamp: 10, slotWidth: 10, outputPath: path.join(dir, 'thumb_01.jpg'),
+    config: {}, token: { cancelled: false, children: new Set() }, budget: __test.createExtractionBudget(), measure, ...overrides,
+  });
+
+  beforeEach(async () => {
+    dir = await fs.mkdtemp(path.join(os.tmpdir(), 'videocull-dark-'));
+  });
+
+  afterEach(async () => {
+    mediaProcess.runFfmpeg = originalRunFfmpeg;
+    await fs.rm(dir, { recursive: true, force: true });
+  });
+
+  test('a frame that is not dark is kept without trying candidates', async () => {
+    await fs.writeFile(path.join(dir, 'thumb_01.jpg'), '0.2');
+    const calls = [];
+    mediaProcess.runFfmpeg = fakeFfmpeg(() => 0, calls);
+    assert.equal(await pick(), null);
+    assert.deepEqual(calls, []);
+  });
+
+  test('when every candidate is dark too, the original frame stays and no candidate is left behind', async () => {
+    await fs.writeFile(path.join(dir, 'thumb_01.jpg'), '0.95');
+    const calls = [];
+    mediaProcess.runFfmpeg = fakeFfmpeg(() => 0.9, calls);
+    assert.equal(await pick(), null);
+    assert.equal(await fs.readFile(path.join(dir, 'thumb_01.jpg'), 'utf8'), '0.95');
+    // Inside the slot: 10 ± 3.5 and 10 ± 1.5.
+    assert.deepEqual(calls, [13.5, 6.5, 11.5, 8.5]);
+    assert.deepEqual(await fs.readdir(dir), ['thumb_01.jpg']);
+  });
+
+  test('after a search finds nothing, later dark slots of the same video are not searched again', async () => {
+    await fs.writeFile(path.join(dir, 'thumb_01.jpg'), '0.95');
+    const calls = [];
+    mediaProcess.runFfmpeg = fakeFfmpeg(() => 0.9, calls);
+    const search = { exhausted: false };
+    assert.equal(await pick({ search }), null);
+    assert.equal(search.exhausted, true);
+    calls.length = 0;
+    assert.equal(await pick({ search }), null);
+    assert.deepEqual(calls, []);
+  });
+
+  test('a failing candidate is skipped and a clearly brighter one takes the slot', async () => {
+    await fs.writeFile(path.join(dir, 'thumb_01.jpg'), '0.95');
+    mediaProcess.runFfmpeg = fakeFfmpeg((time) => (time === 13.5 ? new Error('decode error') : 0.3));
+    assert.equal(await pick(), 6.5);
+    assert.equal(await fs.readFile(path.join(dir, 'thumb_01.jpg'), 'utf8'), '0.3');
+    assert.deepEqual(await fs.readdir(dir), ['thumb_01.jpg']);
+  });
+
+  test('cancelling during the search keeps the original frame', async () => {
+    await fs.writeFile(path.join(dir, 'thumb_01.jpg'), '0.95');
+    const token = { cancelled: false, children: new Set() };
+    mediaProcess.runFfmpeg = async (args) => {
+      fsSync.writeFileSync(args[args.length - 1], '0.1');
+      token.cancelled = true;
+      throw new Error('Cancelled');
+    };
+    await assert.rejects(pick({ token }), /Cancelled/);
+    assert.equal(await fs.readFile(path.join(dir, 'thumb_01.jpg'), 'utf8'), '0.95');
+    assert.deepEqual(await fs.readdir(dir), ['thumb_01.jpg']);
+  });
 });

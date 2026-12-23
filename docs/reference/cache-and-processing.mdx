@@ -85,6 +85,8 @@ More frames provide more visual context but cost extra CPU time, disk reads, and
 
 Intro skip delay moves the first sample away from fades and blank lead-ins. Increase it only when early frames are consistently useless.
 
+When a frame comes out almost black, for example during a fade or a dark scene change, VideoCull tries up to four other moments in the same part of the video and uses the first one that is clearly brighter. If none is, the original frame stays, so every part of the video is still shown. When a video turns out to be dark throughout, VideoCull stops looking for that video, so night footage does not take much longer. Existing thumbnails are not rebuilt for this; it applies to new thumbnails and to ones you regenerate with **Thumbs**.
+
 ## Control processing cost
 
 ![VideoCull Processing settings showing thumbnail count, single-thumbnail short-video cutoff, intro delay, and parallel FFmpeg controls](/screenshots/processing-settings-dark.webp)

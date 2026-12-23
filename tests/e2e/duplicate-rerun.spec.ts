@@ -30,9 +30,13 @@ test('duplicate rerun preserves manual keeper and ignored-pair behavior', async 
   try {
     app = await launchElectronApp(userDataDir);
     const page = await openSeededRecentFolder(app);
-
     await (await waitForFindDuplicates(page)).click();
-    await expect(page.locator('main').getByRole('heading', { name: 'Duplicates' })).toBeVisible();
+    // While thumbnails are still being made, the app offers to queue the run instead of starting it.
+    const duplicatesHeading = page.locator('main').getByRole('heading', { name: 'Duplicates' });
+    const queueDialog = page.getByRole('dialog', { name: 'Queue action?' });
+    await expect(duplicatesHeading.or(queueDialog)).toBeVisible();
+    if (await queueDialog.isVisible()) await queueDialog.getByRole('button', { name: 'Queue after' }).click();
+    await expect(duplicatesHeading).toBeVisible();
     const betaRow = duplicateRow(page, 'beta.mp4');
     await expect(betaRow).toBeVisible();
 

@@ -159,7 +159,7 @@ export interface ReviewSeekRequest {
   secs: number;
 }
 
-export type ThumbGeneration = 'legacy' | 'v2-seek-times';
+export type ThumbGeneration = 'legacy' | 'v2-seek-times' | 'v3-smart';
 
 export interface PowerState {
   processing: boolean;
