@@ -57,6 +57,16 @@ const savedTokenByDirectoryKey = new Map<string, number>();
 const pendingReviewRequests = new Set<Promise<unknown>>();
 let retryTokenCounter = 0;
 let finalReviewSave: Promise<number> | null = null;
+// Videos whose latest change was given up on (retries ran out). Cleared by the next successful save of the video.
+const droppedVideoIds = new Set<string>();
+
+function markSaved(updates: VideoReviewUpdate[]) {
+  for (const update of updates) droppedVideoIds.delete(update.id);
+}
+
+function markDropped(updates: VideoReviewUpdate[]) {
+  for (const update of updates) droppedVideoIds.add(update.id);
+}
 
 export function hasPendingReviewSaves(): boolean {
   return Boolean(finalReviewSave || pendingReviewRequests.size > 0 || retryStatesByDirectory.size > 0 || reviewSavesByDirectory.size > 0);
@@ -122,7 +132,11 @@ async function saveQueuedUpdatesOnce(directory: string, updates: VideoReviewUpda
   } catch (err) {
     console.error('[store] Final saveReviewState before dropping the retry queue failed', err);
   }
-  if (saved) return 0;
+  if (saved) {
+    markSaved(updates);
+    return 0;
+  }
+  markDropped(updates);
   notify({
     title: 'Decisions not saved',
     detail: `${plural(updates.length, 'change')} could be lost for "${folderLabel(directory)}".`,
@@ -260,6 +274,7 @@ function flushRetryQueue(directory: string) {
 
       if (ok) {
         state.attempts = 0;
+        markSaved(retryPayload);
         acknowledgeSavedTokens(directory, sentTokenByKey);
         if (retryStatesByDirectory.get(directory)?.queueByField.size) {
           scheduleRetryFlush(directory);
@@ -273,6 +288,7 @@ function flushRetryQueue(directory: string) {
           attempts: state.attempts,
           count: retryPayload.length,
         });
+        markDropped(retryPayload);
         notify({
           title: 'Decisions not saved',
           detail: `${plural(retryPayload.length, 'change')} could be lost for "${folderLabel(directory)}".`,
@@ -309,6 +325,7 @@ function flushRetryQueue(directory: string) {
       state.attempts += 1;
       if (state.attempts >= MAX_SAVE_RETRY_ATTEMPTS) {
         console.error('[store] saveReviewState retry failed permanently', err);
+        markDropped(retryPayload);
         notify({
           title: 'Decisions not saved',
           detail: `${plural(retryPayload.length, 'change')} could be lost for "${folderLabel(directory)}".`,
@@ -362,6 +379,7 @@ export function persistReviewState(
     const request = saveReviewStateInOrder(root, rootUpdates)
       .then((ok) => {
         if (ok) {
+          markSaved(rootUpdates);
           const retryState = retryStatesByDirectory.get(root);
           const queueSizeBeforeAck = retryState?.queueByField.size ?? 0;
           const savedTokenByKey = new Map<string, number>();
@@ -400,5 +418,62 @@ export function persistReviewState(
     pendingReviewRequests.add(request);
     const forget = () => pendingReviewRequests.delete(request);
     void request.then(forget, forget);
+  }
+}
+
+function hasQueuedRetryFor(videoIds: ReadonlySet<string>): boolean {
+  for (const state of retryStatesByDirectory.values()) {
+    for (const entry of state.queueByField.values()) {
+      if (videoIds.has(entry.update.id)) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Waits until no save for these videos is in flight or queued for a retry. `ok` is false when the latest
+ * change of any of them was given up on: an empty queue alone does not mean the change reached the cache.
+ * Callers that rename, move or bulk-edit these videos must check it before they go on.
+ */
+export async function settleReviewSaves(videoIds: Iterable<string>): Promise<{ ok: boolean }> {
+  const ids = new Set(videoIds);
+  for (;;) {
+    if (reviewSavesByDirectory.size > 0 || pendingReviewRequests.size > 0) {
+      await Promise.allSettled([...reviewSavesByDirectory.values(), ...pendingReviewRequests]);
+    } else if (finalReviewSave) {
+      await finalReviewSave;
+    } else if (hasQueuedRetryFor(ids)) {
+      // shortcut: polls while a retry for these videos waits for its timer; switch to a settle event if this
+      // ever runs often enough for the poll to matter.
+      await new Promise((resolve) => setTimeout(resolve, SAVE_RETRY_DELAY_MS / 5));
+    } else {
+      break;
+    }
+  }
+  return { ok: ![...ids].some((id) => droppedVideoIds.has(id)) };
+}
+
+/**
+ * Points queued retries and failure records at a video's new identity after a rename or move, so a retry
+ * never writes to the old row. Call it after `settleReviewSaves` succeeded for the old IDs.
+ */
+export function remapVideoIds(remap: ReadonlyMap<string, { id: string; path: string }>): void {
+  for (const state of retryStatesByDirectory.values()) {
+    state.queueByField = new Map(Array.from(state.queueByField.values(), (entry) => {
+      const target = remap.get(entry.update.id);
+      const update = target ? { ...entry.update, id: target.id, path: target.path } : entry.update;
+      return [retryKey(update.id, entry.field), { ...entry, update }];
+    }));
+  }
+  for (const [key, token] of Array.from(savedTokenByDirectoryKey)) {
+    const [directory, rest] = key.split('\0');
+    const separator = rest.lastIndexOf(':');
+    const target = remap.get(rest.slice(0, separator));
+    if (!target) continue;
+    savedTokenByDirectoryKey.delete(key);
+    savedTokenByDirectoryKey.set(`${directory}\0${target.id}${rest.slice(separator)}`, token);
+  }
+  for (const [oldId, target] of remap) {
+    if (droppedVideoIds.delete(oldId)) droppedVideoIds.add(target.id);
   }
 }

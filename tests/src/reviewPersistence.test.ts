@@ -4,7 +4,9 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import {
   hasPendingReviewSaves,
   persistReviewState,
+  remapVideoIds,
   resetAllRetryQueues,
+  settleReviewSaves,
   setReviewPersistenceNotifier,
 } from '../../src/reviewPersistence';
 import { makeVideo } from '../helpers/videoFactory';
@@ -76,5 +78,44 @@ describe('reviewPersistence', () => {
       expect(lastCallUpdates[0]?.changes?.status).not.toBe('keep');
     }
     expect(hasPendingReviewSaves()).toBe(false);
+  });
+
+  test('settleReviewSaves waits for a retry of the given videos and reports success', async () => {
+    const saveReviewState = vi.fn().mockResolvedValueOnce(false).mockResolvedValue(true);
+    Object.assign(window, { electronAPI: { saveReviewState } });
+
+    persistReviewState('D:\\Media', ['D:\\Media'], [makeVideo('a', { path: 'D:\\Media\\a.mp4', status: 'keep' })], ['status']);
+
+    await expect(settleReviewSaves(['a'])).resolves.toEqual({ ok: true });
+    expect(saveReviewState).toHaveBeenCalledTimes(2);
+    expect(hasPendingReviewSaves()).toBe(false);
+  });
+
+  test('settleReviewSaves reports a change whose retries ran out, even though nothing is queued any more', async () => {
+    const saveReviewState = vi.fn().mockResolvedValue(false);
+    Object.assign(window, { electronAPI: { saveReviewState } });
+
+    persistReviewState('D:\\Media', ['D:\\Media'], [makeVideo('a', { path: 'D:\\Media\\a.mp4', status: 'keep' })], ['status']);
+
+    await expect(settleReviewSaves(['a'])).resolves.toEqual({ ok: false });
+    expect(hasPendingReviewSaves()).toBe(false);
+    // Another video is unaffected, and a later successful save clears the failure.
+    await expect(settleReviewSaves(['b'])).resolves.toEqual({ ok: true });
+    saveReviewState.mockResolvedValue(true);
+    persistReviewState('D:\\Media', ['D:\\Media'], [makeVideo('a', { path: 'D:\\Media\\a.mp4', status: 'delete' })], ['status']);
+    await expect(settleReviewSaves(['a'])).resolves.toEqual({ ok: true });
+  });
+
+  test('remapVideoIds sends a queued retry to the new identity', async () => {
+    vi.useFakeTimers();
+    const saveReviewState = vi.fn().mockResolvedValueOnce(false).mockResolvedValue(true);
+    Object.assign(window, { electronAPI: { saveReviewState } });
+
+    persistReviewState('D:\\Media', ['D:\\Media'], [makeVideo('a', { path: 'D:\\Media\\a.mp4', rating: 4 })], ['rating']);
+    await vi.advanceTimersByTimeAsync(0);
+    remapVideoIds(new Map([['a', { id: 'b', path: 'D:\\Media\\b.mp4' }]]));
+    await vi.runAllTimersAsync();
+
+    expect(saveReviewState).toHaveBeenLastCalledWith('D:\\Media', [{ id: 'b', path: 'D:\\Media\\b.mp4', changes: { rating: 4 } }]);
   });
 });
