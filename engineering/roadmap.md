@@ -158,7 +158,7 @@ is a trust boundary.
 | `src/deletion.ts` (extended) | 2.1 | `deleteMarkedVideos()` + pure `summarizeDeleteResults()` | duplicates in `App.tsx` and `Sidebar.tsx` |
 | `src/thumbnails.ts` | 2.2 | `regenerateThumbnails()` | `App.tsx:602` |
 | `electron/settings-store.js` | 3.2 | Load, validate, atomic and serialized writes, in-memory copy for main | 9 settings reads in `main.js` + the `save-config` body |
-| `src/review-persistence.ts` | 3.3 | Save queue, retries, `settleReviewSaves`, ID remap | `store.ts:552–760` |
+| `src/reviewPersistence.ts` | 3.3 | Save queue, retries, `settleReviewSaves`, ID remap | `store.ts:552–760` |
 | `src/tags.ts` | 3.4 | Pure load-time reconciliation | new |
 | `electron/processing-scheduler.js` | 4.1 | Aggregate + per-storage caps, runnable dispatch | new; `processor.js`/`duplicates.js` call it |
 | `electron/file-ops-primitive.js` | 5.1 | No-overwrite move | new |
@@ -1000,8 +1000,17 @@ reaches the folder again.
 ## Phase 3 — Reliable Settings & Tags
 
 Settings and review saves become verifiably durable, then tags are built on top of them.
+Releases together with Phase 4 as 2.9.0.
 
-### 3.1 Baselines and Network-Cache Policy
+### 3.1 Baselines and Network-Cache Policy (policy done, measurements partly open)
+
+**Status:** The policy and the measurements on an SFTP and a Google Drive mount are in
+[ADR-0009](architecture/decisions/ADR-0009-local-cache-for-network-sources.md). Caches stay local by
+default, and every cache DB uses WAL, because a rollback journal made review edits on the Google Drive
+mount take about 2 s each.
+
+**Still open:** an internal HDD, a USB HDD, a large local library, a real SMB share, and a connection lost
+during a write.
 
 **Decision:** Measure before tuning, and keep caches local for network sources by default.
 
@@ -1014,7 +1023,12 @@ Settings and review saves become verifiably durable, then tags are built on top 
 - Moving existing data out of network caches must **carry over current decisions**, never silently start
   a fresh DB.
 
-### 3.2 Reliable Settings Save
+### 3.2 Reliable Settings Save (done)
+
+**Status:** Built as described, with one addition: the recovery window also has **Quit**. Quitting, closing
+the window or pressing Esc changes nothing, and the question returns at the next start. The corrupt file
+stays in place until a choice is saved. **Start with defaults** keeps the last good settings as
+`settings.before-reset-<time>.json`.
 
 **Decision:** Settings writes are atomic, ordered and checked. A corrupt settings file is reported, never
 silently replaced by defaults.
@@ -1041,7 +1055,11 @@ silently replaced by defaults.
 **Tests:** a `false` result is surfaced; concurrent saves keep the newest; a crash during a write leaves
 the old file valid.
 
-### 3.3 Review Persistence Module
+### 3.3 Review Persistence Module (done, except holding edits)
+
+**Status:** The queue lives in `src/reviewPersistence.ts`, with `settleReviewSaves` and `remapVideoIds`.
+Nothing in the app calls these two yet; rename and move (6.2, 6.3) are their first users. Holding new edits
+while an operation runs moved to 6.2, because no operation needs it before then.
 
 **Decision:** Move the review-save queue out of `store.ts` and give it an explicit "all saves settled"
 signal. Prerequisite for tag edits (3.4) and rename/move (6.2).
@@ -1058,7 +1076,21 @@ signal. Prerequisite for tag edits (3.4) and rename/move (6.2).
 - Add `remapVideoIds` for rename/move.
 - **Done when:** `store.ts` contains no retry-queue code.
 
-### 3.4 Tags
+### 3.4 Tags (done)
+
+**Status:** Built, with a different interface than first planned. Assigning a tag happens where the video
+is, and the tag window is only for managing.
+- **Assigning:** tag buttons in a bar under the video in Review and in the selection bar, a `+` on each card,
+  a **Tags** submenu in the right-click menu, and `Shift+1` to `Shift+9` for the first nine tags. `T` finds
+  or creates a tag. Tagging in Review does not move to the next video.
+- **Sidebar:** a **Tags** section with counts, an **Untagged** filter, and buttons to create and manage tags.
+- **Manage tags:** create, rename, recolour, merge, delete and reorder. The order is fixed by the user and
+  decides the `Shift` numbers. A merge can't be undone and also applies to folders opened later
+  (`tagMerges` in settings).
+- **Recovered tags** whose name is already used get a number; the user can merge them afterwards.
+
+**To check:** dragging a tag in **Manage tags** sometimes did not start in the automated test. The cause was
+only partly found, so that test reorders with the keyboard. Try dragging by hand before release.
 
 **Decision:** A global tag vocabulary with per-folder associations. Tags propagate only when a folder
 loads. Deleted tags are tombstoned; unknown tags found in a folder are offered back, never added silently.
@@ -1075,15 +1107,14 @@ loads. Deleted tags are tombstoned; unknown tags found in a folder are offered b
   ID.
 - **Known limitation:** if settings and tombstones are lost completely, offline folders can bring deleted
   tags back. The restore offer makes that visible.
-- **UX:** chips on cards ("+k" when there are more); `T` opens a picker with type-ahead and create-new;
-  the selection toolbar's "Tag…" adds or removes a tag for all selected videos with a mixed state; each
-  bulk change is one undo entry; sidebar filter matches all chosen tags.
+- **UX:** see Status. Cards show two tags and a count for the rest; a selection shows a mixed state; each
+  bulk change is one undo entry; the sidebar filter matches all chosen tags.
 - **Architecture:** vocabulary via `settings-store`; associations via new `cache-worker-operations`
   cases; edits flow through `review-persistence`, the same path as status and rating. A tag is never
   stored only in the renderer. Load-time reconciliation is a pure function in `src/tags.ts`.
 
 - Requested in [#41](https://github.com/StippieDot/VideoCull/issues/41), which also lists what is **not
-  committed**: keys for individual tags, nested tags, and writing tags or ratings into the video files
+  committed**: nested tags, and writing tags or ratings into the video files
   (embedding in MP4 is to be tested before deciding). Folder-mapped number keys that move a file
   (a contributor idea in [#42](https://github.com/StippieDot/VideoCull/issues/42)) belong with 6.3, not here;
   see backlog #23.
@@ -1091,7 +1122,10 @@ loads. Deleted tags are tombstoned; unknown tags found in a folder are offered b
 **Tests:** a settings save returning `false` during create, delete or recovery; recovery alongside a
 manual edit; tombstone persistence; older versions and the other edition don't wipe tags when they save.
 
-### 3.5 Undo for Rating, Favourite and Bookmark Edits
+### 3.5 Undo for Rating, Favourite and Bookmark Edits (done)
+
+**Status:** Status, rating, favourite, bookmark and tag edits share one undo and redo history. The clip
+part below comes with 5.2.
 
 **Decision:** Every manual review edit can be undone, not only status changes. One undo entry per user
 action, and a bulk action is one entry. Undo stays in memory for the session (see Skipped Features).
@@ -1119,9 +1153,21 @@ the bookmark and the range.
 
 ## Phase 4 — Processing Performance
 
-Defaults come from the 3.1 measurements.
+Defaults come from the 3.1 measurements. Releases together with Phase 3 as 2.9.0.
 
-### 4.1 Storage-Aware Scheduling
+### 4.1 Storage-Aware Scheduling (done on Windows)
+
+**Status:** `electron/processing-scheduler.js` shares the **Parallel FFmpeg processes** limit between
+thumbnails, metadata, fingerprints, full hashing and sound reading. `electron/storage-devices.js` finds the
+physical disk and its type on Windows. An HDD runs at most 2 items at once; SSDs, network and unknown drives
+have no extra cap. On the Google Drive mount, parallel work scaled well, so a cap there would slow it down.
+
+**Still open:**
+- The HDD cap of 2 is a guess until an HDD has been measured (3.1).
+- macOS and Linux disks count as unknown, so they get no HDD cap.
+- Picture checks for partial clips keep their own count, because one pair can read from two devices.
+- The playback hold works per drive letter or share, so another partition on the same disk is not held.
+- CPU, memory and I/O load of mixed work were not measured.
 
 **Decision:** Workers pick the next **runnable** item (one whose storage device has free capacity), not
 the next item in the queue. Queued HDD items never hold a worker.
@@ -1149,7 +1195,14 @@ the next item in the queue. Queued HDD items never hold a worker.
 before a slot is granted; cancel while paused; resume starts each item exactly once; a slot is held until
 the process exits; cooldown still applies.
 
-### 4.2 Smarter Thumbnail Frames
+### 4.2 Smarter Thumbnail Frames (dark frames done)
+
+**Status:** A near-black frame is replaced by a clearly brighter moment from the same slot, with at most four
+tries. Once a slot finds nothing brighter, the rest of that video is not searched. Existing thumbnails stay
+as they are until they are regenerated.
+
+**Still open:** the extra time on a library with many dark videos is not measured. Sharpness, diversity and
+cropping are not started.
 
 **Decision:** Start with dark-frame replacement only. Slot coverage never shrinks.
 
@@ -1399,6 +1452,8 @@ own, which is reported.
 
 **Implementation notes:**
 - Validation covers reserved names, trailing dots and spaces, long paths, Unicode and case-only renames.
+- While an operation runs, new review edits for its videos are held and applied to the new ID afterwards
+  (moved here from 3.3).
 - **Renderer:** `src/file-operations.ts` holds `renameVideo()` and `moveVideos()`. Each calls
   `settleReviewSaves`, invokes IPC, and applies the `FileOpResult` through **one** store action,
   `applyFileOpResults`, which remaps selection, Review scope and index, undo entries and duplicate groups.
@@ -1627,9 +1682,9 @@ Commit messages use conventional types (`feat:`, `fix:`, `refactor:`, `test:`, `
 | P2 — Delete safety & thumbnail seeking | `2.7.0` | Delete reasons, click-to-seek, scrub previews, paint selection, short-clip thumbnail cut-off |
 | PL — Persistent library | `2.8.0` | Open from the cache, background check, offline folders |
 | P3 — Reliable settings & tags | `2.9.0` | Additive schema; downgrade safety not promised (see Defaults) |
-| P4 — Processing performance | `2.10.0` | Storage-aware scheduling, smarter frames |
-| P5 — Keep clips | `2.11.0` | Clip definitions, export, keep only the clips; additive schema |
-| P6 — Rename & move | `3.0.0` | Journal + recovery, rename, move. Major only if 6.1 bumps the profile format marker (older versions then refuse the profile); otherwise `2.12.0` and P7 shifts down |
+| P4 — Processing performance | `2.9.0` | Ships with P3. Storage-aware scheduling, smarter frames |
+| P5 — Keep clips | `2.10.0` | Clip definitions, export, keep only the clips; additive schema |
+| P6 — Rename & move | `3.0.0` | Journal + recovery, rename, move. Major only if 6.1 bumps the profile format marker (older versions then refuse the profile); otherwise `2.11.0` and P7 shifts down |
 | P7 — "Open with VideoCull" | `3.1.0` | Folder handoff, NSIS and Store Explorer entries |
 | P8 — Clip coverage spike | — | Gets a phase and version only if promoted |
 
@@ -1694,10 +1749,10 @@ Update the status column as work completes. Merge date recorded when phase lands
 | PM — macOS & Linux (beta) | ✅ Merged to main | `2.5.0` | 2026-11-03 |
 | P1 — Quick wins | ✅ Merged to main | `2.6.0` | 2026-11-25 |
 | P2 — Delete safety & thumbnail seeking | ✅ Merged to main | `2.7.0` | 2026-12-03 |
-| PL — Persistent library | ⬜ Not started | `2.8.0` | — |
-| P3 — Reliable settings & tags | ⬜ Not started | `2.9.0` | — |
-| P4 — Processing performance | ⬜ Not started | `2.10.0` | — |
-| P5 — Keep clips | ⬜ Not started | `2.11.0` | — |
+| PL — Persistent library | ✅ Merged to main | `2.8.0` | 2026-12-08 |
+| P3 — Reliable settings & tags | 🔄 Built, not merged (branch `feat/tags-and-drive-aware-processing`) | `2.9.0` | — |
+| P4 — Processing performance | 🔄 Built, not merged (branch `feat/tags-and-drive-aware-processing`) | `2.9.0` | — |
+| P5 — Keep clips | ⬜ Not started | `2.10.0` | — |
 | P6 — Rename & move | ⬜ Not started | `3.0.0` | — |
 | P7 — "Open with VideoCull" | ⬜ Not started | `3.1.0` | — |
 | P8 — Clip coverage spike | ⬜ Not started | — | — |
@@ -1758,7 +1813,7 @@ P5  Fast mode after prototype (Phase 5.3c)
 P5  Keeping only the clips (Phase 5.4) ← after 5.3a verification + export record
 
 P6  Journal, recovery and per-folder write protection (Phase 6.1)
-P6  D-TS decision + profile format marker decision (sets 3.0.0 vs 2.12.0)
+P6  D-TS decision + profile format marker decision (sets 3.0.0 vs 2.11.0)
 P6  Rename (Phase 6.2)
 P6  Move, same volume (Phase 6.3 A)
 P6  Move, cross volume (Phase 6.3 B)
