@@ -12,5 +12,7 @@
 | [0005](decisions/ADR-0005-processing-outside-react-with-per-run-cancellation.md) | Heavy processing stays outside React, with per-run cancellation and one pause authority | Accepted |
 | [0006](decisions/ADR-0006-plain-function-backend-modules.md) | New backend modules are plain functions with injected I/O | Accepted |
 | [0007](decisions/ADR-0007-main-process-run-ownership.md) | Main process owns processing runs and session invalidation in one place | Accepted (not yet implemented) |
+| [0008](decisions/ADR-0008-persistent-library-open-from-cache.md) | Sessions open from the cache and verify the folders in the background | Accepted |
+| [0009](decisions/ADR-0009-local-cache-for-network-sources.md) | Cache databases stay local for network sources | Accepted |
 
 The roadmap ([roadmap.md › Architecture Rules](../roadmap.md#architecture-rules)) remains the source for planned modules and per-feature boundary changes. These documents record the decisions themselves and the current state of the code.

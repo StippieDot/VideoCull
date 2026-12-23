@@ -380,3 +380,49 @@
 :root[data-theme='light'] .badge-skipped {
   color: #ffffff;
 }
+
+/* Tags sit on the thumbnail so the card keeps the grid's fixed height. */
+.card-tags {
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  max-width: calc(100% - 12px);
+  display: flex;
+  gap: 4px;
+  z-index: 4;
+}
+
+.card-tag-add {
+  border: none;
+  opacity: 0;
+  cursor: pointer;
+  transition: opacity var(--transition), background var(--transition);
+}
+
+.video-card:hover .card-tag-add,
+.video-card.card-focused .card-tag-add,
+.card-tag-add:focus-visible {
+  opacity: 1;
+}
+
+.card-tag-add:hover {
+  background: var(--accent);
+  color: var(--text-on-accent);
+}
+
+.card-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 110px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.62);
+  color: #fff;
+  font-size: 10.5px;
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

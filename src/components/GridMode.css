@@ -617,6 +617,18 @@
   border: 1px solid var(--border-strong);
   box-shadow: var(--shadow-lg);
   z-index: 15;
+  flex-wrap: wrap;
+  justify-content: center;
+  width: max-content;
+  max-width: calc(100% - 24px);
+}
+
+/* On a row of its own above the actions. */
+.grid-batch-tags {
+  flex: 0 1 100%;
+  /* Its tags must not widen the bar; they scroll. */
+  width: 0;
+  min-width: 100%;
 }
 
 .grid-batch-count {

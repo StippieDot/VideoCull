@@ -38,6 +38,8 @@ import { getRangeTrackStyle } from './RangeSlider';
 import { formatSize, getFolderLabel, getFolderPath, isFolderInside, isWebSupported } from '../utils';
 import { resolveGridDragVideos, startVideoFileDrag } from '../fileDrag';
 import { matchesKeybind } from '../keybinds';
+import { tagForKey } from '../tags';
+import TagBar from './TagBar';
 import { hasBlockingKeyScope } from '../keyScope';
 import {
   ArrowDown,
@@ -65,6 +67,7 @@ import {
   buildCopyPathSuccessDetail,
   buildFolderHeaderMenu,
   buildLibraryGridVideoMenu,
+  buildTagMenu,
   RESET_EVERYTHING_HINT,
 } from './contextMenuBuilders';
 import './GridMode.css';
@@ -549,6 +552,8 @@ export default function GridMode({ onReviewFolder, onRegenerateThumbnails, onCom
   const directory = useStore((s) => s.directory);
   const directories = useStore((s) => s.directories);
   const features = useStore((s) => s.settings.features);
+  const tagsEnabled = features.tags;
+  const tagVocabulary = useStore((s) => s.settings.tags);
   const compatibilityCheckEnabled = features.compatibilityCheck;
   const isScanning = useStore((s) => s.isScanning);
   const isGenerating = useStore((s) => s.isGenerating);
@@ -1167,6 +1172,28 @@ export default function GridMode({ onReviewFolder, onRegenerateThumbnails, onCom
         return;
       }
 
+      if (settings.features.tags && matchesKeybind(event, settings.keyTag)) {
+        const targetIds = selectedIds.size > 0 ? Array.from(selectedIds) : focusedVideoId ? [focusedVideoId] : [];
+        if (targetIds.length > 0) {
+          event.preventDefault();
+          // Next to the selection's tag buttons, or the focused video.
+          store.openTagPicker(targetIds, selectedIds.size > 0
+            ? containerRef.current?.querySelector('.grid-batch-bar [data-tag-add]')
+            : document.getElementById(`grid-item-${focusedVideoId}`));
+        }
+        return;
+      }
+
+      const keyedTag = settings.features.tags ? tagForKey(event, settings.tags) : undefined;
+      if (keyedTag) {
+        const targetIds = selectedIds.size > 0 ? Array.from(selectedIds) : focusedVideoId ? [focusedVideoId] : [];
+        if (targetIds.length > 0) {
+          event.preventDefault();
+          store.toggleTag(targetIds, keyedTag.id);
+        }
+        return;
+      }
+
       if (settings.features.ratings) {
         const isDigitRating = !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey && /^[1-5]$/.test(event.key);
         const ratingStep = matchesKeybind(event, settings.keyRatingUp) ? 1 : matchesKeybind(event, settings.keyRatingDown) ? -1 : 0;
@@ -1659,8 +1686,15 @@ export default function GridMode({ onReviewFolder, onRegenerateThumbnails, onCom
       onCopyPath: () => {
         void handleCopyPath(contextMenuVideo.path);
       },
+      tagMenu: tagsEnabled ? buildTagMenu(contextMenuVideo, tagVocabulary, {
+        onToggle: (tagId) => useStore.getState().toggleTag([contextMenuVideo.id], tagId),
+        onFind: () => useStore.getState().openTagPicker([contextMenuVideo.id], document.getElementById(`grid-item-${contextMenuVideo.id}`)),
+        onManage: () => useStore.getState().setTagManagerOpen(true),
+      }) : undefined,
     });
-  }, [contextMenuVideo, handleCardPlay, handleCopyPath, onRegenerateThumbnails, resetEverything, setVideoStatusesBatch]);
+  }, [contextMenuVideo, handleCardPlay, handleCopyPath, onRegenerateThumbnails, resetEverything, setVideoStatusesBatch, tagVocabulary, tagsEnabled]);
+
+  const selectedInOrder = useMemo(() => filteredVideoIds.filter((id) => selectedIds.has(id)), [filteredVideoIds, selectedIds]);
 
   const listHeight = Math.max(
     0,
@@ -1951,6 +1985,7 @@ export default function GridMode({ onReviewFolder, onRegenerateThumbnails, onCom
 
       {selectedIds.size > 0 && (
         <div className="grid-batch-bar">
+          {tagsEnabled && <TagBar videoIds={selectedInOrder} className="grid-batch-tags" />}
           <div className="grid-batch-count">{selectedIds.size} selected</div>
           <div className="grid-batch-actions">
             {selectedIds.size === 2 && onCompareVideos && (

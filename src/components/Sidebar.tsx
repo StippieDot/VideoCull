@@ -12,6 +12,7 @@ import useRecentSessions from '../hooks/useRecentSessions';
 import { sameSessionFolders, sessionKey } from '../sessions';
 import { snapBytes, snapSeconds } from './rangeScale';
 import RangeSlider from './RangeSlider';
+import SidebarTags from './SidebarTags';
 import { formatKeybind } from '../keybinds';
 import { DEFAULT_KEYBINDS } from '../keybind-defaults';
 import { runAppCommand } from '../appCommands';
@@ -24,7 +25,7 @@ import {
   FolderOpen, Folder, FolderTree as FolderTreeIcon, RefreshCw, Play, Trash2, Filter,
   ArrowUpDown, X, Settings, ChevronDown,
   Heart, Star, AlertTriangle, Volume2, VolumeX, CopyCheck, Grid3X3, List, CircleHelp, Moon, Sun, History, FolderPlus, FolderMinus,
-  Search, SlidersHorizontal, ListChecks, PanelLeftClose, PanelLeftOpen, Library, Scissors, Layers, Clock, Check
+  Search, SlidersHorizontal, ListChecks, PanelLeftClose, PanelLeftOpen, Library, Scissors, Layers, Clock, Check, Tag
 } from 'lucide-react';
 import './Sidebar.css';
 
@@ -870,6 +871,8 @@ export default function Sidebar({
   const duplicatesEnabled = useStore((s) => s.settings.duplicates.enabled);
   const partialClipsEnabled = useStore((s) => s.settings.duplicates.partialClips !== 'off');
 
+  const hasTagFilter = useStore((s) => s.tagFilter.length > 0);
+
   const isDeleting = useStore((s) => s.isDeleting);
   const [showRecents, setShowRecents] = useState(false);
   const switcherRef = useRef<HTMLButtonElement>(null);
@@ -1064,6 +1067,22 @@ export default function Sidebar({
             >
               <FolderTreeIcon size={16} />
               {hasFolderFilter && !folderPaneOpen && <span className="sidebar-rail-dot" aria-hidden="true" />}
+            </button>
+          </>
+        )}
+
+        {features.tags && stats.total > 0 && (
+          <>
+            <div className="sidebar-rail-divider" />
+            <button
+              type="button"
+              className="sidebar-rail-btn"
+              onClick={() => useStore.getState().setTagManagerOpen(true)}
+              title="Manage tags"
+              aria-label="Manage tags"
+            >
+              <Tag size={16} />
+              {hasTagFilter && <span className="sidebar-rail-dot" aria-hidden="true" />}
             </button>
           </>
         )}
@@ -1421,6 +1440,8 @@ export default function Sidebar({
           </div>
         </section>
       )}
+
+      {features.tags && stats.total > 0 && <SidebarTags showFilter={!duplicateGroupsMode} />}
 
       {stats.total > 0 && !duplicateGroupsMode && (
         <SidebarFiltersSection

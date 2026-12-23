@@ -1,4 +1,4 @@
-import useStore, { flushPendingReviewSaves, runWithUndoAction } from '../../src/store';
+import useStore, { flushPendingReviewSaves, persistSettings, runWithUndoAction } from '../../src/store';
 import { folderKey } from '../../src/sessions';
 import type { VideoStore } from '../../src/types';
 import { makeDuplicateGroup as makeGroup, makeVideo } from '../helpers/videoFactory';
@@ -832,11 +832,93 @@ describe('useStore public behavior', () => {
     expect(settings.duplicates.comparisonMode).toBe('phash');
     expect(settings.duplicates.sampleCount).toBe(3);
     expect(settings.duplicates.ignoredDuplicatePairs).toEqual(['abcdefabcdefabcd|0011223344556677']);
-    expect(electronAPI.saveConfig).toHaveBeenCalledWith(expect.objectContaining({
-      cacheLocation: 'centralised',
-      // Left for older versions.
-      recentDirectories: ['D:\\Keep', 'D:\\Missing'],
-    }));
+    expect(electronAPI.saveConfig).toHaveBeenCalledWith(expect.objectContaining({ cacheLocation: 'centralised' }));
+    // Only changed keys are sent; main merges them, so keys left for older versions stay on disk.
+    expect(electronAPI.saveConfig.mock.calls[electronAPI.saveConfig.mock.calls.length - 1]?.[0]).not.toHaveProperty('recentDirectories');
+  });
+
+  describe('settings saves', () => {
+    test('send only changed keys, read when the write starts, so a queued save sends the newest value', async () => {
+      let releaseFirst: (ok: boolean) => void = () => {};
+      electronAPI.saveConfig.mockImplementationOnce(() => new Promise<boolean>((resolve) => { releaseFirst = resolve; }));
+      useStore.setState({ persistedSettings: { ...useStore.getState().settings } });
+
+      useStore.getState().updateSettings({ thumbsPerVideo: 4 });
+      const first = persistSettings();
+      await vi.waitFor(() => expect(electronAPI.saveConfig).toHaveBeenCalledTimes(1));
+      // Changed while the first write is still in flight: queued, and sent with the newest values.
+      useStore.getState().updateSettings({ thumbsPerVideo: 2 });
+      const second = persistSettings();
+      useStore.getState().updateSettings({ thumbsPerVideo: 9, globalMute: true });
+      const third = persistSettings();
+      releaseFirst(true);
+
+      await expect(first).resolves.toBe(true);
+      await expect(second).resolves.toBe(true);
+      await expect(third).resolves.toBe(true);
+      expect(electronAPI.saveConfig.mock.calls.map(([patch]) => patch)).toEqual([
+        { thumbsPerVideo: 4 },
+        { thumbsPerVideo: 9, globalMute: true },
+      ]);
+    });
+
+    test('a false result is reported and the keys are sent again with the next save', async () => {
+      useStore.setState({ persistedSettings: { ...useStore.getState().settings } });
+      electronAPI.saveConfig.mockResolvedValueOnce(false);
+      useStore.getState().updateSettings({ thumbsPerVideo: 2 });
+
+      await expect(persistSettings()).resolves.toBe(false);
+      await expect(useStore.getState().saveSettings()).resolves.toBeUndefined();
+      expect(electronAPI.saveConfig.mock.calls.map(([patch]) => patch)).toEqual([
+        { thumbsPerVideo: 2 },
+        { thumbsPerVideo: 2 },
+      ]);
+
+      electronAPI.saveConfig.mockResolvedValueOnce(false);
+      useStore.getState().updateSettings({ thumbsPerVideo: 1 });
+      await expect(useStore.getState().saveSettings()).rejects.toThrow('Settings could not be saved');
+    });
+  });
+
+  describe('settings saved while they are still loading', () => {
+    const onDisk = { cacheLocation: 'distributed', thumbsPerVideo: 9, recentSessions: [{ folders: ['D:\\A'], includeSubfolders: true, openedAt: 1 }] };
+
+    test('a save before the settings are read waits, so defaults never replace the values on disk', async () => {
+      let resolveConfig: (config: unknown) => void = () => {};
+      electronAPI.getConfig.mockReturnValue(new Promise((resolve) => { resolveConfig = resolve; }));
+      const loading = useStore.getState().loadSettings();
+      const save = persistSettings();
+      await Promise.resolve();
+      expect(electronAPI.saveConfig).not.toHaveBeenCalled();
+
+      resolveConfig(onDisk);
+      await Promise.all([loading, save]);
+      for (const [patch] of electronAPI.saveConfig.mock.calls) {
+        expect(patch).not.toHaveProperty('cacheLocation');
+        expect(patch).not.toHaveProperty('thumbsPerVideo');
+      }
+      expect(useStore.getState().settings.cacheLocation).toBe('distributed');
+    });
+
+    test('a change made while the recent folders are checked is kept and sends no defaults', async () => {
+      let answer: (result: { valid: boolean; isDirectory: boolean }) => void = () => {};
+      electronAPI.getConfig.mockResolvedValue(onDisk);
+      electronAPI.validateDroppedPath.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+      const loading = useStore.getState().loadSettings();
+      await vi.waitFor(() => expect(electronAPI.validateDroppedPath).toHaveBeenCalled());
+
+      useStore.getState().updateSettings({ globalMute: true });
+      await persistSettings();
+      const patch = electronAPI.saveConfig.mock.calls[0][0];
+      expect(patch).toHaveProperty('globalMute', true);
+      expect(patch).not.toHaveProperty('cacheLocation');
+      expect(patch).not.toHaveProperty('thumbsPerVideo');
+      expect(patch).not.toHaveProperty('recentSessions');
+
+      answer({ valid: true, isDirectory: true });
+      await loading;
+      expect(useStore.getState().settings).toMatchObject({ ...onDisk, globalMute: true });
+    });
   });
 
   describe('saved sessions', () => {
@@ -851,7 +933,7 @@ describe('useStore public behavior', () => {
       const { settings } = useStore.getState();
       expect(settings.lastSession).toBeNull();
       expect(settings.recentSessions.map((recent) => recent.folders)).toEqual([[A]]);
-      expect(electronAPI.saveConfig).toHaveBeenLastCalledWith(expect.objectContaining({ lastSession: null }));
+      await vi.waitFor(() => expect(electronAPI.saveConfig).toHaveBeenLastCalledWith(expect.objectContaining({ lastSession: null })));
     });
 
     test('changing the subfolder choice updates the open session', async () => {

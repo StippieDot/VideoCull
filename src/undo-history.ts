@@ -3,7 +3,7 @@ import type { UndoEntry, Video, VideoReviewChanges, VideoStatus } from './types'
 export type ReviewEdit = { videoId: string; values: VideoReviewChanges };
 type ReviewField = keyof VideoReviewChanges;
 
-const REVIEW_FIELDS: ReviewField[] = ['status', 'rating', 'favorite', 'bookmarks'];
+const REVIEW_FIELDS: ReviewField[] = ['status', 'rating', 'favorite', 'bookmarks', 'tags'];
 
 export const STATUS_LABELS: Record<VideoStatus, string> = {
   keep: 'Keep',
@@ -16,13 +16,18 @@ export function reviewFieldsOf(values: VideoReviewChanges): ReviewField[] {
   return REVIEW_FIELDS.filter((field) => field in values);
 }
 
-/** The video's current value; a video without bookmarks has an empty list, so undo restores one. */
+/** The video's current value; a video without bookmarks or tags has an empty list, so undo restores one. */
 function currentValue(video: Video, field: ReviewField) {
-  return field === 'bookmarks' ? video.bookmarks ?? [] : video[field];
+  if (field === 'bookmarks') return video.bookmarks ?? [];
+  if (field === 'tags') return video.tags ?? [];
+  return video[field];
 }
 
+// Tags compare by ID: the same tags under a newer name or colour are no change.
+const comparable = (item: unknown) => (item && typeof item === 'object' && 'id' in item ? (item as { id: unknown }).id : item);
+
 function sameValue(a: unknown, b: unknown): boolean {
-  if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.every((item, index) => item === b[index]);
+  if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.every((item, index) => comparable(item) === comparable(b[index]));
   return a === b;
 }
 

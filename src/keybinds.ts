@@ -31,7 +31,7 @@ export type KeybindSettingKey =
   | 'keyNextUndecided'
   | 'keySeekBack' | 'keySeekForward' | 'keySpeedDown' | 'keySpeedUp'
   | 'keyBookmark' | 'keyFavorite' | 'keyRatingUp' | 'keyRatingDown' | 'keyShowHelp'
-  | 'keyGlobalMute' | 'keyToggleTheme' | 'keySearch';
+  | 'keyGlobalMute' | 'keyToggleTheme' | 'keySearch' | 'keyTag';
 
 export const ALL_SHORTCUTS: ShortcutDef[] = [
   { id: 'keyPrevVideo',          description: 'Previous video',            group: 'Review mode', section: 'Navigation', context: 'not-playing' },
@@ -45,6 +45,7 @@ export const ALL_SHORTCUTS: ShortcutDef[] = [
   { id: 'keyFavorite',           description: 'Toggle favorite',           group: 'Review mode', section: 'Decisions' },
   { id: 'keyRatingUp',           description: 'Raise rating by one star',  group: 'Review mode', section: 'Decisions' },
   { id: 'keyRatingDown',         description: 'Lower rating by one star',  group: 'Review mode', section: 'Decisions' },
+  { id: 'keyTag',                description: 'Find or create a tag',      group: 'Review mode', section: 'Decisions' },
   { id: 'keyPlay',               description: 'Play / Pause',              group: 'Review mode', section: 'Playback' },
   { id: 'keyEnterPlay',          description: 'Play / Back to thumbnails', group: 'Review mode', section: 'Playback' },
   { id: 'keyExternalPlayer',     description: 'Open in external player',   group: 'Review mode', section: 'Playback' },
@@ -74,6 +75,7 @@ const ALT = altKeyName();
 
 export const FIXED_SHORTCUTS: FixedShortcut[] = [
   { keys: ['Esc'], description: 'Stop playing / Exit review', group: 'Review mode', section: 'Playback' },
+  { keys: ['Shift+1-9'], description: 'Add or remove one of the first nine tags', group: 'Review mode', section: 'Decisions' },
   { keys: ['J', 'L'], description: 'Back / forward {seek}s', group: 'Review mode', section: 'While playing', playerKey: true },
   { keys: ['0-9'], description: 'Jump to 0-90% of the video', group: 'Review mode', section: 'While playing', playerKey: true },
   { keys: ['Home', 'End'], description: 'Jump to start / end', group: 'Review mode', section: 'While playing', playerKey: true },

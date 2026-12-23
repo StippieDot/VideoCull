@@ -4,26 +4,20 @@ This file tracks issues and product improvements that are still relevant in the 
 
 ## High
 
-### 1. Background media analysis can exhaust source-storage capacity
+### 1. Background media analysis is not tuned to measured storage speed
 
-- Automatic processing concurrency currently considers CPU count and free memory, but not source-storage throughput, seek latency, or contention.
-- The same limit is used for metadata probes, thumbnail extraction, and duplicate fingerprint extraction. On a 12-thread test system, Auto selected 15 simultaneous readers.
-- Thumbnail and duplicate fingerprint work perform repeated seeks. This is particularly disruptive on hard drives, network shares, and virtual or SFTP-mounted drives.
-- Playback became slow both inside VideoCull and in an independent VLC process while VideoCull was processing files. This confirms system-wide storage contention rather than a problem confined to the built-in player.
-- Mounted remote storage may report itself as a fixed NTFS drive, so drive-type classification alone is not reliable.
-- Manual duplicate detection is blocked during metadata processing, but it can still overlap thumbnail generation and create a second I/O-heavy worker pool.
+- Thumbnails, metadata, fingerprints, full hashing and sound reading share one limit through `electron/processing-scheduler.js`. On Windows a hard disk gets a cap of 2, and new work on a drive waits while VideoCull plays from it.
+- The hard-disk cap is a guess: no internal or USB hard disk has been measured.
+- Mounted remote storage has no cap. Drive-type classification alone is not reliable there, because a mount may report itself as a fixed NTFS drive. On a measured Google Drive mount parallel work scaled well, so one fixed cap for remote storage would be wrong too (ADR-0009).
+- macOS and Linux disks are not classified, so hard disks there have no cap.
+- Picture checks for partial clips keep their own count outside the scheduler.
+- VideoCull cannot see playback in another player, so processing can still slow that down. The manual processing pause is the fallback.
 
 Proposed direction:
 
-- Keep CPU and memory limits as an upper bound, then apply a per-source I/O limit.
-- Start conservatively for an unmeasured source and adapt using bounded measurements of real read/seek behavior. Do not derive concurrency from one sequential speed test alone.
-- Select a limit below the observed saturation point so foreground playback retains headroom.
-- Coordinate all disk-reading pipelines so thumbnail and duplicate workers cannot independently exceed the shared source limit.
-- Reduce or pause background admission automatically while VideoCull is playing, buffering, or seeking.
-- Optionally reduce the shared budget while the window is minimized or in the background. This lowers resource use, heat, and fan noise at the cost of longer processing time.
-- Keep explicit numeric concurrency as an expert override and describe the setting as applying to media analysis, not only thumbnail FFmpeg processes.
-
-An adaptive limit can provide best-effort headroom, but it cannot guarantee smooth playback in external players because VideoCull cannot observe their bitrate or buffering state. The manual processing pause provides a reliable fallback when foreground playback needs the source storage.
+- Measure an internal and a USB hard disk and set the cap from the result.
+- Only if fixed caps prove insufficient: adapt per source from bounded measurements of real read and seek behavior, not from one sequential speed test.
+- Optionally reduce the shared limit while the window is minimized or in the background. This lowers resource use, heat, and fan noise at the cost of longer processing time.
 
 ### 31. Duplicate detection and Partial Clips silently exit with no matches on large cloud-mounted sessions
 

@@ -100,6 +100,7 @@ function mergeScannedVideoWithCache(video, cached) {
       thumbnails: [],
       metadataDate: null,
       bookmarks: [],
+      tags: [],
       rating: 0,
       favorite: false,
       compatible: detectCompatibility(null, null, video.path),
@@ -127,6 +128,7 @@ function mergeScannedVideoWithCache(video, cached) {
     duplicateHash: cached.duplicateHash || video.duplicateHash,
     metadataDate: cached.metadataDate ?? null,
     bookmarks: cached.bookmarks,
+    tags: cached.tags ?? [],
     rating: cached.rating ?? 0,
     favorite: Boolean(cached.favorite),
     videoCodec: cached.videoCodec ?? null,
@@ -272,9 +274,28 @@ async function filterValidCacheSaveVideos({
   return safeVideos;
 }
 
+const MAX_TAGS_PER_VIDEO = 200;
+const TAG_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
+const TAG_COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/;
+
+/** A video's tags as sent by the renderer: `{ id, name, color }` definitions, or null when malformed. */
+function normalizeTagList(value) {
+  if (!Array.isArray(value) || value.length > MAX_TAGS_PER_VIDEO) return null;
+  const byId = new Map();
+  for (const tag of value) {
+    if (!tag || typeof tag !== 'object') return null;
+    const name = typeof tag.name === 'string' ? tag.name.trim() : '';
+    // Checked as strings first: a pattern test turns undefined into the valid-looking id "undefined".
+    if (typeof tag.id !== 'string' || typeof tag.color !== 'string') return null;
+    if (!TAG_ID_PATTERN.test(tag.id) || !name || name.length > 100 || !TAG_COLOR_PATTERN.test(tag.color)) return null;
+    byId.set(tag.id, { id: tag.id, name, color: tag.color });
+  }
+  return Array.from(byId.values());
+}
+
 function normalizeReviewStateChanges(changes) {
   if (!changes || typeof changes !== 'object' || Array.isArray(changes)) return null;
-  const allowed = new Set(['status', 'rating', 'favorite', 'bookmarks']);
+  const allowed = new Set(['status', 'rating', 'favorite', 'bookmarks', 'tags']);
   const keys = Object.keys(changes);
   if (keys.length === 0 || keys.some((key) => !allowed.has(key))) return null;
 
@@ -295,6 +316,11 @@ function normalizeReviewStateChanges(changes) {
     if (!Array.isArray(changes.bookmarks) || changes.bookmarks.length > 10000) return null;
     if (changes.bookmarks.some((value) => !Number.isFinite(value) || value < 0)) return null;
     normalized.bookmarks = [...changes.bookmarks];
+  }
+  if (Object.hasOwn(changes, 'tags')) {
+    const tags = normalizeTagList(changes.tags);
+    if (!tags) return null;
+    normalized.tags = tags;
   }
   return normalized;
 }
@@ -778,6 +804,7 @@ module.exports = {
   mergeScannedVideoWithCache,
   normalizeReportRoots,
   normalizeReviewStateChanges,
+  normalizeTagList,
   removeEmptyDeletedVideoFolders,
   resolveRealPath,
   resolveRealPathViaLinks,

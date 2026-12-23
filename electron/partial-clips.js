@@ -8,6 +8,7 @@ const path = require('path');
 const { Worker } = require('worker_threads');
 const mediaProcess = require('./media-process');
 const { processingPause } = require('./processing-pause');
+const { processingScheduler } = require('./processing-scheduler');
 const duplicates = require('./duplicates');
 const {
   AUDIO_FINGERPRINT_KEY,
@@ -161,14 +162,21 @@ async function readSound(videos, settings, run, sendProgress, maxConcurrency, ex
 
   if (missing.length > 0) progress(sendProgress, 'Reading sound', 0, missing.length);
   let current = 0;
-  let next = 0;
-  const laneCount = Math.max(1, Math.min(Math.floor(maxConcurrency) || 1, missing.length));
-  const lanes = Array.from({ length: missing.length > 0 ? laneCount : 0 }, () => createSoundLane());
+  // A lane is a worker that turns sound into words; one per running item, reused for the next.
+  const lanes = [];
+  const idleLanes = [];
   try {
-    await Promise.all(lanes.map(async (lane) => {
-      while (next < missing.length) {
+    await processingScheduler.runQueue(missing, {
+      getPath: (video) => video.path,
+      isCancelled: () => Boolean(run?.cancelled),
+      cap: maxConcurrency,
+      work: async (video) => {
         await duplicates.waitForDuplicateProcessing(run);
-        const video = missing[next++];
+        let lane = idleLanes.pop();
+        if (!lane) {
+          lane = createSoundLane();
+          lanes.push(lane);
+        }
         let entry = null;
         try {
           const { words, state } = await fingerprintSound(lane, video, run, executionOptions);
@@ -178,6 +186,8 @@ async function readSound(videos, settings, run, sendProgress, maxConcurrency, ex
           // A slow drive is not stored, so the video is read again next time; FFmpeg finding no audio
           // track is a property of the file.
           if (err?.code !== 'ETIMEDOUT') entry = { state: isNoAudioError(err) ? 'noAudio' : 'failed', words: null };
+        } finally {
+          idleLanes.push(lane);
         }
         if (entry) {
           try {
@@ -189,8 +199,9 @@ async function readSound(videos, settings, run, sendProgress, maxConcurrency, ex
         }
         current++;
         progress(sendProgress, 'Reading sound', current, missing.length);
-      }
-    }));
+      },
+    });
+    duplicates.assertNotCancelled(run);
   } finally {
     for (const lane of lanes) lane.close();
   }
@@ -397,6 +408,8 @@ async function checkRelations(found, byId, settings, run, sendProgress, maxConcu
     ? Math.max(15000, settings.checkpointIntervalMinutes * 60 * 1000)
     : Number.POSITIVE_INFINITY;
   let lastCheckpoint = Date.now();
+  // shortcut: a pair reads two files that can be on two devices, so these lanes keep their own count instead
+  // of one scheduler slot; give the scheduler multi-device items if picture checks turn out to crowd a disk.
   const laneCount = Math.max(1, Math.min(Math.floor(maxConcurrency) || 1, found.length));
   try {
     await Promise.all(Array.from({ length: found.length > 0 ? laneCount : 0 }, async () => {

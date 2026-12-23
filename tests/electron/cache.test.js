@@ -1168,3 +1168,43 @@ test('loadDuplicateFolderStateBatch and loadAudioFingerprintsBatch read closed D
     await fs.rm(tempRoot, { recursive: true, force: true });
   }
 });
+
+test('tags are saved with review changes, loaded with the video, and only touched by a full record when it may', async (t) => {
+  const setup = await openTempCacheDb(t);
+  if (!setup) return;
+  const { tempRoot, folderPath, db } = setup;
+  const red = { id: 'tag-red', name: 'Red', color: '#ff0000' };
+  const blue = { id: 'tag-blue', name: 'Blue', color: '#0000ff' };
+  const tagsOf = (id) => cache.loadCacheVideos(db, [id])[0].tags;
+
+  try {
+    const video = buildCachedVideo('a', path.join(folderPath, 'a.mp4'), { status: 'pending' });
+    cache.saveCache(db, [video]);
+    assert.deepEqual(tagsOf('a'), []);
+
+    cache.updateVideoReviewStateBatch(db, [{ id: 'a', changes: { tags: [red, blue] } }]);
+    assert.deepEqual(tagsOf('a'), [blue, red]);
+
+    // The vocabulary's name wins when the tags are saved again; an unused definition is dropped.
+    cache.updateVideoReviewStateBatch(db, [{ id: 'a', changes: { tags: [{ ...red, name: 'Crimson' }] } }]);
+    assert.deepEqual(tagsOf('a'), [{ ...red, name: 'Crimson' }]);
+    assert.deepEqual(db.prepare('SELECT id FROM tags').all(), [{ id: 'tag-red' }]);
+
+    // A stale full record leaves the tags alone; a changed file starts without tags.
+    cache.saveCache(db, [{ ...video, tags: [] }]);
+    assert.equal(tagsOf('a').length, 1);
+    cache.saveCache(db, [{ ...video, date: (video.date ?? 0) + 1, tags: [] }]);
+    assert.deepEqual(tagsOf('a'), []);
+
+    // A row new to this DB (moved in from another folder's cache) brings its tags.
+    cache.saveCache(db, [{ ...buildCachedVideo('b', path.join(folderPath, 'b.mp4')), tags: [blue] }]);
+    assert.deepEqual(tagsOf('b'), [blue]);
+
+    // Removing the video removes its tags.
+    cache.deleteVideosByIds(db, ['b']);
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM video_tags').get().n, 0);
+  } finally {
+    cache.closeDb();
+    await fs.rm(tempRoot, { recursive: true, force: true });
+  }
+});

@@ -1,4 +1,5 @@
-import type { DuplicateGroup, Video } from '../types';
+import type { DuplicateGroup, TagDefinition, Video } from '../types';
+import { countTags, quickTags } from '../tags';
 import type { ContextMenuItem } from './ContextMenu';
 import { fileManagerName } from '../utils';
 
@@ -11,6 +12,23 @@ function separator(key: string): ContextMenuItem {
   return { type: 'separator', key };
 }
 
+/** The tags with a key and the video's own, ticked when it carries them. */
+export function buildTagMenu(video: Video, vocabulary: TagDefinition[], actions: {
+  onToggle: (tagId: string) => void;
+  onFind: Action;
+  onManage: Action;
+}): ContextMenuItem[] {
+  const own = countTags([video]);
+  return [
+    ...quickTags(vocabulary, own).map((tag) => ({
+      key: tag.id, label: tag.name, checked: own.has(tag.id), onSelect: () => actions.onToggle(tag.id),
+    })),
+    separator('sep-tag-actions'),
+    { key: 'find-tag', label: 'Find or create a tag…', onSelect: actions.onFind },
+    { key: 'manage-tags', label: 'Manage tags…', onSelect: actions.onManage },
+  ];
+}
+
 export function buildLibraryGridVideoMenu(actions: {
   onPlay: Action;
   onOpenExternal: Action;
@@ -19,12 +37,15 @@ export function buildLibraryGridVideoMenu(actions: {
   onResetEverything: Action;
   onRegenerateThumbnails: Action;
   onCopyPath: Action;
+  /** Left out while tags are turned off. */
+  tagMenu?: ContextMenuItem[];
 }): ContextMenuItem[] {
   return [
     { key: 'play', label: 'Play', onSelect: actions.onPlay },
     { key: 'external', label: 'Open in external player', onSelect: actions.onOpenExternal },
     { key: 'reveal', label: `Reveal in ${fileManagerName()}`, onSelect: actions.onReveal },
     separator('sep-top'),
+    ...(actions.tagMenu ? [{ key: 'tags', label: 'Tags', submenu: actions.tagMenu }, separator('sep-tags')] : []),
     { key: 'reset', label: 'Reset status', title: 'Sets the status to Pending', onSelect: actions.onResetPending, tone: 'secondary' },
     { key: 'reset-everything', label: 'Reset everything', title: RESET_EVERYTHING_HINT, onSelect: actions.onResetEverything, tone: 'danger' },
     { key: 'thumbs', label: 'Regenerate thumbnails and metadata', onSelect: actions.onRegenerateThumbnails },

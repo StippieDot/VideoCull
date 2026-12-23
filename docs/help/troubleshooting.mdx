@@ -107,4 +107,18 @@ Most issues are either stale thumbnails, incomplete metadata, or media compatibi
   <Accordion title="Bookmarks or decisions look missing after an update">
     Rescan the folder first so any cache migration can complete. If the data is still missing after that, file a report on [GitHub](https://github.com/StippieDot/VideoCull/issues).
   </Accordion>
+
+  <Accordion title="VideoCull says its settings could not be read">
+    The settings file was damaged, for example by a crash or a full disk. VideoCull asks what to do before it opens any folder, and keeps a copy of the unreadable file as `settings.corrupt-<time>.json` in its settings folder:
+
+    - **Restore last good settings** brings back the settings from the last successful save.
+    - **Start with defaults** starts with default settings. The last good settings, if there are any, are kept as `settings.before-reset-<time>.json`.
+    - **Quit**, or closing the window, changes nothing. VideoCull asks again the next time you start it.
+
+    Review decisions, ratings and bookmarks are stored in the folder caches, so neither choice loses them.
+  </Accordion>
+
+  <Accordion title="A &quot;Settings not saved&quot; message appears">
+    VideoCull could not write its settings file, usually because the disk is full or the profile folder is read-only. The change stays active until you close VideoCull and is saved again with the next settings change. Free some space or fix the folder's permissions.
+  </Accordion>
 </AccordionGroup>

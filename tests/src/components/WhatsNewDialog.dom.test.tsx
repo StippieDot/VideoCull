@@ -273,7 +273,9 @@ describe('WhatsNewDialog', () => {
     await user.click(screen.getByRole('radio', { name: 'Shift-click' }));
     await user.click(screen.getByRole('radio', { name: '30 s' }));
 
-    expect(saveConfig).toHaveBeenLastCalledWith(expect.objectContaining({ selectionGesture: 'shift', singleThumbnailBelowSecs: 30 }));
+    // Each save sends only the keys it changed.
+    await vi.waitFor(() => expect(Object.assign({}, ...saveConfig.mock.calls.map(([patch]) => patch)))
+      .toMatchObject({ selectionGesture: 'shift', singleThumbnailBelowSecs: 30 }));
     expect(onClose).not.toHaveBeenCalled();
   });
 

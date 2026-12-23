@@ -82,9 +82,10 @@ Browse your videos as multi-frame thumbnail cards in **Grid view** or switch to 
 - **Workspace switcher and collapsible sidebar**: switch between **Library**, **Duplicates**, and **Clips** with live counts, or collapse the sidebar to a compact icon rail
 - **Docked Folder Explorer**: browse a searchable tree of subfolders and roots with counts and sizes, filter to any folder or root-only files, and act on folders from the context menu
 - **Top-bar sorting, grouping, and sizing**: sort videos (name, size, duration, date, rating, resolution, or FPS, plus status, codec, bitrate, type, and folder in List view), group by subfolder, sort folders by name, size, or **Unreviewed** count, and adjust card size (`Ctrl++` / `Ctrl+-`) or visible columns
-- **Search and filter**: search by filename or path (`Ctrl+F`) and filter by exact status, resolution (`4K+`, `1440p`, `1080p`, `720p`, `SD`), minimum rating, favorites, compatibility, duplicates, file size, and duration
+- **Search and filter**: search by filename or path (`Ctrl+F`) and filter by exact status, resolution (`4K+`, `1440p`, `1080p`, `720p`, `SD`), minimum rating, favorites, tags, compatibility, duplicates, file size, and duration
 - **Keyboard triage**: navigate cards or rows with arrow keys, `Home`, and `End`, open Review with `Enter` (`Ctrl+Enter` externally), and mark focused or selected videos directly with Keep, Delete, Skip, Reset, favorite, and rating shortcuts
 - Codec, resolution, FPS, favorite, rating, and compatibility badges
+- **Tags**: your own coloured labels on videos added with a click or `Shift+1`-`Shift+9` in the grid, on a selection or in Review, and usable as a filter
 - Drag across cards or `Shift`-click to select ranges for batch actions, with Keep, Delete, Skip, Reset, Clear, **Compare 2** (for 2 selected videos), and Regenerate Thumbnails and Metadata
 - Mark all the short videos in the current view for deletion at once, from the Actions menu or the small button beside the Duration filter, with a preview and one Undo
 - Right-click quick actions for videos and folders, including reveal/copy-path, status changes, and thumbnail regeneration
@@ -147,7 +148,8 @@ Frames are compared at matching points in each file, so duplicate groups do not 
 - **Short videos**: videos under a length you choose (10 seconds by default) get a single thumbnail
 - **Play from a frame**: `Ctrl`/`Cmd`+click a frame in the grid, or click one in Review, to start playback at that moment
 - **Intro skip**: first frame offset by a configurable delay to avoid black fades (default: 3s)
-- **Parallel processing**: RAM and CPU-aware auto-detect, or set manually up to 32 processes
+- **Fewer black frames**: a frame that comes out almost black is replaced by a clearly brighter moment from the same part of the video, when there is one
+- **Parallel processing**: RAM and CPU-aware auto-detect, or set manually up to 32 processes, shared by every processing job, with a lower limit per hard disk on Windows and priority for playback
 - **Cached**: already-processed videos are skipped on rescan when their thumbnail set is complete
 - **Hardware acceleration**: optional GPU decoding (beta)
 - **Queued runs and unattended completion**: duplicate, partial clip, and larger thumbnail runs can wait in a queue behind active work (manageable from the title bar status popover), the PC stays awake while VideoCull processes, and **Actions › When Processing Finishes** waits for the queue before sleeping or shutting down
@@ -192,6 +194,8 @@ On macOS, use `Cmd` where these tables say `Ctrl`.
 | `Arrow keys` / `Home` / `End` | Move focus in Library Grid or List view |
 | `Enter` / `Ctrl + Enter` | Open focused video in Review / external player |
 | `K` / `D` / `S` / `R` / `V` / `=` / `-` | Mark focused or selected videos directly in Library |
+| `T` | Find or create a tag for focused or selected videos |
+| `Shift+1`-`Shift+9` | Add or remove one of your first nine tags |
 
 ### Review Mode
 
@@ -202,6 +206,8 @@ On macOS, use `Cmd` where these tables say `Ctrl`.
 | `S` | Skip |
 | `Z` | Undo |
 | `V` | Toggle favorite |
+| `T` | Find or create a tag |
+| `Shift+1`-`Shift+9` | Add or remove one of your first nine tags |
 | `=` / `-` | Raise / lower the rating by one star |
 | `Space` | Play / pause |
 | `Left` / `Right` | Previous / next video, or scrub by the skip length (5s by default) while playing |
@@ -251,7 +257,7 @@ Review shortcuts are customizable in Settings.
 | Auto-clean stale cache after scan | On / Off | Off |
 | Remove empty folders after deleting videos | On / Off | Off |
 | Auto updates | On / Off | On |
-| Feature toggles | Ratings, favorites | On |
+| Feature toggles | Ratings, favorites, tags | On |
 | Keyboard shortcuts | Any key or combination | K / D / S / Z / Space |
 
 Settings also includes a search box at the top to filter options and keyboard shortcuts across every tab, and Duplicate detection has its own tab with options for comparison method, similarity threshold, sample count, scope, keeper priority, ignored matches, sampling windows, and retry behavior.

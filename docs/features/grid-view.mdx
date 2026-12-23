@@ -32,6 +32,7 @@ All active filters combine. For example, **Pending**, **Favorites**, **2+ stars*
 | Folder | Restricts the Library to one parent folder. Folder Explorer, title bar path actions, and folder-header actions can set this filter. |
 | Resolution | Filters by resolution tier (`4K+`, `1440p`, `1080p`, `720p`, or `SD`). Only tiers present in the session are shown. |
 | Favorites | Shows only videos with the favorite heart enabled. |
+| Tags | Shows only videos carrying every tag you select, or only videos without tags with **Untagged**. The counts are for the open folders. This section has its own place above the filters. |
 | Rating | Cumulative: selecting 3 stars means 3 stars or higher. Clear the stars to include unrated videos again. |
 | Incompatible | Shows videos that should use an external player. This appears when incompatible files exist. |
 | Duplicates | Shows videos assigned to a duplicate group by the most recent duplicate run. |
@@ -62,6 +63,7 @@ In both Grid view and List view, you can work through items without leaving the 
 
 - Move focus between cards or rows with the arrow keys, `Home`, and `End`.
 - Press `Enter` to open the focused video in Review, or `Ctrl+Enter` to open it in your external player.
+- Press `Shift+1` to `Shift+9` to add or remove one of your first nine tags on the focused video or the current selection, or `T` to find or create a tag.
 - Press your Keep (`K`), Delete (`D`), Skip (`S`), Reset (`R`), favorite (`V`), or rating (`=` / `-`) shortcuts to mark the focused video or the current batch selection directly, and press `Ctrl+Z` to undo.
 - Press `Esc` to clear an active search, exit batch selection, or clear item focus.
 
@@ -77,6 +79,23 @@ Cards show the filename, file size, duration, thumbnail strip, and Keep/Delete c
 - Hold `Ctrl` while clicking play to use the external player. Files marked incompatible use the external player automatically.
 
 Returning from Review restores the grid scroll position, so opening one card does not lose your place.
+
+## Tag videos
+
+Tags are your own labels, such as a place, a person or a project, each with a colour. Create your first one with the **+** in the **Tags** section of the sidebar. Then tag videos where you see them:
+
+- **One video**: hover its card and click **+** on the thumbnail, or right-click it and choose **Tags**.
+- **A selection**: click a tag in the batch bar. A dash marks a tag that only some of the videos carry; clicking it adds it to all of them.
+- **In Review**: click a tag in the bar under the video. The video keeps playing and Review stays on it.
+- **With the keyboard**: `Shift+1` to `Shift+9` add or remove your first nine tags. `T` opens a field where you type part of a name and press `Enter`; a name that does not exist yet can be created there.
+
+Tagging several videos is one undoable step.
+
+Cards show up to two tags on the thumbnail, with a count for the rest; hover to see them all. The **Tags** section in the sidebar filters the Library to videos that carry every tag you select, and **Untagged** shows what is left to tag.
+
+Click the sliders button next to **+** in that section, or at the end of a tag bar, to open **Manage tags**. There you create, rename, recolour, merge and delete tags, and drag them into order. The order decides which nine tags are always shown while tagging and which number each one gets. Merging replaces a tag with another one, and deleting removes it from every video. Both also apply to folders that are not open now, the next time they are opened, and cannot be undone.
+
+Tags are stored in each folder's cache next to the review decisions, so they survive rescans. **Reset status** and **Reset everything** leave tags alone. When a folder carries tags that are not in your list, for example from another profile or computer, VideoCull asks whether to restore them. A restored tag whose name is already used is added with a number, and you can merge the two.
 
 ![VideoCull grid with videos marked Keep, Delete, and Skip alongside pending items](/screenshots/grid-decisions-dark.webp)
 
@@ -114,6 +133,7 @@ Changing filters removes selected videos that are no longer visible. Press `Esc`
 | Reset status | Returns every selected video to Pending. Ratings, favorites, and bookmarks remain unchanged. |
 | Reset everything | Returns every selected video to Pending and clears its bookmarks, and its rating and favorite while those features are shown. Also in the right-click menu of a card and of a folder header. |
 | Thumbs | Regenerates thumbnails (the old frames stay until the new ones are saved) and reads the file metadata again for the selected videos. Batches of 10 or fewer videos run immediately; larger runs started while another long job or folder check is active prompt to queue behind it (or run immediately during folder checks). |
+| Tag buttons | Add or remove a tag on the selected videos. A tag that only some of them carry shows a dash; choosing it adds it to all of them. **+ Tag** finds or creates a tag. |
 | Compare 2 | Shown when exactly two videos are selected. Opens both videos side by side in [Compare view](/features/compare-view). |
 | Clear | Clears selection only. It does not alter videos. |
 

@@ -5,6 +5,7 @@ const { Worker } = require('worker_threads');
 const mediaProcess = require('./media-process');
 const { createDuplicateSessionCache } = require('./duplicate-session-cache');
 const { processingPause } = require('./processing-pause');
+const { processingScheduler } = require('./processing-scheduler');
 const {
   normalizeDuplicateSettings,
   getDuplicateFingerprintKey,
@@ -84,6 +85,7 @@ function createDuplicateRun() {
     cancel() {
       mediaProcess.cancelRun(this);
       processingPause.wake();
+      processingScheduler.wake();
       if (this.worker) {
         try { this.worker.terminate(); } catch { /* ignore */ }
       }
@@ -138,16 +140,6 @@ function createMainThreadYield(budgetMs = 8, now = () => performance.now()) {
     if (now() - last < budgetMs) return;
     await new Promise((resolve) => setImmediate(resolve));
     last = now();
-  };
-}
-
-function createQueueCursor(items) {
-  let index = 0;
-  return () => {
-    if (index >= items.length) return null;
-    const item = items[index];
-    index += 1;
-    return item;
   };
 }
 
@@ -231,7 +223,18 @@ async function quickSignature(video) {
   return hash.digest('hex');
 }
 
-async function fullFileHash(video, run) {
+/** Reads a video in a slot of the shared scheduler, so hashing keeps to the same caps as other processing. */
+async function withProcessingSlot(video, run, read) {
+  const release = await processingScheduler.acquire(video.path, () => Boolean(run?.cancelled));
+  if (!release) throw new DuplicateCancelledError();
+  try {
+    return await read();
+  } finally {
+    release();
+  }
+}
+
+async function hashWholeFile(video, run) {
   const hash = crypto.createHash('sha256');
   const handle = await fs.open(video.path, 'r');
   const buffer = Buffer.alloc(4 * ONE_MIB);
@@ -384,7 +387,7 @@ async function findExactGroups(videos, duplicateState, settings, run, sendProgre
       for (const video of durationGroup) {
         await waitForDuplicateProcessing(run);
         const cached = signatureById.get(video.id);
-        const quick = cached?.file_signature_quick || await runDuplicateActivity(run, () => quickSignature(video));
+        const quick = cached?.file_signature_quick || await withProcessingSlot(video, run, () => runDuplicateActivity(run, () => quickSignature(video)));
         if (cached?.file_signature_quick) quickCacheHits++;
         if (!cached?.file_signature_quick) {
           assertNotCancelled(run);
@@ -401,7 +404,7 @@ async function findExactGroups(videos, duplicateState, settings, run, sendProgre
         const fullRows = [];
         for (const row of quickGroup) {
           await waitForDuplicateProcessing(run);
-          const full = row.cachedFull || await fullFileHash(row.video, run);
+          const full = row.cachedFull || await withProcessingSlot(row.video, run, () => hashWholeFile(row.video, run));
           if (row.cachedFull) fullCacheHits++;
           if (!row.cachedFull) {
             assertNotCancelled(run);
@@ -703,16 +706,14 @@ async function backfillFingerprints(videos, duplicateState, settings, run, sendP
     ? Math.max(15000, settings.checkpointIntervalMinutes * 60 * 1000)
     : Number.POSITIVE_INFINITY;
   let lastCheckpoint = Date.now();
-  const queue = [...missing];
-  const takeNextVideo = createQueueCursor(queue);
-  const workerCount = Math.max(1, Math.min(Math.floor(maxConcurrency) || 1, queue.length || 1));
-  duplicateLog('Fingerprint workers starting', { workers: workerCount });
+  duplicateLog('Fingerprint workers starting', { cap: maxConcurrency });
 
-  const workers = Array.from({ length: workerCount }, async () => {
-    while (true) {
+  await processingScheduler.runQueue(missing, {
+    getPath: (video) => video.path,
+    isCancelled: () => Boolean(run?.cancelled),
+    cap: maxConcurrency,
+    work: async (video) => {
       await waitForDuplicateProcessing(run);
-      const video = takeNextVideo();
-      if (!video) break;
       try {
         const fingerprints = await buildFingerprintsForVideo(video, settings, run, executionOptions);
         assertNotCancelled(run);
@@ -772,10 +773,10 @@ async function backfillFingerprints(videos, duplicateState, settings, run, sendP
         lastCheckpoint = Date.now();
         duplicateLog('Fingerprint checkpoint reached', { processed: current });
       }
-    }
+    },
   });
-
-  await Promise.all(workers);
+  // A cancel between items drops the rest of the queue without an error; callers expect the error.
+  assertNotCancelled(run);
   duplicateLog('Fingerprint backfill complete', {
     processed: current,
     saved,
@@ -801,15 +802,14 @@ async function loadBursts(videos, burstKey, kind, settings, cacheAccess, cacheOp
 
 async function extractBursts(videos, rowsByVideo, bursts, burstKey, kind, run, sendProgress, maxConcurrency, executionOptions, cacheAccess, cacheOptions) {
   progress(sendProgress, 'Verifying matches', { current: 0, total: videos.length });
-  const takeNextVideo = createQueueCursor(videos);
   let current = 0;
   let failed = 0;
-  const workerCount = Math.max(1, Math.min(Math.floor(maxConcurrency) || 1, videos.length || 1));
-  await Promise.all(Array.from({ length: workerCount }, async () => {
-    while (true) {
+  await processingScheduler.runQueue(videos, {
+    getPath: (video) => video.path,
+    isCancelled: () => Boolean(run?.cancelled),
+    cap: maxConcurrency,
+    work: async (video) => {
       await waitForDuplicateProcessing(run);
-      const video = takeNextVideo();
-      if (!video) break;
       const folderPath = path.dirname(video.path);
       try {
         const framesJson = await buildBurstForVideo(video, rowsByVideo.get(video.id) ?? [], run, executionOptions, kind);
@@ -835,8 +835,9 @@ async function extractBursts(videos, rowsByVideo, bursts, burstKey, kind, run, s
       }
       current++;
       progress(sendProgress, 'Verifying matches', { current, total: videos.length });
-    }
-  }));
+    },
+  });
+  assertNotCancelled(run);
   return failed;
 }
 

@@ -28,6 +28,7 @@ export const sourceCodeUrl = (version: string) => `${PRODUCT.repository.url}/tre
 export const FEATURE_TOGGLES = [
   { key: 'ratings', label: '5-star rating', description: 'Rating controls on video cards and in Review.' },
   { key: 'favorites', label: 'Favorites', description: 'A heart toggle on each video and a favorites filter.' },
+  { key: 'tags', label: 'Tags', description: 'Your own labels on videos. Create and manage them under Tags in the sidebar.' },
 ] as const satisfies ReadonlyArray<{
   key: typeof OPTIONAL_FEATURE_KEYS[number];
   label: string;

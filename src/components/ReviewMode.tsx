@@ -20,6 +20,8 @@ import { matchesKeybind, formatKeybind } from '../keybinds';
 import { beginDevInteraction, completeDevInteractionOnNextPaint, recordDevCounter } from '../perf-dev';
 import ContextMenu, { copyTextToClipboard } from './ContextMenu';
 import { buildCopyPathSuccessDetail, buildReviewVideoMenu } from './contextMenuBuilders';
+import { tagForKey } from '../tags';
+import TagBar from './TagBar';
 import './ReviewMode.css';
 import { openVideoExternally, revealInExplorer } from '../appCommands';
 import { startVideoFileDrag } from '../fileDrag';
@@ -59,6 +61,8 @@ function clampSeekTime(targetSecs: number, durationSecs: number): number {
   return Math.min(durationSecs, Math.max(0, targetSecs));
 }
 type LoopMode = 'off' | 'current' | 'all';
+// The bar (30px) and the largest gap above it.
+const TAG_BAR_HEIGHT = 48;
 const ReviewShortcutsBlocked = createContext(false);
 const PLAYER_HOTKEYS = [
   { keys: 'Space', action: 'togglePaused' },
@@ -92,7 +96,8 @@ function PlayerHotkeys() {
   });
 }
 
-function getReviewMediaWidth(viewportWidth: number, viewportHeight: number, isPlaying: boolean): number {
+/** `tagBarHeight` is the room the tag bar takes from the video; 0 while tags are turned off. */
+function getReviewMediaWidth(viewportWidth: number, viewportHeight: number, isPlaying: boolean, tagBarHeight = 0): number {
   const horizontalReserve = viewportWidth >= 1600 ? 280 : 160;
   const verticalReserve = viewportWidth >= 1800 && viewportHeight >= 1000
     ? 470
@@ -100,7 +105,7 @@ function getReviewMediaWidth(viewportWidth: number, viewportHeight: number, isPl
       ? 520
       : isPlaying ? 370 : 320;
   const widthLimit = Math.max(320, viewportWidth - horizontalReserve);
-  const heightLimit = Math.max(240, (viewportHeight - verticalReserve) * REVIEW_ASPECT_RATIO);
+  const heightLimit = Math.max(240, (viewportHeight - verticalReserve - tagBarHeight) * REVIEW_ASPECT_RATIO);
   return Math.round(Math.min(REVIEW_MAX_MEDIA_WIDTH, widthLimit, heightLimit));
 }
 
@@ -262,6 +267,7 @@ export default function ReviewMode({ keyboardBlocked = false }: { keyboardBlocke
   }, [allVideos.length, folderFilterPath, reviewVideos.length]);
 
   const video = reviewVideos[reviewIndex] ?? null;
+  const reviewVideoIds = useMemo(() => (video ? [video.id] : []), [video]);
   const total = reviewVideos.length;
   const bookmarks = video?.bookmarks ?? [];
 
@@ -297,13 +303,14 @@ export default function ReviewMode({ keyboardBlocked = false }: { keyboardBlocke
   const videoUrl = useMemo(() => (
     video ? `video://local/${encodeURIComponent(video.path)}` : ''
   ), [video]);
+  const tagBarHeight = features.tags ? TAG_BAR_HEIGHT : 0;
   const reviewMediaWidth = useMemo(() => (
-    getReviewMediaWidth(viewportSize.width, viewportSize.height, isPlaying)
-  ), [isPlaying, viewportSize.height, viewportSize.width]);
+    getReviewMediaWidth(viewportSize.width, viewportSize.height, isPlaying, tagBarHeight)
+  ), [isPlaying, tagBarHeight, viewportSize.height, viewportSize.width]);
   // The nav arrows line up with the player's edges in preview too, so they do not move on Play.
   const reviewPlayerWidth = useMemo(() => (
-    getReviewMediaWidth(viewportSize.width, viewportSize.height, true)
-  ), [viewportSize.height, viewportSize.width]);
+    getReviewMediaWidth(viewportSize.width, viewportSize.height, true, tagBarHeight)
+  ), [tagBarHeight, viewportSize.height, viewportSize.width]);
 
   useEffect(() => {
     completeDevInteractionOnNextPaint('review.enter');
@@ -840,6 +847,7 @@ export default function ReviewMode({ keyboardBlocked = false }: { keyboardBlocke
       }
       // A hidden feature must not change data the person cannot see.
       if (s.features.favorites && video && matchesKeybind(e, s.keyFavorite)) { e.preventDefault(); toggleFavorite(video.id); return; }
+      if (s.features.tags && video && matchesKeybind(e, s.keyTag)) { e.preventDefault(); useStore.getState().openTagPicker([video.id], document.querySelector('.review-tag-bar [data-tag-add]')); return; }
       if (s.features.ratings && video) {
         const step = matchesKeybind(e, s.keyRatingUp) ? 1 : matchesKeybind(e, s.keyRatingDown) ? -1 : 0;
         if (step !== 0) {
@@ -856,6 +864,9 @@ export default function ReviewMode({ keyboardBlocked = false }: { keyboardBlocke
       if (matchesKeybind(e, s.keyReset))     { e.preventDefault(); resetStatus(); return; }
       if (matchesKeybind(e, s.keyUndo))      { e.preventDefault(); handleUndo(); return; }
       if (matchesKeybind(e, s.keyPlay))      { e.preventDefault(); handlePlay(); return; }
+      // Last, so a shortcut someone put on Shift and a number wins.
+      const keyedTag = s.features.tags && video ? tagForKey(e, s.tags) : undefined;
+      if (keyedTag) { e.preventDefault(); useStore.getState().toggleTag([video.id], keyedTag.id); }
     };
 
     // Run before the embedded player so configured Review shortcuts (notably K)
@@ -939,7 +950,7 @@ export default function ReviewMode({ keyboardBlocked = false }: { keyboardBlocke
   return (
     <div
       className={`review-mode ${isPlaying ? 'review-playing' : 'review-preview'} ${statusClass} ${video.offline ? 'review-offline' : ''} ${isPlaying && keepReviewControlsVisible ? 'review-controls-persistent' : ''}`}
-      style={{ '--review-media-width': `${reviewMediaWidth}px`, '--review-player-width': `${reviewPlayerWidth}px` } as CSSProperties}
+      style={{ '--review-media-width': `${reviewMediaWidth}px`, '--review-player-width': `${reviewPlayerWidth}px`, '--review-tag-bar-height': `${tagBarHeight}px` } as CSSProperties}
     >
       <button className="review-close" onClick={close} title="Close (Esc)">
         <X size={20} />
@@ -1138,6 +1149,8 @@ export default function ReviewMode({ keyboardBlocked = false }: { keyboardBlocke
               ))}
             </div>
           )}
+
+          {features.tags && <TagBar videoIds={reviewVideoIds} className="review-tag-bar" />}
         </div>
 
         <button

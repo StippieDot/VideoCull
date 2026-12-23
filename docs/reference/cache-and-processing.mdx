@@ -85,14 +85,17 @@ More frames provide more visual context but cost extra CPU time, disk reads, and
 
 Intro skip delay moves the first sample away from fades and blank lead-ins. Increase it only when early frames are consistently useless.
 
+When a frame comes out almost black, for example during a fade or a dark scene change, VideoCull tries up to four other moments in the same part of the video and uses the first one that is clearly brighter. If none is, the original frame stays, so every part of the video is still shown. When a video turns out to be dark throughout, VideoCull stops looking for that video, so night footage does not take much longer. Existing thumbnails are not rebuilt for this; it applies to new thumbnails and to ones you regenerate with **Thumbs**.
+
 ## Control processing cost
 
 ![VideoCull Processing settings showing thumbnail count, single-thumbnail short-video cutoff, intro delay, and parallel FFmpeg controls](/screenshots/processing-settings-dark.webp)
 
-- Leave **Parallel FFmpeg processes** on Auto unless the machine becomes unresponsive or storage is saturated.
+- Leave **Parallel FFmpeg processes** on Auto unless the machine becomes unresponsive or storage is saturated. The limit is shared: thumbnails, file details, duplicate fingerprints, exact-match hashing and partial clip sound reading together never run more files at once than this number.
+- On Windows, VideoCull also limits how many files it reads at once from each hard disk (two), while solid state drives only follow the overall limit. Work waiting for a busy hard disk does not hold up videos on other drives. While you play a video, new processing work on that drive waits until playback stops reading, so playback stays smooth.
 - Keep **Limit each FFmpeg process to 1 CPU thread** enabled for predictable parallel work.
 - Treat **Hardware acceleration** as experimental. It is off by default. Duplicate fingerprints always use the CPU. Disable it first when GPU decoding crashes or behaves poorly with older formats.
-- Lower concurrency for slow external, network, or cloud-mounted drives.
+- Lower concurrency for slow network or cloud-mounted drives, which VideoCull cannot recognise as slow.
 - Leave **Keep the PC awake while processing** on for long runs. The computer then does not go to sleep on its own until processing finishes or is paused.
 
 <Tabs>

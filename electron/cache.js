@@ -309,6 +309,20 @@ const SCHEMA = `
     updated_at        INTEGER
   );
 
+  -- Tags: the definitions this folder uses (a copy of the vocabulary in settings, kept so tags found in a
+  -- folder can be offered back) and which videos carry them.
+  CREATE TABLE IF NOT EXISTS tags (
+    id    TEXT PRIMARY KEY,
+    name  TEXT NOT NULL,
+    color TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS video_tags (
+    video_id TEXT NOT NULL REFERENCES videos(id) ON DELETE CASCADE,
+    tag_id   TEXT NOT NULL REFERENCES tags(id) ON DELETE CASCADE,
+    PRIMARY KEY (video_id, tag_id)
+  );
+
   CREATE TABLE IF NOT EXISTS thumbnails (
     video_id  TEXT NOT NULL REFERENCES videos(id) ON DELETE CASCADE,
     idx       INTEGER NOT NULL,
@@ -523,8 +537,15 @@ function normalizeVideoIds(videoIds) {
   return uniqueIds;
 }
 
-function hydrateCachedVideos(rows, thumbRows) {
+function hydrateCachedVideos(rows, thumbRows, tagRows = []) {
   if (rows.length === 0) return [];
+
+  const tagsByVideoId = new Map();
+  for (const row of tagRows) {
+    const list = tagsByVideoId.get(row.video_id) ?? [];
+    list.push({ id: row.id, name: row.name, color: row.color });
+    tagsByVideoId.set(row.video_id, list);
+  }
 
   const thumbsByVideoId = new Map();
   for (const row of thumbRows) {
@@ -572,6 +593,7 @@ function hydrateCachedVideos(rows, thumbRows) {
       fileSignatureQuick: row.file_signature_quick ?? null,
       fileSignatureFull: row.file_signature_full ?? null,
       signatureUpdatedAt: row.signature_updated_at ?? null,
+      tags: tagsByVideoId.get(row.id) ?? [],
     });
   }
   return Array.from(map.values());
@@ -598,7 +620,38 @@ function loadCacheVideos(db, videoIds = null) {
       'SELECT video_id, file_path, seek_secs FROM thumbnails ORDER BY video_id, idx'
     ).all();
 
-  return hydrateCachedVideos(rows, thumbRows);
+  return hydrateCachedVideos(rows, thumbRows, loadTagRows(db, requestedIds));
+}
+
+const TAG_ROWS_SQL = 'SELECT vt.video_id, t.id, t.name, t.color FROM video_tags vt JOIN tags t ON t.id = vt.tag_id';
+
+function loadTagRows(db, requestedIds) {
+  // A read-only open of a DB this version never wrote to has no tag tables yet.
+  if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'video_tags'").get()) return [];
+  return requestedIds
+    ? batchSelectIn(db, `${TAG_ROWS_SQL} WHERE vt.video_id IN (__IN__) ORDER BY t.name`, requestedIds)
+    : db.prepare(`${TAG_ROWS_SQL} ORDER BY t.name`).all();
+}
+
+/** Replaces a video's tags; the definitions are refreshed from the given (vocabulary) copies. */
+function createTagWriter(db) {
+  const clear = db.prepare('DELETE FROM video_tags WHERE video_id = ?');
+  const upsertTag = db.prepare(`
+    INSERT INTO tags (id, name, color) VALUES (?, ?, ?)
+    ON CONFLICT(id) DO UPDATE SET name = excluded.name, color = excluded.color
+  `);
+  const link = db.prepare('INSERT OR IGNORE INTO video_tags (video_id, tag_id) VALUES (?, ?)');
+  const pruneUnused = db.prepare('DELETE FROM tags WHERE id NOT IN (SELECT tag_id FROM video_tags)');
+  return {
+    replace(videoId, tags) {
+      clear.run(videoId);
+      for (const tag of tags) {
+        upsertTag.run(tag.id, tag.name, tag.color);
+        link.run(videoId, tag.id);
+      }
+    },
+    pruneUnused: () => pruneUnused.run(),
+  };
 }
 
 function loadCacheMap(db, videoIds = null) {
@@ -771,10 +824,16 @@ function createVideoBatchWriter(db, videos, options = {}) {
   const deleteBursts = db.prepare('DELETE FROM video_bursts WHERE video_id = ?');
   const deleteGrayBursts = db.prepare('DELETE FROM video_gray_bursts WHERE video_id = ?');
   const deleteAudio = db.prepare('DELETE FROM video_audio_fingerprints WHERE video_id = ?');
+  const videoExists = db.prepare('SELECT 1 FROM videos WHERE id = ?');
+  const tagWriter = createTagWriter(db);
 
   const write = db.transaction((vids) => {
+    let tagsChanged = false;
     for (const v of vids) {
       resolvePathConflict(v);
+      // Like the review fields, tags in a full record are written only for a row new to this DB (a video
+      // moved in from another folder's cache) or a changed file; otherwise a stale snapshot could undo a tag edit.
+      const writesTags = Array.isArray(v.tags) && (changedFingerprintIds.has(v.id) || !videoExists.get(v.id));
       // Everything read from the file goes when the file changed; the video row itself stays.
       if (changedFingerprintIds.has(v.id)) {
         deleteFingerprints.run(v.id);
@@ -803,7 +862,12 @@ function createVideoBatchWriter(db, videos, options = {}) {
         stats.thumbnailRowsWritten += thumbStats.thumbnailRowsWritten;
         stats.thumbnailRowsSkipped += thumbStats.thumbnailRowsSkipped;
       }
+      if (writesTags) {
+        tagWriter.replace(v.id, v.tags);
+        tagsChanged = true;
+      }
     }
+    if (tagsChanged) tagWriter.pruneUnused();
   });
 
   return { write, stats };
@@ -912,16 +976,19 @@ function updateVideoReviewStateBatch(db, updates) {
   };
   const statements = new Map();
   const now = Date.now();
+  const tagWriter = createTagWriter(db);
   const writeAll = db.transaction((batch) => {
+    let tagsChanged = false;
     for (const item of batch) {
       if (!item?.id || !item.changes) continue;
       const fields = Object.keys(item.changes).filter((field) => allowedColumns[field]).sort();
-      if (fields.length === 0) continue;
+      const hasTags = Array.isArray(item.changes.tags);
+      if (fields.length === 0 && !hasTags) continue;
       const key = fields.join(',');
       let statement = statements.get(key);
       if (!statement) {
-        const assignments = fields.map((field) => `${allowedColumns[field]} = ?`).join(', ');
-        statement = db.prepare(`UPDATE videos SET ${assignments}, updated_at = ? WHERE id = ?`);
+        const assignments = fields.map((field) => `${allowedColumns[field]} = ?, `).join('');
+        statement = db.prepare(`UPDATE videos SET ${assignments}updated_at = ? WHERE id = ?`);
         statements.set(key, statement);
       }
       const values = fields.map((field) => {
@@ -936,7 +1003,12 @@ function updateVideoReviewStateBatch(db, updates) {
         error.code = 'CACHE_VIDEO_NOT_FOUND';
         throw error;
       }
+      if (hasTags) {
+        tagWriter.replace(item.id, item.changes.tags);
+        tagsChanged = true;
+      }
     }
+    if (tagsChanged) tagWriter.pruneUnused();
   });
 
   writeAll(updates);

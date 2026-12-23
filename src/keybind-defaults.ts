@@ -3,17 +3,19 @@ import type { Keybind, KeybindSettingKey } from './keybinds';
 import type { AppSettings, FeatureSettings } from './types';
 import type { DuplicateSettings } from './types';
 import { parseRecentSessions, parseSavedSession } from './sessions';
+import { normalizeTagMerges, normalizeTagTombstones, normalizeTagVocabulary } from './tags';
 
 export const DEFAULT_FEATURES: FeatureSettings = {
   ratings: true,
   favorites: true,
+  tags: true,
   codecBadges: true,
   compatibilityCheck: true,
   globalMute: true,
   nextUndecided: true,
 };
 
-export const OPTIONAL_FEATURE_KEYS = ['ratings', 'favorites'] as const;
+export const OPTIONAL_FEATURE_KEYS = ['ratings', 'favorites', 'tags'] as const;
 
 export const SEEK_STEP_PRESETS = [2, 5, 10, 15, 30] as const;
 
@@ -29,6 +31,7 @@ export function normalizeFeatureSettings(raw: unknown): FeatureSettings {
   return {
     ratings: typeof rawFeatures.ratings === 'boolean' ? rawFeatures.ratings : DEFAULT_FEATURES.ratings,
     favorites: typeof rawFeatures.favorites === 'boolean' ? rawFeatures.favorites : DEFAULT_FEATURES.favorites,
+    tags: typeof rawFeatures.tags === 'boolean' ? rawFeatures.tags : DEFAULT_FEATURES.tags,
     codecBadges: DEFAULT_FEATURES.codecBadges,
     compatibilityCheck: DEFAULT_FEATURES.compatibilityCheck,
     globalMute: DEFAULT_FEATURES.globalMute,
@@ -60,6 +63,7 @@ export const DEFAULT_KEYBINDS: Record<KeybindSettingKey, Keybind> = {
   keyGlobalMute:         kb('m'),
   keyToggleTheme:        kb('l', { ctrl: true, shift: true }),
   keySearch:             kb('f', { ctrl: true }),
+  keyTag:                kb('t'),
 };
 
 // SYNC NOTE: These defaults are duplicated in electron/duplicate-utils.js (DEFAULT_DUPLICATE_SETTINGS).
@@ -200,6 +204,9 @@ export function migrateSettings(raw: Record<string, unknown>): Partial<AppSettin
   }
 
   result.features = normalizeFeatureSettings(result.features);
+  result.tagTombstones = normalizeTagTombstones(result.tagTombstones);
+  result.tagMerges = normalizeTagMerges(result.tagMerges, result.tagTombstones as string[]);
+  result.tags = normalizeTagVocabulary(result.tags, result.tagTombstones as string[]);
 
   if (!result.duplicates || typeof result.duplicates !== 'object' || Array.isArray(result.duplicates)) {
     result.duplicates = { ...DEFAULT_DUPLICATE_SETTINGS };

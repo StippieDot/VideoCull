@@ -73,6 +73,7 @@ These settings change how the grid starts, how Review mode plays, and which opti
 | Wheel scrubbing sensitivity | Scales how far scrolling over the playing video seeks through the timeline (`0.25x` to `4.00x`); modifier speeds scale from this setting. | Leave at `1.00x` (about 1 minute per full wheel turn) or tune for your mouse or trackpad. |
 | 5-star rating | Shows rating controls on video cards and in review mode. | Turn it on only if you actually rate clips. |
 | Favorites | Shows the heart toggle and favorites filter. | Turn it on when you need a shortlist across a large session. |
+| Tags | Shows tags on video cards, the tag buttons in Review and the batch bar, and the **Tags** section in the sidebar, where you filter on tags and open **Manage tags**. | Turn it on when you sort clips into your own groups, such as locations or projects. Turning it off hides tags without removing them. |
 
 <Tabs>
   <Tab title="macOS">
@@ -206,7 +207,7 @@ Processing settings affect future scans, thumbnail runs, and metadata work. They
 | Thumbnails per video | Chooses `1`, `2`, `4`, `6`, or `9` frames per video. | `6` is a good default. Raise it only when the strip is not giving enough context. |
 | Single thumbnail for short videos | Videos shorter than this many seconds get one thumbnail; `0` gives every video the full set. Existing thumbnails keep their frames until you regenerate them. | Raise it if you do not need a strip for short clips; set `0` to see a full strip on every clip. |
 | Skip intro blackframes (delay) | Delays the first thumbnail to avoid fade-ins or blank starts. | Keep the default `3s` unless your clips start cleanly or need a longer skip. |
-| Parallel FFmpeg processes | Caps how many FFmpeg jobs run at once, or uses auto mode. The sound search of Find Partial Clips uses as many processor cores, up to the number the computer has. | Leave it on `Auto` unless the machine becomes unresponsive. |
+| Parallel FFmpeg processes | Caps how many files are processed at once across thumbnails, file details, duplicate and partial clip work, or uses auto mode. Hard disks get a lower limit of their own on Windows. The sound search of Find Partial Clips uses as many processor cores, up to the number the computer has. | Leave it on `Auto` unless the machine becomes unresponsive. |
 | Limit each FFmpeg process to 1 CPU thread | Uses more small FFmpeg processes instead of fewer multi-threaded ones. | Leave it on. The app marks it as recommended for a reason. |
 | Enable hardware acceleration (beta) | Tries to route decoding through the GPU. It is off by default. Duplicate fingerprints always use the CPU. | Leave it off unless CPU decode is the bottleneck and your footage behaves well with it. |
 | Keep the PC awake while processing | Stops the computer from going to sleep on its own while folders are scanned, video info and thumbnails are generated, or duplicates are fingerprinted. Choosing Sleep yourself still works, the screen can still turn off, and paused processing does not keep the PC awake. | Leave it on, especially for long runs on large folders. |

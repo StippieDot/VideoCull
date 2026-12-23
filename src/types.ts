@@ -3,7 +3,16 @@ import type { DuplicateRunInfo } from './duplicateResultsPersistence';
 
 export type VideoStatus = 'pending' | 'keep' | 'delete' | 'skipped';
 
-export type VideoReviewChanges = Partial<Pick<Video, 'status' | 'rating' | 'favorite' | 'bookmarks'>>;
+export type VideoReviewChanges = Partial<Pick<Video, 'status' | 'rating' | 'favorite' | 'bookmarks' | 'tags'>>;
+
+export type TagPickerAnchor = Pick<DOMRect, 'left' | 'top' | 'bottom'>;
+
+/** A tag in the vocabulary (settings) or as cached in a folder's DB. */
+export interface TagDefinition {
+  id: string;
+  name: string;
+  color: string;
+}
 
 export interface VideoReviewUpdate {
   id: string;
@@ -30,6 +39,8 @@ export interface Video {
   thumbGeneration?: ThumbGeneration;
   osThumbnail?: string | null;
   bookmarks?: number[]; // seconds into the video
+  /** As cached in the folder's DB; only those in the vocabulary are shown (src/tags.ts). */
+  tags?: TagDefinition[];
   rating: 0 | 1 | 2 | 3 | 4 | 5;
   favorite: boolean;
   compatible: boolean;
@@ -148,7 +159,7 @@ export interface ReviewSeekRequest {
   secs: number;
 }
 
-export type ThumbGeneration = 'legacy' | 'v2-seek-times';
+export type ThumbGeneration = 'legacy' | 'v2-seek-times' | 'v3-smart';
 
 export interface PowerState {
   processing: boolean;
@@ -300,6 +311,7 @@ export type DuplicateSamplingWindow = 'even' | '25-75' | '20-80' | '15-85' | 'cu
 export interface FeatureSettings {
   ratings: boolean;
   favorites: boolean;
+  tags: boolean;
   codecBadges: boolean;
   compatibilityCheck: boolean;
   globalMute: boolean;
@@ -595,6 +607,12 @@ export interface AppSettings {
   lastSession: SavedSession | null;
   /** Newest first. */
   recentSessions: RecentSession[];
+  /** The tag vocabulary; folder caches only hold copies (src/tags.ts). */
+  tags: TagDefinition[];
+  /** IDs of deleted tags: removed from every folder when it loads, never offered back. */
+  tagTombstones: string[];
+  /** Deleted by merging: tag ID → the ID of the tag that replaces it in every folder when it loads. */
+  tagMerges: Record<string, string>;
   reopenLastSession: boolean;
   autoUpdates: boolean;
   globalMute: boolean;
@@ -627,6 +645,7 @@ export interface AppSettings {
   keyGlobalMute: Keybind;
   keyToggleTheme: Keybind;
   keySearch: Keybind;
+  keyTag: Keybind;
 }
 
 // ── Store State ────────────────────────────────────────────────────
@@ -668,6 +687,13 @@ export interface VideoStore {
   folderFilter: FolderFilter | null;
   minRatingFilter: RatingFilter;
   favoritesFilter: boolean;
+  /** Tag IDs, a video must carry every one; or only UNTAGGED_FILTER (src/tags.ts). */
+  tagFilter: string[];
+  /** The videos the tag picker edits; null while it is closed. */
+  tagPickerVideoIds: string[] | null;
+  /** What the picker opens next to, in window pixels; without it, it opens in the middle. */
+  tagPickerAnchor: TagPickerAnchor | null;
+  tagManagerOpen: boolean;
   incompatibleFilter: boolean;
   duplicateFilter: boolean;
   resolutionFilter: ResolutionBucket[];
@@ -677,6 +703,8 @@ export interface VideoStore {
 
   // Settings
   settings: AppSettings;
+  /** Settings as last confirmed on disk; saves send only the keys that differ from it. */
+  persistedSettings: Partial<AppSettings>;
   isSettingsModalOpen: boolean;
   deleteStagingOpen: boolean;
 
@@ -784,6 +812,25 @@ export interface VideoStore {
   setFolderFilter: (filter: FolderFilter | null) => void;
   setMinRatingFilter: (rating: RatingFilter) => void;
   setFavoritesFilter: (val: boolean) => void;
+  setTagFilter: (tagIds: string[]) => void;
+  openTagPicker: (videoIds: string[], anchor?: Element | null) => void;
+  closeTagPicker: () => void;
+  setTagManagerOpen: (open: boolean) => void;
+  /** Adds a tag to the vocabulary once it is saved to settings; an existing tag of that name is returned instead. */
+  createTag: (name: string) => Promise<TagDefinition | null>;
+  updateTag: (tagId: string, patch: { name?: string; color?: string }) => Promise<boolean>;
+  /** Deleting is final: the ID is tombstoned, removed from loaded videos now and from other folders when they load. */
+  deleteTag: (tagId: string) => Promise<boolean>;
+  /** Replaces a tag by another on every video, also in folders that are not open, and removes it. Not undoable. */
+  mergeTag: (fromId: string, intoId: string) => Promise<boolean>;
+  /** Moves a tag to a place in the list; the first nine have a key. */
+  moveTag: (tagId: string, index: number) => Promise<boolean>;
+  /** Adds the tag to all the videos, or removes it when they all carry it. */
+  toggleTag: (videoIds: string[], tagId: string) => void;
+  /** Adds or removes one tag on all the videos, as one undo entry. */
+  setTagOnVideos: (videoIds: string[], tagId: string, add: boolean) => void;
+  /** Applies what the loaded videos mean for the vocabulary: removes deleted tags and offers found ones back. */
+  reconcileLoadedTags: () => void;
   setIncompatibleFilter: (val: boolean) => void;
   setDuplicateFilter: (val: boolean) => void;
   toggleResolutionFilter: (bucket: ResolutionBucket) => void;
@@ -1089,7 +1136,10 @@ export interface ElectronAPI {
   openExternalUrl: (url: string) => Promise<boolean>;
   openLegalFile: (name: LegalFileName) => Promise<boolean>;
   getConfig: () => Promise<AppSettings | null>;
-  saveConfig: (config: AppSettings) => Promise<boolean>;
+  /** Sends only the changed top-level keys; main merges them. Resolves false when the write failed. */
+  saveConfig: (patch: Partial<AppSettings>) => Promise<boolean>;
+  /** Settings keys changed by main itself (for example a cache location move), after they were saved. */
+  onSettingsChanged: (callback: (patch: Partial<AppSettings>) => void) => () => void;
   getAutoConcurrency: (config?: AppSettings) => Promise<number>;
   getPerformanceStats: () => Promise<PerformanceStatsSnapshot>;
   getIdleDiagnostics: () => Promise<MainIdleDiagnosticsSnapshot>;

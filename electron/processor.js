@@ -3,9 +3,11 @@ const fs = require('fs/promises');
 const os = require('os');
 const crypto = require('crypto');
 const { processingPause } = require('./processing-pause');
+const { processingScheduler } = require('./processing-scheduler');
 const mediaProcess = require('./media-process');
 const { pathKey } = require('./path-key');
 const { liveThumbDir, genThumbDir } = require('./thumb-dirs');
+const { frameDarkRatio } = require('./duplicate-utils');
 const { createRunToken, cancelRun, toFfmpegInputPath } = mediaProcess;
 
 let thumbToken = null;
@@ -47,6 +49,8 @@ function resolveSingleThumbnailCutoff(value) {
 // or a file on a very slow share, from holding a worker slot for the rest of the run.
 const FRAME_EXTRACTION_TIMEOUT_MS = 120_000;
 const VIDEO_EXTRACTION_BUDGET_MS = 300_000;
+// Looking for a brighter frame is optional, so all tries for one video together get far less.
+const DARK_SEARCH_BUDGET_MS = 30_000;
 
 function parseFpsRational(value) {
   if (!value || value === '0/0') return null;
@@ -198,7 +202,17 @@ async function getReusableThumbnailPaths(existingNames, videoThumbDir, expectedC
 
 const THUMB_SOURCE_MARKER = '.source';
 // Thumbnails made before frame times were stored are 'legacy' and open Review at the start.
-const THUMB_GENERATION = 'v2-seek-times';
+// 'v3-smart' sets can hold a frame moved within its slot to avoid a dark one; nothing reads the value
+// to decide on a rebuild, so older sets are kept as they are.
+const THUMB_GENERATION = 'v3-smart';
+
+// A frame is dark when this share of its pixels is near black: the same rule partial clips use.
+const DARK_THUMB_RATIO = 0.8;
+// A candidate replaces a dark frame only when it is clearly less dark, and stops the search once it is not dark.
+const DARK_RATIO_GAIN = 0.1;
+// Where candidates are taken, as shares of the slot width either side of the frame.
+// shortcut: at most 4 tries per dark slot; widen the set if dark frames stay common in practice.
+const DARK_CANDIDATE_OFFSETS = [0.35, -0.35, 0.15, -0.15];
 
 // Thumbnails are only reusable if they were made from the video's current contents. The marker records
 // size:mtime at generation time; folders from before the marker fall back to comparing thumbnail age.
@@ -252,15 +266,6 @@ function getGpuCooldownBatchSize(config = {}, concurrentLimit) {
   return Math.max(concurrentLimit, Math.min(500, frameBudget));
 }
 
-function createQueueCursor(items) {
-  let index = 0;
-  return () => {
-    if (index >= items.length) return null;
-    const item = items[index];
-    index += 1;
-    return item;
-  };
-}
 
 /**
  * Fast seeking (-ss before -i). Same arguments, in the same order, that the previous
@@ -286,19 +291,27 @@ function createExtractionBudget() {
 }
 
 /**
+ * One video's search for brighter frames. Its budget is its own: a try that hangs ends the search,
+ * never the extraction of the frames that are still to come.
+ */
+function createDarkSearch() {
+  return { exhausted: false, budget: { remainingMs: DARK_SEARCH_BUDGET_MS, timedOut: false } };
+}
+
+/**
  * Extract a single frame from a video at a given timestamp, retrying at nearby offsets. Resolves the
  * path and the time the frame was really taken at (a retry offset, not the requested time).
  * After any attempt times out, no further attempts are made for this video: a decoder that hung
  * once on a file usually hangs again at the next offset.
  */
-async function extractFrame(videoPath, timestamp, outputPath, config, token, budget) {
-  const attempts = Array.from(new Set([
+async function extractFrame(videoPath, timestamp, outputPath, config, token, budget, { retry = true } = {}) {
+  const attempts = retry ? Array.from(new Set([
     timestamp,
     Math.max(0, timestamp + 0.25),
     Math.max(0, timestamp - 0.25),
     Math.max(0, timestamp + 0.75),
     Math.max(0, timestamp - 0.75),
-  ]));
+  ])) : [timestamp];
 
   for (let attemptIndex = 0; ; attemptIndex++) {
     if (token.cancelled) throw new Error('Cancelled');
@@ -320,6 +333,77 @@ async function extractFrame(videoPath, timestamp, outputPath, config, token, bud
     } finally {
       budget.remainingMs -= Date.now() - startedAt;
     }
+  }
+}
+
+/**
+ * Share of near-black pixels in a thumbnail, or null when it cannot be read. Decoded with Electron's
+ * image support, so measuring costs no extra FFmpeg process.
+ * @param {string} filePath
+ * @returns {number | null}
+ */
+function measureThumbDarkRatio(filePath) {
+  try {
+    const { nativeImage } = require('electron');
+    if (!nativeImage) return null;
+    const image = nativeImage.createFromPath(filePath);
+    if (image.isEmpty()) return null;
+    const bitmap = image.resize({ width: 32 }).toBitmap();
+    const gray = new Uint8Array(bitmap.length / 4);
+    for (let i = 0; i < gray.length; i++) {
+      // BGRA; Rec. 601 luma, as FFmpeg's gray format.
+      gray[i] = Math.round(0.114 * bitmap[i * 4] + 0.587 * bitmap[i * 4 + 1] + 0.299 * bitmap[i * 4 + 2]);
+    }
+    return gray.length > 0 ? frameDarkRatio(gray) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * When the frame at `outputPath` is dark, tries a few other times inside its slot and moves the least dark
+ * clearly better one into its place. Returns the new frame time, or null when the original stays. A failing
+ * candidate is skipped; cancelling stops the search. A search that finds nothing marks `search.exhausted`:
+ * the video is likely dark throughout, so its later slots skip the search instead of paying for it again.
+ */
+async function pickBrighterFrame({ videoPath, timestamp, slotWidth, outputPath, config, token, search, measure = measureThumbDarkRatio }) {
+  if (search.exhausted) return null;
+  const original = measure(outputPath);
+  if (original === null || original < DARK_THUMB_RATIO || !(slotWidth > 0)) return null;
+  let best = { ratio: original, seekSecs: timestamp, path: null };
+  const discard = (filePath) => (filePath ? fs.rm(filePath, { force: true }).catch(() => {}) : Promise.resolve());
+  try {
+    for (let k = 0; k < DARK_CANDIDATE_OFFSETS.length; k++) {
+      if (token.cancelled) throw new Error('Cancelled');
+      if (search.budget.timedOut) break;
+      const time = Math.round((timestamp + DARK_CANDIDATE_OFFSETS[k] * slotWidth) * 100) / 100;
+      if (time < 0) continue;
+      const candidatePath = path.join(path.dirname(outputPath), `candidate_${path.basename(outputPath, '.jpg')}_${k}.jpg`);
+      try {
+        await runProcessingActivity(token, () => extractFrame(videoPath, time, candidatePath, config, token, search.budget, { retry: false }));
+      } catch (err) {
+        await discard(candidatePath);
+        if (token.cancelled || err?.message === 'Cancelled') throw err;
+        continue;
+      }
+      const ratio = await isNonemptyFile(candidatePath) ? measure(candidatePath) : null;
+      if (ratio !== null && ratio <= best.ratio - DARK_RATIO_GAIN) {
+        await discard(best.path);
+        best = { ratio, seekSecs: time, path: candidatePath };
+        if (ratio < DARK_THUMB_RATIO) break;
+      } else {
+        await discard(candidatePath);
+      }
+    }
+    if (!best.path) {
+      search.exhausted = true;
+      return null;
+    }
+    await fs.rename(best.path, outputPath);
+    best.path = null;
+    return best.seekSecs;
+  } finally {
+    await discard(best.path);
   }
 }
 
@@ -426,6 +510,9 @@ async function buildThumbnailsInDir(video, videoThumbDir, config, token, options
   const timestamps = calculateTimestamps(duration, THUMB_COUNT, skipDelay, resolveSingleThumbnailCutoff(config.singleThumbnailBelowSecs));
   const thumbnails = [];
   const budget = createExtractionBudget();
+  // Candidates for a dark frame stay inside its slot, so the set still covers the whole video.
+  const slotWidth = timestamps.length > 1 ? timestamps[1] - timestamps[0] : (duration > 0 ? duration * 0.6 : 0);
+  const darkSearch = createDarkSearch();
 
   // Extract frames sequentially within each video. Overall parallelism is handled
   // by processVideos(), so maxConcurrent now maps to active FFmpeg commands.
@@ -436,9 +523,13 @@ async function buildThumbnailsInDir(video, videoThumbDir, config, token, options
     try {
       const frame = await runProcessingActivity(token, () => extractFrame(video.path, timestamp, outputPath, config, token, budget));
       if (await isNonemptyFile(outputPath)) {
-        thumbnails.push({ index: i, path: outputPath, seekSecs: frame.seekSecs });
+        const brighterAt = await pickBrighterFrame({
+          videoPath: video.path, timestamp: frame.seekSecs, slotWidth, outputPath, config, token, search: darkSearch, measure: options.measureDarkRatio,
+        });
+        thumbnails.push({ index: i, path: outputPath, seekSecs: brighterAt ?? frame.seekSecs });
       }
     } catch {
+      if (token.cancelled) throw new Error('Cancelled');
       // Frame extraction failed — continue with remaining frames
     }
   }
@@ -522,71 +613,59 @@ async function processVideos(videos, thumbDir, config, onProgress, onVideoReady,
   const concurrentLimit = getConcurrentLimit(config);
   const cooldownMs = getGpuCooldownMs(config);
   const cooldownBatchSize = getGpuCooldownBatchSize(config, concurrentLimit);
+  const reportOne = () => {
+    current++;
+    if (onProgress) onProgress({ current, total });
+  };
+
+  /** @param {any} video */
+  const processOne = async (video) => {
+    if (token.cancelled) return;
+    if (files.isSkipped(video.path)) {
+      reportOne();
+      return;
+    }
+    const endFile = files.begin(video.path);
+    try {
+      const videoThumbRoot = typeof thumbDir === 'function' ? thumbDir(video) : thumbDir;
+      const result = await generateThumbnailsForVideo(video, videoThumbRoot, config, token, options);
+      reportOne();
+      if (onVideoReady) {
+        await onVideoReady(
+          video.id,
+          result.thumbnails,
+          result.durationSecs,
+          result.creationTime,
+          result.videoCodec,
+          result.audioCodec,
+          result.videoBitrate,
+          result.audioBitrate,
+          result.totalBitrate,
+          result.containerFormat,
+          result.width,
+          result.height,
+          result.fps,
+          result.metadataProbeSucceeded,
+          { thumbSeekSecs: result.thumbSeekSecs, thumbGeneration: result.thumbGeneration, replacedDir: result.replacedDir }
+        );
+      }
+    } catch (err) {
+      if (err.message !== 'Cancelled') reportOne();
+    } finally {
+      endFile();
+    }
+  };
 
   for (let batchStart = 0; batchStart < videos.length && !token.cancelled; batchStart += cooldownBatchSize || videos.length) {
     const batchEnd = cooldownBatchSize
       ? Math.min(batchStart + cooldownBatchSize, videos.length)
       : videos.length;
-    const queue = videos.slice(batchStart, batchEnd);
-    const takeNextVideo = createQueueCursor(queue);
-    const workers = [];
-    const workerCount = Math.min(concurrentLimit, queue.length);
-
-    for (let i = 0; i < workerCount; i++) {
-      workers.push(
-        (async () => {
-          while (!token.cancelled) {
-            try {
-              await waitForProcessing(token);
-            } catch (err) {
-              if (token.cancelled) break;
-              throw err;
-            }
-            const video = takeNextVideo();
-            if (!video) break;
-            if (files.isSkipped(video.path)) {
-              current++;
-              if (onProgress) onProgress({ current, total });
-              continue;
-            }
-            const endFile = files.begin(video.path);
-            try {
-              const videoThumbRoot = typeof thumbDir === 'function' ? thumbDir(video) : thumbDir;
-              const result = await generateThumbnailsForVideo(video, videoThumbRoot, config, token, options);
-              current++;
-              if (onProgress) onProgress({ current, total });
-              if (onVideoReady) {
-                await onVideoReady(
-                  video.id,
-                  result.thumbnails,
-                  result.durationSecs,
-                  result.creationTime,
-                  result.videoCodec,
-                  result.audioCodec,
-                  result.videoBitrate,
-                  result.audioBitrate,
-                  result.totalBitrate,
-                  result.containerFormat,
-                  result.width,
-                  result.height,
-                  result.fps,
-                  result.metadataProbeSucceeded,
-                  { thumbSeekSecs: result.thumbSeekSecs, thumbGeneration: result.thumbGeneration, replacedDir: result.replacedDir }
-                );
-              }
-            } catch (err) {
-              if (err.message === 'Cancelled') break;
-              current++;
-              if (onProgress) onProgress({ current, total });
-            } finally {
-              endFile();
-            }
-          }
-        })()
-      );
-    }
-
-    await Promise.all(workers);
+    await processingScheduler.runQueue(videos.slice(batchStart, batchEnd), {
+      getPath: (video) => video.path,
+      isCancelled: () => token.cancelled,
+      cap: concurrentLimit,
+      work: processOne,
+    });
     if (cooldownMs > 0 && batchEnd < videos.length && !token.cancelled) {
       await sleep(cooldownMs);
       if (token.cancelled) break;
@@ -601,62 +680,52 @@ async function processMetadata(videos, config, onProgress, onVideoReady, onVideo
   const files = metadataFiles = createRunFiles();
   const total = videos.length;
   let current = 0;
-  const concurrentLimit = getConcurrentLimit(config);
-  const queue = [...videos];
-  const takeNextVideo = createQueueCursor(queue);
-  const workers = [];
-  const workerCount = Math.min(concurrentLimit, queue.length);
+  const reportOne = () => {
+    current++;
+    if (onProgress) onProgress({ current, total });
+  };
 
-  for (let i = 0; i < workerCount; i++) {
-    workers.push((async () => {
-      while (!token.cancelled) {
-        try {
-          await waitForProcessing(token);
-        } catch (err) {
-          if (token.cancelled) break;
-          throw err;
-        }
-        const video = takeNextVideo();
-        if (!video) break;
-        if (files.isSkipped(video.path)) {
-          current++;
-          if (onProgress) onProgress({ current, total });
-          continue;
-        }
-        const endFile = files.begin(video.path);
-        try {
-          const result = await runProcessingActivity(token, () => readMetadataForVideo(video, token));
-          if (token.cancelled) break;
-          current++;
-          if (onProgress) onProgress({ current, total });
-          if (onVideoReady) {
-            await onVideoReady(video.id, result);
-          }
-        } catch (err) {
-          if (token.cancelled || err.message === 'Cancelled') break;
-          current++;
-          if (onProgress) onProgress({ current, total });
-          if (onVideoFailed) {
-            await onVideoFailed(video.id, err);
-          }
-        } finally {
-          endFile();
-        }
+  await processingScheduler.runQueue(videos, {
+    getPath: (video) => video.path,
+    isCancelled: () => token.cancelled,
+    cap: getConcurrentLimit(config),
+    work: async (video) => {
+      if (token.cancelled) return;
+      if (files.isSkipped(video.path)) {
+        reportOne();
+        return;
       }
-    })());
-  }
-
-  await Promise.all(workers);
+      const endFile = files.begin(video.path);
+      try {
+        const result = await runProcessingActivity(token, () => readMetadataForVideo(video, token));
+        if (token.cancelled) return;
+        reportOne();
+        if (onVideoReady) {
+          await onVideoReady(video.id, result);
+        }
+      } catch (err) {
+        if (token.cancelled || err.message === 'Cancelled') return;
+        reportOne();
+        if (onVideoFailed) {
+          await onVideoFailed(video.id, err);
+        }
+      } finally {
+        endFile();
+      }
+    },
+  });
 }
 
 function cancelThumbnails() {
   cancelRun(thumbToken);
   processingPause.wake();
+  processingScheduler.wake();
 }
 
 function cancelMetadata() {
   cancelRun(metadataToken);
   processingPause.wake();
+  processingScheduler.wake();
 }
 
 /** Leave these files alone for the rest of the current run. */
@@ -694,14 +763,16 @@ module.exports = {
     getVideoMetadata,
     buildFrameArgs,
     createExtractionBudget,
+    createDarkSearch,
     extractFrame,
+    pickBrighterFrame,
+    measureThumbDarkRatio,
     parseFpsRational,
     parseBitrate,
     calculateTimestamps,
     expectedThumbnailCount,
     getGpuCooldownMs,
     getGpuCooldownBatchSize,
-    createQueueCursor,
     getReusableThumbnailPaths,
     isNonemptyFile,
     getThumbToken: () => thumbToken,
