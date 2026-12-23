@@ -230,10 +230,18 @@ test('save-config reports a failed save without destroying the previous settings
     });
     let saveConfig;
     const logged = [];
+    const settingsStore = require('../../electron/settings-store').createSettingsStore({
+      read: async () => previous,
+      readBackup: async () => null,
+      write: (settings) => io.writeJsonFile('settings.json', settings),
+      writeBackup: (settings) => io.writeJsonFile('settings.json.bak', settings),
+      keepCorrupt: async () => 'unused',
+      warn: (_message, error) => { logged.push(error); },
+    });
+    await settingsStore.load();
     Object.assign(io, {
       ipcMain: { handle: (_channel, handler) => { saveConfig = handler; } },
-      normalizeColorTheme: require('../../electron/theme-utils').normalizeColorTheme,
-      log: { error: (_message, error) => { logged.push(error); } },
+      settingsStore,
     });
     const handlerSource = mainSource.match(/^ipcMain.handle\('save-config'[\s\S]*?^\}\);/m);
     assert.ok(handlerSource);

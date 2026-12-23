@@ -616,10 +616,49 @@ function withSession(settings: AppSettings, session: SavedSession, replacing?: s
   };
 }
 
-function saveSettingsQuietly(settings: AppSettings) {
-  if (!window.electronAPI) return;
-  void window.electronAPI.saveConfig(settings).catch((err) => {
-    console.error('[store] Failed to save settings:', err);
+let settingsWrites: Promise<boolean> = Promise.resolve(true);
+
+function changedSettings(next: AppSettings, saved: Partial<AppSettings>): Partial<AppSettings> {
+  const savedValues = saved as Record<string, unknown>;
+  return Object.fromEntries(
+    Object.entries(next).filter(([key, value]) => JSON.stringify(value) !== JSON.stringify(savedValues[key])),
+  ) as Partial<AppSettings>;
+}
+
+/**
+ * The one renderer path that writes settings. Writes run one at a time and read the store when they start,
+ * so a save queued behind a slow one sends the newest values, and only the keys that changed since the last
+ * confirmed write (main merges them onto its copy). Resolves false when main could not write the file.
+ */
+export function persistSettings(): Promise<boolean> {
+  const api = window.electronAPI;
+  if (!api) return Promise.resolve(true);
+  const write = async () => {
+    const { settings, persistedSettings } = useStore.getState();
+    const patch = changedSettings(settings, persistedSettings);
+    if (Object.keys(patch).length === 0) return true;
+    const ok = await api.saveConfig(patch).catch((err: unknown) => {
+      console.error('[store] Failed to save settings:', err);
+      return false;
+    });
+    if (ok) useStore.setState((state) => ({ persistedSettings: { ...state.persistedSettings, ...patch } }));
+    return ok;
+  };
+  const next = settingsWrites.then(write, write);
+  settingsWrites = next;
+  return next;
+}
+
+export function saveSettingsQuietly(): void {
+  void persistSettings().then((ok) => {
+    if (ok) return;
+    console.error('[store] Settings could not be saved');
+    useStore.getState().pushToast({
+      title: 'Settings not saved',
+      detail: 'VideoCull could not write its settings file. Recent changes may be lost after a restart.',
+      kind: 'error',
+      dedupeKey: 'settings-save-failed',
+    });
   });
 }
 
@@ -850,6 +889,7 @@ const useStore = create<VideoStore>((set, get) => ({
   // ── Settings ──
   isSettingsModalOpen: false,
   deleteStagingOpen: false,
+  persistedSettings: {},
   settings: {
     theme: getPreloadedColorTheme(),
     cacheLocation: 'centralised',
@@ -906,7 +946,7 @@ const useStore = create<VideoStore>((set, get) => ({
     // A session closed on purpose stays closed at the next start.
     sessionChangeCount += 1;
     const settings = { ...get().settings, lastSession: null };
-    saveSettingsQuietly(settings);
+    saveSettingsQuietly();
     set({
       settings,
       directory: null,
@@ -958,7 +998,7 @@ const useStore = create<VideoStore>((set, get) => ({
     get().markFolderReachability(nextDirs, []);
     // Folders that could not be opened stay in the saved session, so a drive that comes back is not lost.
     const settings = withSession(get().settings, { ...session, folders: uniqueDirectories(session.folders) });
-    saveSettingsQuietly(settings);
+    saveSettingsQuietly();
     set({
       directory: nextDirs[0] ?? null,
       directories: nextDirs,
@@ -1036,7 +1076,7 @@ const useStore = create<VideoStore>((set, get) => ({
       folderFilter: null,
       reviewIndex: 0,
     });
-    saveSettingsQuietly(settings);
+    saveSettingsQuietly();
   },
 
   removeDirectory: async (dir: string) => {
@@ -1060,7 +1100,7 @@ const useStore = create<VideoStore>((set, get) => ({
       set({ directory: nextDirs[0], directories: nextDirs, settings });
       get().removeDeletedVideos(state.videos.filter((video) => isPathInsideRoot(video.path, dir)).map((video) => video.path));
       if (state.folderFilter && isPathInsideRoot(state.folderFilter.path, dir)) get().setFolderFilter(null);
-      saveSettingsQuietly(settings);
+      saveSettingsQuietly();
       return;
     }
     set({
@@ -1075,7 +1115,7 @@ const useStore = create<VideoStore>((set, get) => ({
       gridSelectionIds: new Set(),
       gridSelectionAnchorId: null,
     });
-    saveSettingsQuietly(settings);
+    saveSettingsQuietly();
   },
 
   setDirectories: async (dirs: string[]) => {
@@ -1104,7 +1144,7 @@ const useStore = create<VideoStore>((set, get) => ({
     }
     const nextSettings = withSession(settings, { folders: directories, includeSubfolders: val });
     set({ includeSubfolders: val, settings: nextSettings });
-    saveSettingsQuietly(nextSettings);
+    saveSettingsQuietly();
   },
 
   setVideos: (videos: Video[], options: { keepView?: boolean } = {}) => {
@@ -1606,7 +1646,7 @@ const useStore = create<VideoStore>((set, get) => ({
       },
     };
     set({ settings: nextSettings });
-    saveSettingsQuietly(nextSettings);
+    saveSettingsQuietly();
   },
   removeIgnoredDuplicatePairs: (pairKeys) => {
     const removeSet = new Set(
@@ -1629,7 +1669,7 @@ const useStore = create<VideoStore>((set, get) => ({
       },
     };
     set({ settings: nextSettings });
-    saveSettingsQuietly(nextSettings);
+    saveSettingsQuietly();
   },
   clearIgnoredDuplicatePairs: () => {
     const settings = get().settings;
@@ -1642,7 +1682,7 @@ const useStore = create<VideoStore>((set, get) => ({
       },
     };
     set({ settings: nextSettings });
-    saveSettingsQuietly(nextSettings);
+    saveSettingsQuietly();
   },
   setDuplicateProgress: (duplicateProgress) => set({ duplicateProgress }),
   setIsFindingDuplicates: (isFindingDuplicates) => set({ isFindingDuplicates }),
@@ -1884,7 +1924,7 @@ const useStore = create<VideoStore>((set, get) => ({
   clearRecentSessions: () => {
     const settings = { ...get().settings, recentSessions: [] };
     set({ settings });
-    saveSettingsQuietly(settings);
+    saveSettingsQuietly();
   },
 
   removeRecentSession: (folders: string[]) => {
@@ -1894,7 +1934,7 @@ const useStore = create<VideoStore>((set, get) => ({
       recentSessions: settings.recentSessions.filter((recent) => !sameSessionFolders(recent.folders, folders)),
     };
     set({ settings: nextSettings });
-    saveSettingsQuietly(nextSettings);
+    saveSettingsQuietly();
   },
 
   pushToast: (toast, kind = 'info') => {
@@ -2068,11 +2108,7 @@ const useStore = create<VideoStore>((set, get) => ({
     }
   },
   saveSettings: async () => {
-    const s = get().settings;
-    if (window.electronAPI) {
-      const ok = await window.electronAPI.saveConfig(s);
-      if (!ok) throw new Error('saveConfig returned false');
-    }
+    if (!await persistSettings()) throw new Error('Settings could not be saved');
   },
   loadSettings: async () => {
     if (window.electronAPI) {
@@ -2080,6 +2116,8 @@ const useStore = create<VideoStore>((set, get) => ({
       // meanwhile must not be replaced by the session read from disk.
       const sessionChangesBeforeLoad = sessionChangeCount;
       const raw = await window.electronAPI.getConfig();
+      // Before any other await: a save made while the recent folders are checked must diff against the disk.
+      set({ persistedSettings: raw ?? {} });
       if (raw) {
         let migrated = migrateSettings(raw as unknown as Record<string, unknown>);
 
@@ -2132,12 +2170,8 @@ const useStore = create<VideoStore>((set, get) => ({
           },
         });
 
-        // Save pruned settings back to disk
-        try {
-          await window.electronAPI.saveConfig(fullSettings);
-        } catch (err) {
-          console.warn('[store] Failed to save pruned settings:', err);
-        }
+        // Save pruned and migrated settings back to disk
+        if (!await persistSettings()) console.warn('[store] Failed to save pruned settings');
       }
     }
   },

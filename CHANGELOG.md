@@ -4,6 +4,9 @@ All notable changes to VideoCull will be documented here.
 
 ## [Unreleased]
 
+### Fixed
+- **Settings are saved reliably**: overlapping settings changes can no longer overwrite each other, a failed save shows **Settings not saved** instead of being lost silently, and a damaged settings file is kept and reported at startup with a choice to **Restore last good settings** or **Start with defaults**, instead of being replaced by defaults. Settings you choose not to restore are kept in a separate file.
+
 ## [2.8.1] - 2026-12-17
 
 A fix for the Duplicates workspace, on top of everything in 2.8.0. If you are updating from 2.7.0 or earlier, the highlights below are new for you.

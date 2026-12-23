@@ -677,6 +677,8 @@ export interface VideoStore {
 
   // Settings
   settings: AppSettings;
+  /** Settings as last confirmed on disk; saves send only the keys that differ from it. */
+  persistedSettings: Partial<AppSettings>;
   isSettingsModalOpen: boolean;
   deleteStagingOpen: boolean;
 
@@ -1089,7 +1091,10 @@ export interface ElectronAPI {
   openExternalUrl: (url: string) => Promise<boolean>;
   openLegalFile: (name: LegalFileName) => Promise<boolean>;
   getConfig: () => Promise<AppSettings | null>;
-  saveConfig: (config: AppSettings) => Promise<boolean>;
+  /** Sends only the changed top-level keys; main merges them. Resolves false when the write failed. */
+  saveConfig: (patch: Partial<AppSettings>) => Promise<boolean>;
+  /** Settings keys changed by main itself (for example a cache location move), after they were saved. */
+  onSettingsChanged: (callback: (patch: Partial<AppSettings>) => void) => () => void;
   getAutoConcurrency: (config?: AppSettings) => Promise<number>;
   getPerformanceStats: () => Promise<PerformanceStatsSnapshot>;
   getIdleDiagnostics: () => Promise<MainIdleDiagnosticsSnapshot>;

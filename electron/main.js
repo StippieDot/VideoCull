@@ -37,6 +37,7 @@ const { createPictureCheckStore } = require('./picture-check-store');
 const { processingPause } = require('./processing-pause');
 const { createRendererSaveFlush } = require('./renderer-save-flush');
 const { createPowerManager } = require('./power-manager');
+const { createSettingsStore } = require('./settings-store');
 const { runPowerCommand } = require('./system-power');
 const { buildMenuTemplate, listCommands, normalizeRendererMenuState, EMPTY_RENDERER_MENU_STATE } = require('./app-menu');
 const { runMenuCommand, openMenuAt, applyTaskbarProgress } = require('./menu-commands');
@@ -568,7 +569,11 @@ app.whenReady().then(async () => {
     }
   });
 
-  const initialConfig = await readJsonFile(CONFIG_FILE, {});
+  if (!await loadSettingsOrAskToRecover()) {
+    app.exit(0);
+    return;
+  }
+  const initialConfig = settingsStore.get();
   powerManager.setKeepAwake(initialConfig.keepAwakeWhileProcessing !== false);
   createWindow(initialConfig.theme, initialConfig.micaTitleBar !== false);
   setApplicationMenu();
@@ -766,6 +771,58 @@ async function writeJsonFile(fileName, data, rootPath = app.getPath('userData'))
   }
 }
 
+function settingsFilePath(fileName = CONFIG_FILE) {
+  return path.join(app.getPath('userData'), fileName);
+}
+
+async function readTextIfExists(filePath) {
+  try {
+    return await fs.readFile(filePath, 'utf8');
+  } catch (error) {
+    if (error?.code === 'ENOENT') return null;
+    throw error;
+  }
+}
+
+const settingsStore = createSettingsStore({
+  read: () => readTextIfExists(settingsFilePath()),
+  readBackup: () => readTextIfExists(settingsFilePath(`${CONFIG_FILE}.bak`)),
+  write: (settings) => writeJsonFile(CONFIG_FILE, settings),
+  writeBackup: (settings) => writeJsonFile(`${CONFIG_FILE}.bak`, settings),
+  keepCorrupt: () => fs.copyFile(settingsFilePath(), settingsFilePath(`settings.corrupt-${Date.now()}.json`)),
+  keepBackup: () => fs.copyFile(settingsFilePath(`${CONFIG_FILE}.bak`), settingsFilePath(`settings.before-reset-${Date.now()}.json`)),
+  normalize: (settings) => ({ ...settings, theme: normalizeColorTheme(settings.theme) }),
+  warn: (message, error) => log.warn(message, error),
+});
+
+/**
+ * Runs before the window exists, so no scan, cache write or cache creation can start until the user chose.
+ * Resolves false when the user quits instead; nothing has been changed then.
+ */
+async function loadSettingsOrAskToRecover() {
+  const result = await settingsStore.load();
+  if (result.status === 'ok') return true;
+  log.error(`[settings] ${settingsFilePath()} could not be read`);
+  const buttons = result.backupAvailable
+    ? ['Restore last good settings', 'Start with defaults', 'Quit']
+    : ['Start with defaults', 'Quit'];
+  const quitId = buttons.length - 1;
+  const { response } = await dialog.showMessageBox({
+    type: 'error',
+    title: 'Settings could not be read',
+    message: 'VideoCull could not read its settings file.',
+    detail: `Your review decisions are stored in the folder caches and are not affected.\n\n${result.backupAvailable ? 'You can restore the settings from the last successful save, or start with default settings.' : 'No earlier copy is available, so VideoCull can only start with default settings.'} The unreadable file${result.backupAvailable ? ', and the last good settings if you do not use them, are' : ' is'} kept in:\n${app.getPath('userData')}`,
+    buttons,
+    defaultId: 0,
+    // Closing the window or pressing Esc is no choice, so it must not pick one.
+    cancelId: quitId,
+    noLink: true,
+  });
+  if (response === quitId) return false;
+  await settingsStore.recover(result.backupAvailable && response === 0 ? 'restore-backup' : 'defaults');
+  return true;
+}
+
 async function createCacheIndexBatch() {
   const index = await readJsonFile(CACHE_INDEX_FILE, { knownFolders: [] });
   const distributed = await readJsonFile(DISTRIBUTED_INDEX_FILE, { knownDistributedPaths: [] });
@@ -798,7 +855,7 @@ async function flushCacheIndexBatch(batch) {
 }
 
 async function getCacheOptions() {
-  const config = await readJsonFile(CONFIG_FILE, {});
+  const config = settingsStore.get();
 
   return {
     mode: config.cacheLocation || 'centralised',
@@ -811,13 +868,13 @@ async function getCacheOptions() {
 }
 
 async function shouldFollowLinks() {
-  const config = await readJsonFile(CONFIG_FILE, {});
+  const config = settingsStore.get();
   // Experimental and off by default.
   return config.followLinks === true;
 }
 
 async function shouldRemoveEmptyFoldersAfterDelete() {
-  const config = await readJsonFile(CONFIG_FILE, {});
+  const config = settingsStore.get();
   return config.removeEmptyFoldersAfterDelete === true;
 }
 
@@ -1025,7 +1082,7 @@ async function getKnownCacheFolders(loadedDirs = []) {
 }
 
 async function getCurrentCacheLocationInfo() {
-  const settings = await readJsonFile(CONFIG_FILE, {});
+  const settings = settingsStore.get();
   return getCacheLocationInfo({
     settings,
     defaultCentralRoot: defaultCentralCacheRoot,
@@ -1736,7 +1793,7 @@ function buildReportHtml(videos, dirPaths) {
 // 1. Select directory via OS dialog
 // Electron 43+ opens dialogs in Downloads without a defaultPath, so start in the most recent folder.
 async function getDirectoryPickerDefaultPath() {
-  const { recentDirectories } = await readJsonFile(CONFIG_FILE, {});
+  const { recentDirectories } = settingsStore.get();
   for (const dir of Array.isArray(recentDirectories) ? recentDirectories : []) {
     if (typeof dir !== 'string') continue;
     try {
@@ -2155,13 +2212,7 @@ ipcMain.handle('process-metadata', (_event, videos, dirPath, options = {}) => pr
     skippedRecentFailures: recentFailures.size,
     force: Boolean(options?.force),
   });
-  let config = {};
-  try {
-    const data = await fs.readFile(path.join(app.getPath('userData'), CONFIG_FILE), 'utf8');
-    config = JSON.parse(data);
-  } catch (e) {
-    // Defaults are fine
-  }
+  const config = settingsStore.get();
 
   let readyBatch = [];
   let lastProgress = null;
@@ -2411,13 +2462,7 @@ async function generateThumbnailsRun(videos, dirPath, options) {
     }
   }
 
-  let config = {};
-  try {
-    const data = await fs.readFile(path.join(app.getPath('userData'), CONFIG_FILE), 'utf8');
-    config = JSON.parse(data);
-  } catch (e) {
-    // Defaults are fine
-  }
+  const config = settingsStore.get();
   const targetThumbCount = Math.max(1, Number(config.thumbsPerVideo) || 6);
   const skipIntroSecs = config.skipIntroDelaySecs !== undefined ? Number(config.skipIntroDelaySecs) : 3;
   const singleThumbnailBelowSecs = resolveSingleThumbnailCutoff(config.singleThumbnailBelowSecs);
@@ -2633,7 +2678,7 @@ ipcMain.handle('find-duplicates', (_event, videos, options = {}) => powerManager
   }
 
   const cacheOptions = await getCacheOptions();
-  const appConfig = await readJsonFile(CONFIG_FILE, {});
+  const appConfig = settingsStore.get();
   const settings = {
     ...appConfig.duplicates,
     ...(options?.settings ?? options ?? {}),
@@ -2706,7 +2751,7 @@ ipcMain.handle('find-partial-clips', (_event, videos, options = {}) => powerMana
   }
 
   const cacheOptions = await getCacheOptions();
-  const appConfig = await readJsonFile(CONFIG_FILE, {});
+  const appConfig = settingsStore.get();
   const settings = normalizeDuplicateSettings({ ...appConfig.duplicates, ...(options?.settings ?? {}) });
   const skipPairKeys = skipPairKeysFor([], settings.ignoredDuplicatePairs);
   // The shown groups' pairs are skipped only when those groups were found under these matching
@@ -2895,7 +2940,7 @@ ipcMain.handle('load-duplicate-results', async (_event, session) => {
   try {
     const results = await getDuplicateResultsStore().load(validSession);
     if (!results) return { status: 'none' };
-    const appConfig = await readJsonFile(CONFIG_FILE, {});
+    const appConfig = settingsStore.get();
     if (results.settingsKey !== getDuplicateResultsSettingsKey(appConfig.duplicates ?? {})) {
       // A matching setting or the engine changed since: these pairs might no longer match.
       await getDuplicateResultsStore().remove(validSession);
@@ -3038,7 +3083,7 @@ ipcMain.handle('validate-cache-location', async (_event, dirPath, expectedDriveK
 ipcMain.handle('get-auto-concurrency', async (_event, settingsOverride) => {
   const config = settingsOverride && typeof settingsOverride === 'object'
     ? settingsOverride
-    : await readJsonFile(CONFIG_FILE, {});
+    : settingsStore.get();
   return getConcurrentLimit({ ...config, maxConcurrent: 'auto' });
 });
 
@@ -3077,17 +3122,18 @@ ipcMain.handle('confirm-thumbnail-rebuild', async (_event, fromCount, toCount, v
 // Persist the new cache location in main, before old caches are removed, so a crash or a failed
 // renderer settings write cannot leave settings pointing at a location that was just emptied.
 async function commitCacheLocationSettings(newSettings) {
-  // Re-read: the copy can take long enough for other settings (e.g. recent folders) to change meanwhile.
-  await writeJsonFile(CONFIG_FILE, {
-    ...await readJsonFile(CONFIG_FILE, {}),
+  // A patch: other settings (e.g. recent folders) may have changed while the caches were copied.
+  const patch = {
     cacheLocation: newSettings.cacheLocation,
     centralCachePath: newSettings.centralCachePath,
     perDriveCachePaths: newSettings.perDriveCachePaths,
-  });
+  };
+  if (!await settingsStore.save(patch)) throw new Error('The new cache location could not be saved to settings.');
+  sendToRenderer('settings-changed', patch);
 }
 
 ipcMain.handle('migrate-cache-settings', async (_event, _oldSettings, newSettings) => {
-  const persistedSettings = await readJsonFile(CONFIG_FILE, {});
+  const persistedSettings = settingsStore.get();
   if (!cacheRelevantSettingsChanged(persistedSettings, newSettings)) {
     return { status: 'unchanged', migrated: 0, errors: [] };
   }
@@ -3257,29 +3303,21 @@ ipcMain.handle('uninstall-legacy-install', async () => {
 
 // 9. Config management
 ipcMain.handle('get-config', async () => {
-  try {
-    const configPath = path.join(app.getPath('userData'), CONFIG_FILE);
-    const data = await fs.readFile(configPath, 'utf8');
-    return JSON.parse(data);
-  } catch (e) {
-    return null;
-  }
+  const settings = settingsStore.get();
+  // An empty profile reads as "no settings yet", as before the store existed.
+  return Object.keys(settings).length > 0 ? settings : null;
 });
 
-ipcMain.handle('save-config', async (_event, config) => {
-  try {
-    const theme = normalizeColorTheme(config?.theme);
-    const normalizedConfig = { ...config, theme };
-    await writeJsonFile(CONFIG_FILE, normalizedConfig);
-    applyNativeTheme(theme);
-    powerManager.setKeepAwake(normalizedConfig.keepAwakeWhileProcessing !== false);
-    const wantsMica = normalizedConfig.micaTitleBar !== false;
-    if (micaSupported && wantsMica !== useMica) applyWindowMaterial(wantsMica);
-    return true;
-  } catch (e) {
-    log.error('[save-config] Error saving config:', e);
-    return false;
-  }
+// The renderer sends only the keys it changed; main merges them onto its copy (settings-store).
+ipcMain.handle('save-config', async (_event, patch) => {
+  if (!patch || typeof patch !== 'object' || Array.isArray(patch)) return false;
+  if (!await settingsStore.save(patch)) return false;
+  const settings = settingsStore.get();
+  applyNativeTheme(settings.theme);
+  powerManager.setKeepAwake(settings.keepAwakeWhileProcessing !== false);
+  const wantsMica = settings.micaTitleBar !== false;
+  if (micaSupported && wantsMica !== useMica) applyWindowMaterial(wantsMica);
+  return true;
 });
 
 // 10. Open a directory in explorer
@@ -3426,14 +3464,7 @@ function setupAutoUpdater() {
   // Check shortly after launch (if auto-updates are enabled in settings)
   setTimeout(async () => {
     try {
-      try {
-        const configPath = path.join(app.getPath('userData'), CONFIG_FILE);
-        const data = await require('fs').promises.readFile(configPath, 'utf8');
-        const config = JSON.parse(data);
-        if (config.autoUpdates === false) return;
-      } catch {
-        // No config yet — default is enabled
-      }
+      if (settingsStore.get().autoUpdates === false) return;
       await autoUpdater.checkForUpdates();
     } catch (err) {
       log.error('[auto-updater] startup check failed:', err);

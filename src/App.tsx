@@ -1,6 +1,6 @@
 import { Profiler, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Volume2, VolumeX } from 'lucide-react';
-import useStore, { flushPendingReviewSaves } from './store';
+import useStore, { flushPendingReviewSaves, saveSettingsQuietly } from './store';
 import { formatKeybind, matchesKeybind } from './keybinds';
 import { DEFAULT_KEYBINDS } from './keybind-defaults';
 import Sidebar from './components/Sidebar';
@@ -96,7 +96,6 @@ export default function App() {
   const dragDepthRef = useRef(0);
   // The folder filter from before Review This Folder, restored when Review closes.
   const folderReviewRestoreRef = useRef<{ previous: FolderFilter | null; applied: FolderFilter } | null>(null);
-  const settingsSaveQueueRef = useRef(Promise.resolve());
   const previousReviewModeRef = useRef(reviewMode);
   const autoScanStateRef = useRef({
     key: '',
@@ -270,44 +269,33 @@ export default function App() {
     setShowShortcutsHelp(true);
   }, []);
 
-  const queueSettingsSave = useCallback((settingName: string) => {
-    if (!window.electronAPI) return;
-    settingsSaveQueueRef.current = settingsSaveQueueRef.current
-      .catch(() => undefined)
-      .then(async () => {
-        await window.electronAPI?.saveConfig(useStore.getState().settings);
-      })
-      .catch((err) => {
-        console.warn(`[app] Failed to save ${settingName} setting:`, err);
-      });
-  }, []);
 
   const toggleGlobalMute = useCallback(() => {
     const state = useStore.getState();
     if (!state.settings.features.globalMute) return;
     const nextGlobalMute = !state.settings.globalMute;
     state.updateSettings({ globalMute: nextGlobalMute });
-    queueSettingsSave('global mute');
+    saveSettingsQuietly();
     pushToast({
       title: nextGlobalMute ? 'Muted' : 'Audio on',
       detail: nextGlobalMute ? 'In-app video playback is muted.' : 'In-app video playback can use audio.',
       kind: 'info',
       dedupeKey: 'global-mute-toggle',
     });
-  }, [pushToast, queueSettingsSave]);
+  }, [pushToast]);
 
   const toggleTheme = useCallback(() => {
     const state = useStore.getState();
     const nextTheme = state.settings.theme === 'dark' ? 'light' : 'dark';
     state.updateSettings({ theme: nextTheme });
-    queueSettingsSave('theme');
+    saveSettingsQuietly();
     pushToast({
       title: nextTheme === 'light' ? 'Light mode' : 'Dark mode',
       detail: `VideoCull now uses the ${nextTheme} theme.`,
       kind: 'info',
       dedupeKey: 'theme-toggle',
     });
-  }, [pushToast, queueSettingsSave]);
+  }, [pushToast]);
 
   const handleScheduleUpdateOnExit = useCallback(async () => {
     try {
@@ -358,7 +346,7 @@ export default function App() {
         const releases = freshInstall ? [] : releasesToShow(settings.lastSeenVersion ?? '0.0.0', appVersion);
         if (releases.length > 0) setWhatsNew(releases);
         useStore.getState().updateSettings({ lastSeenVersion: appVersion });
-        queueSettingsSave('lastSeenVersion');
+        saveSettingsQuietly();
       }
       // A folder opened before the settings arrived (e.g. "Open with") wins over the saved session.
       if (settings.reopenLastSession && settings.lastSession && loadedDirs.length === 0) {
@@ -367,7 +355,15 @@ export default function App() {
     })().catch((err) => {
       console.warn('[app] Failed to load settings or reopen the last session:', err);
     });
-  }, [queueSettingsSave]);
+  }, []);
+
+  useEffect(() => window.electronAPI?.onSettingsChanged?.((patch) => {
+    // Already on disk: update the baseline too, so the next save does not send these keys back.
+    useStore.setState((state) => ({
+      settings: { ...state.settings, ...patch },
+      persistedSettings: { ...state.persistedSettings, ...patch },
+    }));
+  }), []);
 
   useEffect(() => {
     if (!window.electronAPI?.onUpdateStatus) return;
