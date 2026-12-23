@@ -94,6 +94,7 @@ These settings decide how folders are scanned, where progress lives, how aggress
 | Follow symbolic links (Experimental) | Scans folders and videos that symbolic links point to, also outside the opened folder. | Leave it off unless your library relies on links. See [Sessions and folders](/features/sessions-and-folders). |
 | Auto-clean stale cache after scans | Removes stale cache rows, thumbnail folders, and child-folder cache entries that no longer exist on disk. | Leave it off unless you want ongoing housekeeping. |
 | Remove empty source folders after delete | Removes parent folders that become empty after deleting videos. | Leave it off unless folder cleanup is part of the job. |
+| Rescan in the background after delete | Checks all loaded folders for videos added, moved or removed outside VideoCull after each delete. | Turn it on if you also move files in your file manager. Leave it off for slow cloud drives and hard disks. |
 
 `Distributed` mode creates a hidden `.videocull` folder inside each loaded folder. It is useful for portable libraries, but noisier than centralized cache.
 

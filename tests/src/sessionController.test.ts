@@ -65,6 +65,76 @@ describe('sessionController regression tests', () => {
     expect(useStore.getState().isGenerating).toBe(false);
   });
 
+  describe('background rescan', () => {
+    const thumbnails = Array.from({ length: 6 }, (_, index) => `t${index}.jpg`);
+    const ready = (id: string, overrides = {}) => makeVideo(id, { path: `D:\\Media\\${id}.mp4`, metadataVersion: 2, thumbnails, ...overrides });
+
+    function setup(scanDirectory: () => Promise<unknown>) {
+      const api = {
+        cancelGeneration: vi.fn(), cancelDuplicateDetection: vi.fn(), resetLoadedDirectories: vi.fn(), loadCachedFolder: vi.fn(),
+        scanDirectory: vi.fn(scanDirectory),
+        saveCacheAtomic: vi.fn().mockResolvedValue(true),
+        processMetadata: vi.fn().mockResolvedValue(true),
+        generateThumbnails: vi.fn().mockResolvedValue(true),
+      };
+      Object.assign(window, { electronAPI: api });
+      const controller = createSessionController({ onRequestQueueConfirm: vi.fn(), onClearQueueConfirm: vi.fn() });
+      return { api, controller };
+    }
+
+    test('keeps the videos and running work while it adds new files and drops moved ones', async () => {
+      const [kept, moved, added] = [ready('kept'), ready('moved'), ready('added', { thumbnails: [] })];
+      let finish!: (value: unknown) => void;
+      const { api, controller } = setup(() => new Promise((resolve) => { finish = resolve; }));
+      useStore.setState({ directory: 'D:\\Media', directories: ['D:\\Media'] });
+      useStore.getState().setVideos([kept, moved]);
+      useStore.setState({ isGenerating: true });
+
+      const rescan = controller.rescan('after-delete');
+      expect(useStore.getState()).toMatchObject({ isScanning: false, isVerifying: true, isGenerating: true });
+      expect(useStore.getState().videos).toHaveLength(2);
+
+      await vi.waitFor(() => expect(api.scanDirectory).toHaveBeenCalledTimes(1));
+      finish({ videos: [kept, added] });
+      await vi.waitFor(() => expect(useStore.getState().videos.map((video) => video.id)).toEqual(['kept', 'added']));
+      expect(useStore.getState().isGenerating).toBe(true);
+      expect(api.generateThumbnails).not.toHaveBeenCalled();
+
+      useStore.setState({ isGenerating: false });
+      await rescan;
+      expect(api.generateThumbnails).toHaveBeenCalledTimes(1);
+      expect(api.cancelGeneration).not.toHaveBeenCalled();
+      expect(api.cancelDuplicateDetection).not.toHaveBeenCalled();
+      expect(api.resetLoadedDirectories).not.toHaveBeenCalled();
+    });
+
+    test('a video deleted during the check does not come back', async () => {
+      const [kept, deleted] = [ready('kept'), ready('deleted')];
+      let finish!: (value: unknown) => void;
+      const { api, controller } = setup(() => new Promise((resolve) => { finish = resolve; }));
+      useStore.setState({ directory: 'D:\\Media', directories: ['D:\\Media'] });
+      useStore.getState().setVideos([kept, deleted]);
+
+      const rescan = controller.rescan('manual');
+      await vi.waitFor(() => expect(api.scanDirectory).toHaveBeenCalled());
+      useStore.getState().removeDeletedVideos([deleted.path]);
+      finish({ videos: [kept, deleted] });
+      await rescan;
+      expect(useStore.getState().videos.map((video) => video.id)).toEqual(['kept']);
+    });
+
+    test('a failed check leaves running work and the videos alone', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      const { controller } = setup(() => Promise.reject(new Error('disk error')));
+      useStore.setState({ directory: 'D:\\Media', directories: ['D:\\Media'] });
+      useStore.getState().setVideos([ready('kept')]);
+      useStore.setState({ isFindingDuplicates: true });
+      await controller.rescan('manual');
+      expect(useStore.getState()).toMatchObject({ isVerifying: false, isFindingDuplicates: true });
+      expect(useStore.getState().videos).toHaveLength(1);
+    });
+  });
+
   test('continues regenerating remaining folders when one folder fails', async () => {
     const a = makeVideo('a', { path: 'D:\\RootA\\a.mp4', thumbnails: [] });
     const b = makeVideo('b', { path: 'D:\\RootB\\b.mp4', thumbnails: [] });

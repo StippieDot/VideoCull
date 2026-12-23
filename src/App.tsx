@@ -183,6 +183,7 @@ export default function App() {
     openRecent: async (_folders: string[]) => {},
     regenerateThumbnails: async (_videos: Video[]) => {},
     scanDirectories: async (_dirs: string[]) => {},
+    rescan: async () => {},
     exportReport: async () => {},
   });
 
@@ -556,7 +557,7 @@ export default function App() {
           break;
         }
         case 'rescan-directory': {
-          if (state.directories.length > 0) void menuHandlersRef.current.scanDirectories(state.directories);
+          void menuHandlersRef.current.rescan();
           break;
         }
         case 'clear-cache': {
@@ -936,6 +937,7 @@ export default function App() {
       openRecent: openRecentSession,
       regenerateThumbnails: (videos) => controller.regenerateThumbnails(videos),
       scanDirectories: (dirs) => controller.scanDirectories(dirs),
+      rescan: () => controller.rescan('manual'),
       exportReport: controller.exportReport,
     };
   });
@@ -965,7 +967,11 @@ export default function App() {
       )}
       {paletteQuery !== null && !isPrivate && <CommandPalette key={paletteQuery} initialQuery={paletteQuery} onClose={closePalette} />}
       <SettingsModal initialTab={settingsTab} tabRequestId={settingsTabRequestId} />
-      <DeleteStagingModal />
+      <DeleteStagingModal
+        onDeleted={() => {
+          if (useStore.getState().settings.rescanAfterDelete) void controller.rescan('after-delete');
+        }}
+      />
       <TagPicker />
       <TagManager />
       <StoreTransition />
@@ -1000,7 +1006,7 @@ export default function App() {
       {directory && (
         <Profiler id="Sidebar" onRender={handleSidebarProfiler}>
           <Sidebar
-            onRescan={() => directories.length > 0 && void controller.scanDirectories(directories)}
+            onRescan={() => void controller.rescan('manual')}
             onDirectoryPicked={handleDirectoryPicked}
             onNotify={pushToast}
             onOpenSettings={() => openSettings('general')}

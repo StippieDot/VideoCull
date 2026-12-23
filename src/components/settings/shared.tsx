@@ -87,6 +87,7 @@ const STATIC_SEARCH_ITEMS: SettingsSearchItem[] = [
   { tab: 'library', tabLabel: 'Library & cache', section: 'Cache', label: 'Cache storage', keywords: 'centralised per-drive distributed sqlite folder location' },
   { tab: 'library', tabLabel: 'Library & cache', section: 'Cache', label: 'Auto-clean stale cache after scans', keywords: 'prune missing deleted cleanup' },
   { tab: 'library', tabLabel: 'Library & cache', section: 'After deleting', label: 'Remove empty source folders after delete', keywords: 'cleanup directories' },
+  { tab: 'library', tabLabel: 'Library & cache', section: 'After deleting', label: 'Rescan in the background after delete', keywords: 'refresh f5 moved files automatic' },
   { tab: 'duplicates', tabLabel: 'Duplicates', section: 'General', label: 'Enable duplicate detection', keywords: 'duplicates copies' },
   { tab: 'duplicates', tabLabel: 'Duplicates', section: 'Searching', label: 'Run after each scan', keywords: 'automatic' },
   { tab: 'duplicates', tabLabel: 'Duplicates', section: 'Searching', label: 'Videos to search', keywords: 'scope filtered all' },

@@ -578,6 +578,8 @@ export interface AppSettings {
   perDriveCachePaths: Record<string, string>;
   autoPruneMissingSubfolderCache: boolean;
   removeEmptyFoldersAfterDelete: boolean;
+  /** Checks every loaded folder for outside changes after a delete, without hiding the videos. */
+  rescanAfterDelete: boolean;
   /** Experimental, off by default: scan through symbolic links and directory junctions; read by the main process at scan time. */
   followLinks: boolean;
   thumbsPerVideo: 1 | 2 | 4 | 6 | 9;
@@ -793,7 +795,7 @@ export interface VideoStore {
   markFolderReachability: (reachable: string[], missing: string[]) => void;
   setIncludeSubfolders: (val: boolean) => void;
   /** keepView: keep Review and the selection (a background check's result), instead of starting over. */
-  setVideos: (videos: Video[], options?: { keepView?: boolean }) => void;
+  setVideos: (videos: Video[], options?: { keepView?: boolean; keepDuplicates?: boolean }) => void;
   updateVideoThumbnailsBatch: (batch: ThumbReadyEvent[]) => void;
   setVideoStatus: (videoId: string, status: VideoStatus) => void;
   applyStatusEdits: (label: string, edits: Array<{ videoId: string; status: VideoStatus }>) => void;

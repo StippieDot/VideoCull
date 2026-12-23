@@ -71,6 +71,10 @@ After a successful deletion, VideoCull removes the video from the session and cl
 
 Leave it off unless cleaning the folder tree is part of your intended workflow. The delete confirmation states when empty-folder cleanup is enabled.
 
+## Rescan after a delete
+
+**Rescan in the background after delete** is off by default. When enabled, every delete is followed by the same background check as a [rescan](/features/sessions-and-folders#rescan-or-close-a-session), so videos you moved or removed outside VideoCull disappear and new ones appear. The videos stay on screen meanwhile. Leave it off for folders on slow cloud drives or hard disks, where checking every folder can take long.
+
 ## Recover a mistaken deletion
 
 Restore files from the Recycle Bin or Trash, then rescan the containing folder so they return to the session. A permanent fallback cannot be undone by VideoCull.

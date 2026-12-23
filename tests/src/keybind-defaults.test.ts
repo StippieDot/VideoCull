@@ -164,6 +164,8 @@ describe('migrateSettings', () => {
   test('preserves explicit empty-folder cleanup preference', () => {
     expect(migrateSettings({ removeEmptyFoldersAfterDelete: true }).removeEmptyFoldersAfterDelete).toBe(true);
     expect(migrateSettings({ removeEmptyFoldersAfterDelete: false }).removeEmptyFoldersAfterDelete).toBe(false);
+    expect(migrateSettings({ rescanAfterDelete: true }).rescanAfterDelete).toBe(true);
+    expect(migrateSettings({ rescanAfterDelete: 'yes' }).rescanAfterDelete).toBe(false);
   });
 
   test('switches existing visual duplicate settings to pHash once', () => {

@@ -323,6 +323,10 @@ export function migrateSettings(raw: Record<string, unknown>): Partial<AppSettin
     result.removeEmptyFoldersAfterDelete = false;
   }
 
+  if (typeof result.rescanAfterDelete !== 'boolean') {
+    result.rescanAfterDelete = false;
+  }
+
   // Experimental: off until it is turned on in Settings.
   if (typeof result.followLinks !== 'boolean') {
     result.followLinks = false;

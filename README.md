@@ -257,6 +257,7 @@ Review shortcuts are customizable in Settings.
 | Keep the PC awake while processing | On / Off | On |
 | Auto-clean stale cache after scan | On / Off | Off |
 | Remove empty folders after deleting videos | On / Off | Off |
+| Rescan in the background after delete | On / Off | Off |
 | Auto updates | On / Off | On |
 | Feature toggles | Ratings, favorites, tags | On |
 | Keyboard shortcuts | Any key or combination | K / D / S / Z / Space |

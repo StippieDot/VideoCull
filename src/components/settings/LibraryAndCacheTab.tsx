@@ -186,6 +186,12 @@ export default function LibraryAndCacheTab({
             checked={localSettings.removeEmptyFoldersAfterDelete}
             onChange={(checked) => onChange('removeEmptyFoldersAfterDelete', checked)}
           />
+          <SwitchRow
+            label="Rescan in the background after delete"
+            help="Checks all loaded folders for videos that were added, moved or removed outside VideoCull. You can keep working meanwhile. This can take long on cloud drives and hard disks."
+            checked={localSettings.rescanAfterDelete}
+            onChange={(checked) => onChange('rescanAfterDelete', checked)}
+          />
         </div>
       </section>
     </div>
