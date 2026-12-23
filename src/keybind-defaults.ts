@@ -295,6 +295,10 @@ export function migrateSettings(raw: Record<string, unknown>): Partial<AppSettin
     );
   }
 
+  if (typeof result.wheelSeekReversed !== 'boolean') {
+    result.wheelSeekReversed = false;
+  }
+
   if (typeof result.loopPlayback !== 'boolean') {
     result.loopPlayback = false;
   }
@@ -317,6 +321,10 @@ export function migrateSettings(raw: Record<string, unknown>): Partial<AppSettin
 
   if (typeof result.removeEmptyFoldersAfterDelete !== 'boolean') {
     result.removeEmptyFoldersAfterDelete = false;
+  }
+
+  if (typeof result.rescanAfterDelete !== 'boolean') {
+    result.rescanAfterDelete = false;
   }
 
   // Experimental: off until it is turned on in Settings.

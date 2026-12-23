@@ -119,6 +119,13 @@ export default function ViewAndReviewTab({
               </div>
             )}
           </SettingRow>
+          <SwitchRow
+            label="Reverse wheel scrubbing direction"
+            help="Swap which way scrolling up and down moves through the video. Swiping left and right on a trackpad stays the same."
+            checked={localSettings.wheelSeekReversed}
+            disabled={!localSettings.wheelSeek}
+            onChange={(checked) => onChange('wheelSeekReversed', checked)}
+          />
         </div>
       </section>
 

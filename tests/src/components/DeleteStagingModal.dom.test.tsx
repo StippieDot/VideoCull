@@ -136,7 +136,8 @@ describe('DeleteStagingModal', () => {
     ]);
     getStoreApi().setState({ videos: [online, offline], filteredVideos: [online, offline] });
 
-    render(<DeleteStagingModal />);
+    const onDeleted = vi.fn();
+    render(<DeleteStagingModal onDeleted={onDeleted} />);
 
     expect(await screen.findByText(/1 marked video is offline/i)).toBeTruthy();
     const moveButton = screen.getByRole('button', { name: /move 1 to recycle bin/i });
@@ -146,6 +147,7 @@ describe('DeleteStagingModal', () => {
       expect(electronAPI.batchDelete).toHaveBeenCalledWith([online.path]);
     });
     expect(useStore.getState().deleteStagingOpen).toBe(false);
+    expect(onDeleted).toHaveBeenCalledTimes(1);
     expect(useStore.getState().videos.map((v) => v.id)).toEqual(['off']);
   });
 

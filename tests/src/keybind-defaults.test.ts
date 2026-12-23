@@ -137,6 +137,9 @@ describe('migrateSettings', () => {
       expect(migrateSettings({ wheelSeekSensitivity: invalid }).wheelSeekSensitivity).toBe(1);
     }
     expect(migrateSettings({}).wheelSeekSensitivity).toBe(1);
+    expect(migrateSettings({}).wheelSeekReversed).toBe(false);
+    expect(migrateSettings({ wheelSeekReversed: 'yes' }).wheelSeekReversed).toBe(false);
+    expect(migrateSettings({ wheelSeekReversed: true }).wheelSeekReversed).toBe(true);
   });
 
   test('preserves loopPlayback boolean and falls back to false for anything else', () => {
@@ -161,6 +164,8 @@ describe('migrateSettings', () => {
   test('preserves explicit empty-folder cleanup preference', () => {
     expect(migrateSettings({ removeEmptyFoldersAfterDelete: true }).removeEmptyFoldersAfterDelete).toBe(true);
     expect(migrateSettings({ removeEmptyFoldersAfterDelete: false }).removeEmptyFoldersAfterDelete).toBe(false);
+    expect(migrateSettings({ rescanAfterDelete: true }).rescanAfterDelete).toBe(true);
+    expect(migrateSettings({ rescanAfterDelete: 'yes' }).rescanAfterDelete).toBe(false);
   });
 
   test('switches existing visual duplicate settings to pHash once', () => {

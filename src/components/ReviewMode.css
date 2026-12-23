@@ -456,6 +456,16 @@
   color: var(--color-skip);
 }
 
+.review-decode-error-overlay .review-decode-error-detail {
+  max-width: 80%;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+  text-align: center;
+  user-select: text;
+}
+
 .review-decode-error-actions {
   display: flex;
   gap: 8px;
