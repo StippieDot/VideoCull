@@ -571,8 +571,12 @@ export type { QueuedAction };
 
 export type ColorTheme = 'dark' | 'light';
 
+/** UI language; `auto` follows the system language (Japanese systems get Japanese). */
+export type LanguageSetting = 'auto' | 'en' | 'ja';
+
 export interface AppSettings {
   theme: ColorTheme;
+  language: LanguageSetting;
   cacheLocation: CacheLocationMode;
   centralCachePath: string | null;
   perDriveCachePaths: Record<string, string>;
