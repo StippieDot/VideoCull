@@ -34,6 +34,7 @@ import {
 } from '../utils';
 import type { Video, VideoStatus } from '../types';
 import './CompareView.css';
+import { useT } from '../i18n';
 
 type AudioSolo = 'none' | 'a' | 'b';
 export type CompareWinner = 'a' | 'b' | 'tie';
@@ -98,6 +99,7 @@ function formatOffsetLabel(offsetSecs: number): string {
 }
 
 export default function CompareView() {
+  const t = useT();
   const compareSession = useStore((s) => s.compareSession);
   const openCompare = useStore((s) => s.openCompare);
   const closeCompare = useStore((s) => s.closeCompare);
@@ -578,14 +580,14 @@ export default function CompareView() {
 
   const handlePairDecision = (keepVideo: Video, deleteVideo: Video) => {
     const undo = runWithUndoAction(() => {
-      applyStatusEdits(`Keep ${keepVideo.filename}`, [
+      applyStatusEdits(t('compare.keepFilenameUndo', { filename: keepVideo.filename }), [
         { videoId: keepVideo.id, status: 'keep' },
         { videoId: deleteVideo.id, status: 'delete' },
       ]);
     });
     pushToast({
-      title: 'Comparison decision applied',
-      detail: `Kept ${keepVideo.filename}, marked ${deleteVideo.filename} for deletion.`,
+      title: t('compare.decisionAppliedTitle'),
+      detail: t('compare.decisionAppliedDetail', { keep: keepVideo.filename, delete: deleteVideo.filename }),
       kind: 'success',
       ...undo,
     });
@@ -594,14 +596,14 @@ export default function CompareView() {
 
   const handleKeepBoth = () => {
     const undo = runWithUndoAction(() => {
-      applyStatusEdits('Keep both', [
+      applyStatusEdits(t('compare.keepBothUndo'), [
         { videoId: videoA.id, status: 'keep' },
         { videoId: videoB.id, status: 'keep' },
       ]);
     });
     pushToast({
-      title: 'Kept both videos',
-      detail: `${videoA.filename} and ${videoB.filename}`,
+      title: t('compare.keptBothTitle'),
+      detail: t('compare.keptBothDetail', { a: videoA.filename, b: videoB.filename }),
       kind: 'success',
       ...undo,
     });
@@ -622,13 +624,13 @@ export default function CompareView() {
     const isSuggestedKeeper = compareSession.suggestedKeeperId === video.id;
 
     return (
-      <section className={`compare-pane compare-pane-${side}`} aria-label={`Compare video ${side.toUpperCase()}`}>
+      <section className={`compare-pane compare-pane-${side}`} aria-label={t('compare.paneAria', { side: side.toUpperCase() })}>
         <div className="compare-pane-bar">
           <span className="compare-pane-tag">{side.toUpperCase()}</span>
           {candidates.length >= 3 ? (
             <select
               className="compare-pane-select"
-              aria-label={`Select video ${side.toUpperCase()}`}
+              aria-label={t('compare.selectVideoAria', { side: side.toUpperCase() })}
               value={video.id}
               onChange={(event) => handleCandidateChange(side, event.target.value)}
               title={video.path}
@@ -643,15 +645,15 @@ export default function CompareView() {
             <span className="compare-pane-name" title={video.path}>{video.filename}</span>
           )}
           {isSuggestedKeeper && (
-            <span className="compare-keeper-badge" title="Suggested keeper">Keeper</span>
+            <span className="compare-keeper-badge" title={t('compare.suggestedKeeperTitle')}>{t('compare.keeper')}</span>
           )}
           <div className="compare-pane-quick-status">
             <button
               type="button"
               className={`compare-mini-btn keep${video.status === 'keep' ? ' active' : ''}`}
               onClick={() => toggleStatus(video, 'keep')}
-              title="Mark Keep"
-              aria-label={`Mark ${video.filename} Keep`}
+              title={t('compare.markKeepTitle')}
+              aria-label={t('compare.markFilenameKeep', { filename: video.filename })}
               aria-pressed={video.status === 'keep'}
             >
               <Check size={13} />
@@ -660,8 +662,8 @@ export default function CompareView() {
               type="button"
               className={`compare-mini-btn delete${video.status === 'delete' ? ' active' : ''}`}
               onClick={() => toggleStatus(video, 'delete')}
-              title="Mark Delete"
-              aria-label={`Mark ${video.filename} Delete`}
+              title={t('compare.markDeleteTitle')}
+              aria-label={t('compare.markFilenameDelete', { filename: video.filename })}
               aria-pressed={video.status === 'delete'}
             >
               <Trash2 size={13} />
@@ -670,8 +672,8 @@ export default function CompareView() {
               type="button"
               className={`compare-mini-btn skip${video.status === 'skipped' ? ' active' : ''}`}
               onClick={() => toggleStatus(video, 'skipped')}
-              title="Mark Skip"
-              aria-label={`Mark ${video.filename} Skip`}
+              title={t('compare.markSkipTitle')}
+              aria-label={t('compare.markFilenameSkip', { filename: video.filename })}
               aria-pressed={video.status === 'skipped'}
             >
               <SkipForward size={13} />
@@ -700,7 +702,7 @@ export default function CompareView() {
               <ThumbnailStrip thumbnails={video.thumbnails} osThumbnail={video.osThumbnail} compact />
               {!playable && (
                 <div className="compare-unsupported-overlay">
-                  <span>Unsupported codec for built-in playback</span>
+                  <span>{t('compare.unsupportedCodec')}</span>
                   {window.electronAPI && (
                     <button
                       type="button"
@@ -708,7 +710,7 @@ export default function CompareView() {
                       onClick={() => openVideoExternally(video.path)}
                     >
                       <ExternalLink size={13} />
-                      Open externally
+                      {t('compare.openExternally')}
                     </button>
                   )}
                 </div>
@@ -729,7 +731,7 @@ export default function CompareView() {
             <span className="compare-spec-dot" aria-hidden="true">·</span>
             <span className="compare-spec">{formatSize(video.sizeBytes)}</span>
             <span className="compare-spec-dot" aria-hidden="true">·</span>
-            <span className="compare-spec">{codec}{video.audioCodec ? ` / ${video.audioCodec}` : ' (no audio)'}</span>
+            <span className="compare-spec">{codec}{video.audioCodec ? ` / ${video.audioCodec}` : t('compare.noAudioSuffix')}</span>
           </div>
           <span className="compare-pane-path" title={video.path}>{video.path}</span>
         </div>
@@ -745,21 +747,21 @@ export default function CompareView() {
       tabIndex={-1}
       className="compare-view"
       role="region"
-      aria-label={compareSession.title ?? 'Side-by-side comparison'}
+      aria-label={compareSession.title ?? t('compare.sideBySide')}
     >
       <header className="compare-header">
         <div className="compare-header-left">
-          <h2>{compareSession.title ?? 'Compare'}</h2>
+          <h2>{compareSession.title ?? t('compare.title')}</h2>
           {candidates.length >= 3 && (
-            <span className="compare-subtitle">Comparing 2 of {candidates.length} videos side by side</span>
+            <span className="compare-subtitle">{t('compare.comparingSubtitle', { count: candidates.length })}</span>
           )}
         </div>
         <div className="compare-header-actions">
-          <button type="button" className="compare-ghost-btn" onClick={handleSwapSides} title="Swap left and right videos (S)">
+          <button type="button" className="compare-ghost-btn" onClick={handleSwapSides} title={t('compare.swapSidesTitle')}>
             <ArrowLeftRight size={14} />
-            Swap sides
+            {t('compare.swapSides')}
           </button>
-          <button type="button" className="compare-close-btn" onClick={closeCompare} title="Close (Esc)" aria-label="Close comparison">
+          <button type="button" className="compare-close-btn" onClick={closeCompare} title={t('compare.closeTitle')} aria-label={t('compare.closeComparison')}>
             <X size={16} />
           </button>
         </div>
@@ -776,7 +778,7 @@ export default function CompareView() {
           <input
             type="range"
             className="compare-scrub-slider"
-            aria-label="Synchronized seek"
+            aria-label={t('compare.synchronizedSeek')}
             min={0}
             max={maxDuration || 1}
             step={0.1}
@@ -794,10 +796,10 @@ export default function CompareView() {
               className="compare-play-btn"
               disabled={!anyPlayable}
               onClick={toggleSyncPlay}
-              title={anyPlayable ? 'Play or pause synchronized playback (Space)' : 'Built-in playback unavailable for both files'}
+              title={t(anyPlayable ? 'compare.syncPlayTitle' : 'compare.syncUnavailableTitle')}
             >
               {isPlaying && !isPaused ? <Pause size={14} /> : <Play size={14} />}
-              <span>{isPlaying && !isPaused ? 'Pause both' : 'Sync play'}</span>
+              <span>{t(isPlaying && !isPaused ? 'compare.pauseBoth' : 'compare.syncPlay')}</span>
             </button>
 
             <button
@@ -805,8 +807,8 @@ export default function CompareView() {
               className="compare-tool-btn"
               disabled={!anyPlayable}
               onClick={() => stepFrames(-1)}
-              title="Step back 1 frame (,)"
-              aria-label="Step back 1 frame"
+              title={t('compare.stepBackTitle')}
+              aria-label={t('compare.stepBack')}
             >
               <ChevronLeft size={14} />
               <span>1f</span>
@@ -816,8 +818,8 @@ export default function CompareView() {
               className="compare-tool-btn"
               disabled={!anyPlayable}
               onClick={() => stepFrames(1)}
-              title="Step forward 1 frame (.)"
-              aria-label="Step forward 1 frame"
+              title={t('compare.stepForwardTitle')}
+              aria-label={t('compare.stepForward')}
             >
               <span>1f</span>
               <ChevronRight size={14} />
@@ -831,10 +833,10 @@ export default function CompareView() {
                 const rect = rateBtnRef.current?.getBoundingClientRect();
                 setRateMenu((open) => (open || !rect ? null : { x: rect.left, y: Math.max(8, rect.top - 168) }));
               }}
-              aria-label="Playback speed"
+              aria-label={t('compare.playbackSpeed')}
               aria-haspopup="menu"
               aria-expanded={rateMenu !== null}
-              title="Playback speed"
+              title={t('compare.playbackSpeed')}
             >
               <span>{playbackRate}x</span>
               <ChevronDown size={14} aria-hidden="true" />
@@ -845,22 +847,22 @@ export default function CompareView() {
                 type="button"
                 className={`compare-tool-btn compare-offset-trigger${offsetOpen || hasOffset ? ' active' : ''}`}
                 onClick={() => setOffsetOpen((open) => !open)}
-                aria-label="Video B sync offset"
+                aria-label={t('compare.offsetAria')}
                 aria-expanded={offsetOpen}
-                title="Adjust Video B sync offset"
+                title={t('compare.offsetTitle')}
               >
                 <Clock size={14} />
-                <span>Offset</span>
+                <span>{t('compare.offset')}</span>
                 <span className="compare-offset-badge" data-testid="compare-offset-value">{formatOffsetLabel(offsetBSecs)}</span>
               </button>
 
               {offsetOpen && (
-                <div className="compare-offset-popover" role="dialog" aria-label="Video B offset adjustment">
-                  <button type="button" onClick={() => adjustOffset(offsetBSecs - 1)} title="Shift B 1s earlier">-1s</button>
-                  <button type="button" onClick={() => adjustOffset(offsetBSecs - 0.1)} title="Shift B 0.1s earlier">-0.1s</button>
+                <div className="compare-offset-popover" role="dialog" aria-label={t('compare.offsetDialogAria')}>
+                  <button type="button" onClick={() => adjustOffset(offsetBSecs - 1)} title={t('compare.shiftBEarlier1')}>-1s</button>
+                  <button type="button" onClick={() => adjustOffset(offsetBSecs - 0.1)} title={t('compare.shiftBEarlier01')}>-0.1s</button>
                   <span className="compare-offset-popover-readout">{formatOffsetLabel(offsetBSecs)}</span>
-                  <button type="button" onClick={() => adjustOffset(offsetBSecs + 0.1)} title="Shift B 0.1s later">+0.1s</button>
-                  <button type="button" onClick={() => adjustOffset(offsetBSecs + 1)} title="Shift B 1s later">+1s</button>
+                  <button type="button" onClick={() => adjustOffset(offsetBSecs + 0.1)} title={t('compare.shiftBLater01')}>+0.1s</button>
+                  <button type="button" onClick={() => adjustOffset(offsetBSecs + 1)} title={t('compare.shiftBLater1')}>+1s</button>
                   {syncMatch && (
                     <button
                       type="button"
@@ -869,9 +871,9 @@ export default function CompareView() {
                         adjustOffset(syncMatch.initialOffsetBSecs);
                         seekBoth(syncMatch.initialTimeSecs, { offset: syncMatch.initialOffsetBSecs });
                       }}
-                      title="Align and jump to detected matching moment"
+                      title={t('compare.autoSyncTitle')}
                     >
-                      Auto-sync
+                      {t('compare.autoSync')}
                     </button>
                   )}
                   {hasOffset && (
@@ -879,8 +881,8 @@ export default function CompareView() {
                       type="button"
                       className="compare-offset-reset"
                       onClick={() => adjustOffset(0)}
-                      title="Reset offset"
-                      aria-label="Reset B offset"
+                      title={t('compare.resetOffsetTitle')}
+                      aria-label={t('compare.resetOffsetAria')}
                     >
                       <RotateCcw size={14} />
                     </button>
@@ -897,14 +899,14 @@ export default function CompareView() {
               onClick={() => handlePairDecision(videoA, videoB)}
             >
               <Check size={14} />
-              Keep A · Delete B
+              {t('compare.keepADeleteB')}
             </button>
             <button
               type="button"
               className="compare-decision-btn keep-both"
               onClick={handleKeepBoth}
             >
-              Keep Both
+              {t('compare.keepBothButton')}
             </button>
             <button
               type="button"
@@ -912,19 +914,19 @@ export default function CompareView() {
               onClick={() => handlePairDecision(videoB, videoA)}
             >
               <Check size={14} />
-              Keep B · Delete A
+              {t('compare.keepBDeleteA')}
             </button>
           </div>
 
           <div className="compare-transport-right">
-            <div className="compare-audio-switch" role="group" aria-label="Audio source">
+            <div className="compare-audio-switch" role="group" aria-label={t('compare.audioSource')}>
               <button
                 type="button"
                 className={!globalMute && audioSolo === 'a' ? 'active' : ''}
                 onClick={() => setAudioSolo('a')}
                 disabled={!canPlayA}
-                aria-label="Audio A"
-                title="Listen to video A (A)"
+                aria-label={t('compare.audioA')}
+                title={t('compare.listenA')}
               >
                 <Volume2 size={14} />
                 <span>A</span>
@@ -934,8 +936,8 @@ export default function CompareView() {
                 className={!globalMute && audioSolo === 'b' ? 'active' : ''}
                 onClick={() => setAudioSolo('b')}
                 disabled={!canPlayB}
-                aria-label="Audio B"
-                title="Listen to video B (B)"
+                aria-label={t('compare.audioB')}
+                title={t('compare.listenB')}
               >
                 <Volume2 size={14} />
                 <span>B</span>
@@ -944,8 +946,8 @@ export default function CompareView() {
                 type="button"
                 className={globalMute || audioSolo === 'none' ? 'active' : ''}
                 onClick={() => setAudioSolo('none')}
-                aria-label="Mute both"
-                title="Mute both (M)"
+                aria-label={t('compare.muteBoth')}
+                title={t('compare.muteBothTitle')}
               >
                 <VolumeX size={14} />
               </button>
@@ -954,7 +956,7 @@ export default function CompareView() {
             <input
               type="range"
               className="compare-volume-slider"
-              aria-label="Comparison volume"
+              aria-label={t('compare.comparisonVolume')}
               min={0}
               max={1}
               step={0.05}
@@ -964,7 +966,7 @@ export default function CompareView() {
                 setVolume(next);
                 if (next > 0 && audioSolo === 'none') setAudioSolo('a');
               }}
-              title={`Volume ${Math.round((globalMute ? 0 : volume) * 100)}%`}
+              title={t('compare.volumeTitle', { percent: Math.round((globalMute ? 0 : volume) * 100) })}
             />
           </div>
         </div>
@@ -973,7 +975,7 @@ export default function CompareView() {
       {rateMenu && (
         <AppMenu
           className="compare-rate-menu"
-          label="Playback speed"
+          label={t('compare.playbackSpeed')}
           selection
           x={rateMenu.x}
           y={rateMenu.y}

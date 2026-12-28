@@ -1,4 +1,5 @@
 import React from 'react';
+import { t } from '../i18n';
 
 type AppErrorBoundaryState = {
   error: Error | null;
@@ -38,10 +39,10 @@ export default class AppErrorBoundary extends React.Component<React.PropsWithChi
       return (
         <div className="app-crash-fallback">
           <div className="app-crash-panel">
-            <h1>VideoCull hit a display error</h1>
-            <p>The app is still running, but the interface crashed. The error was sent to the terminal log.</p>
+            <h1>{t('app.crashTitle')}</h1>
+            <p>{t('app.crashDetail')}</p>
             <button type="button" onClick={() => window.location.reload()}>
-              Reload interface
+              {t('app.reloadInterface')}
             </button>
           </div>
         </div>

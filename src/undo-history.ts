@@ -1,15 +1,17 @@
 import type { UndoEntry, Video, VideoReviewChanges, VideoStatus } from './types';
+import { t } from './i18n';
 
 export type ReviewEdit = { videoId: string; values: VideoReviewChanges };
 type ReviewField = keyof VideoReviewChanges;
 
 const REVIEW_FIELDS: ReviewField[] = ['status', 'rating', 'favorite', 'bookmarks', 'tags'];
 
+// Getters so the labels follow the current language.
 export const STATUS_LABELS: Record<VideoStatus, string> = {
-  keep: 'Keep',
-  delete: 'Delete',
-  skipped: 'Skip',
-  pending: 'Reset to pending',
+  get keep() { return t('logic.statusKeep'); },
+  get delete() { return t('logic.statusDelete'); },
+  get skipped() { return t('logic.statusSkip'); },
+  get pending() { return t('logic.statusResetToPending'); },
 };
 
 export function reviewFieldsOf(values: VideoReviewChanges): ReviewField[] {
@@ -51,7 +53,7 @@ export function buildUndoEntry(videos: Video[], action: string, edits: ReviewEdi
     changes.push({ videoId, before: pick(before, fields), after: pick(values, fields) });
   }
   if (changes.length === 0) return null;
-  const subject = changes.length === 1 ? videosById.get(changes[0].videoId)?.filename ?? '1 video' : `${changes.length} videos`;
+  const subject = changes.length === 1 ? videosById.get(changes[0].videoId)?.filename ?? t('logic.undoSubjectOne') : t('logic.undoSubjectOther', { count: changes.length });
   return { label: `${action} · ${subject}`, changes };
 }
 

@@ -11,6 +11,7 @@ import videoCullIcon from '../assets/videocull-icon.png';
 import './EmptyState.css';
 import useRecentSessions from '../hooks/useRecentSessions';
 import { sessionKey } from '../sessions';
+import { useT } from '../i18n';
 
 interface EmptyStateProps {
   onNotify: (toast: ToastInput | string, kind?: ToastKind) => void;
@@ -19,6 +20,7 @@ interface EmptyStateProps {
 }
 
 export default function EmptyState({ onNotify, onOpenDocumentation, onToggleTheme }: EmptyStateProps) {
+  const t = useT();
   const setDirectory = useStore((s) => s.setDirectory);
   const includeSubfolders = useStore((s) => s.includeSubfolders);
   const setIncludeSubfolders = useStore((s) => s.setIncludeSubfolders);
@@ -38,15 +40,17 @@ export default function EmptyState({ onNotify, onOpenDocumentation, onToggleThem
         <button
           className="settings-icon-btn empty-state-settings-btn"
           onClick={onToggleTheme}
-          title={`Switch to ${settings.theme === 'dark' ? 'light' : 'dark'} mode (${formatKeybind(settings.keyToggleTheme ?? DEFAULT_KEYBINDS.keyToggleTheme)})`}
-          aria-label={`Switch to ${settings.theme === 'dark' ? 'light' : 'dark'} mode`}
+          title={settings.theme === 'dark'
+            ? t('empty.switchToLightTitle', { key: formatKeybind(settings.keyToggleTheme ?? DEFAULT_KEYBINDS.keyToggleTheme) })
+            : t('empty.switchToDarkTitle', { key: formatKeybind(settings.keyToggleTheme ?? DEFAULT_KEYBINDS.keyToggleTheme) })}
+          aria-label={settings.theme === 'dark' ? t('empty.switchToLight') : t('empty.switchToDark')}
         >
           {settings.theme === 'dark' ? <Sun size={20} /> : <Moon size={20} />}
         </button>
-        <button className="settings-icon-btn empty-state-settings-btn" onClick={onOpenDocumentation} title="Open documentation" aria-label="Open documentation">
+        <button className="settings-icon-btn empty-state-settings-btn" onClick={onOpenDocumentation} title={t('empty.openDocumentation')} aria-label={t('empty.openDocumentation')}>
           <CircleHelp size={20} />
         </button>
-        <button className="settings-icon-btn empty-state-settings-btn" onClick={() => useStore.getState().setIsSettingsModalOpen(true)} title={`Preferences (${modKeyName()}+,)`} aria-label="Open preferences">
+        <button className="settings-icon-btn empty-state-settings-btn" onClick={() => useStore.getState().setIsSettingsModalOpen(true)} title={t('empty.preferencesTitle', { mod: modKeyName() })} aria-label={t('empty.openPreferences')}>
           <Settings size={20} />
         </button>
       </div>
@@ -55,12 +59,12 @@ export default function EmptyState({ onNotify, onOpenDocumentation, onToggleThem
       </div>
       <h2 className="empty-title">{PRODUCT.displayName}</h2>
       <p className="empty-desc">
-        Select a folder to start reviewing your video collection.<br />
-        Quickly sort, keep, or delete videos using thumbnails.
+        {t('empty.descriptionLine1')}<br />
+        {t('empty.descriptionLine2')}
       </p>
       <button className="empty-btn" onClick={handleSelect}>
         <FolderOpen size={20} strokeWidth={2.5} />
-        Open Directory
+        {t('empty.openDirectory')}
       </button>
 
       <label className="empty-subfolders">
@@ -69,15 +73,15 @@ export default function EmptyState({ onNotify, onOpenDocumentation, onToggleThem
           checked={includeSubfolders}
           onChange={(e) => setIncludeSubfolders(e.target.checked)}
         />
-        Include subfolders
+        {t('empty.includeSubfolders')}
       </label>
 
       {recents.recentSessions.length > 0 && (
         <div className="empty-recents">
           <div className="empty-recents-header">
-            <p className="empty-recents-title">Recent folders</p>
+            <p className="empty-recents-title">{t('empty.recentFolders')}</p>
             <button className="empty-recents-clear" onClick={recents.clearAll}>
-              Clear all
+              {t('empty.clearAll')}
             </button>
           </div>
           <ul className="empty-recents-list">
@@ -97,8 +101,8 @@ export default function EmptyState({ onNotify, onOpenDocumentation, onToggleThem
                 </button>
                 <button
                   className="empty-recent-remove"
-                  title={`Remove ${recents.name(recent)} from recent folders`}
-                  aria-label={`Remove ${recents.name(recent)} from recent folders`}
+                  title={t('empty.removeFromRecents', { name: recents.name(recent) })}
+                  aria-label={t('empty.removeFromRecents', { name: recents.name(recent) })}
                   onClick={() => recents.remove(recent)}
                 >
                   <X size={12} />
@@ -110,10 +114,10 @@ export default function EmptyState({ onNotify, onOpenDocumentation, onToggleThem
       )}
 
       <div className="empty-shortcuts">
-        <span><kbd>{formatKeybind(settings.keyKeep)}</kbd> Keep</span>
-        <span><kbd>{formatKeybind(settings.keyDelete)}</kbd> Delete</span>
-        <span><kbd>{formatKeybind(settings.keySkip)}</kbd> Skip</span>
-        <span><kbd>{formatKeybind(settings.keyUndo)}</kbd> Undo</span>
+        <span><kbd>{formatKeybind(settings.keyKeep)}</kbd> {t('empty.keep')}</span>
+        <span><kbd>{formatKeybind(settings.keyDelete)}</kbd> {t('empty.delete')}</span>
+        <span><kbd>{formatKeybind(settings.keySkip)}</kbd> {t('empty.skip')}</span>
+        <span><kbd>{formatKeybind(settings.keyUndo)}</kbd> {t('empty.undo')}</span>
       </div>
       {contextMenu && (
         <ContextMenu

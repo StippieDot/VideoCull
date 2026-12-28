@@ -13,6 +13,8 @@ import { buildCopyPathSuccessDetail, buildDuplicateVideoMenu } from './contextMe
 import { bitrateLabel, computeBestFlags, parentPath, type MetricFlags } from './DuplicateGroupsView';
 import './DuplicateGroupsView.css';
 import './PartialClipsView.css';
+import { formatNumber, t, useT } from '../i18n';
+import type { MessageKey } from '../i18n';
 
 // A video with nothing missing from the longer one is the same video when it is at least this share
 // of the longer one's length, and an excerpt of it otherwise.
@@ -124,22 +126,22 @@ export function clipKind(clip: PartialClip, shorter: Video, longer: Video, edgeS
 /** The header's description, where a duplicate group says "Identical files". */
 function describeMatch(clip: PartialClip, shorter: Video, longer: Video, edgeSecs: number): string {
   const kind = clipKind(clip, shorter, longer, edgeSecs);
-  if (kind === 'sameVideo') return 'Same sound and picture over the full length';
-  if (kind === 'excerpt') return 'Lies entirely inside the master';
+  if (kind === 'sameVideo') return t('partialClips.describeSameVideo');
+  if (kind === 'excerpt') return t('partialClips.describeExcerpt');
   if (kind === 'contains') {
     const parts = confirmedSegments(clip).length;
-    return `${parts} matching ${parts === 1 ? 'part' : 'parts'}`;
+    return t(parts === 1 ? 'partialClips.describeContainsOne' : 'partialClips.describeContainsOther', { count: parts });
   }
-  return clip.state === 'differentPicture' ? 'Sound matches, picture does not' : 'Sound matches, picture not checked';
+  return clip.state === 'differentPicture' ? t('partialClips.describeSoundPictureDiffers') : t('partialClips.describeSoundPictureUnchecked');
 }
 
 /** The card's badge, in the duplicate groups' badge colours: strong, partial, or sound only. */
 export function matchBadge(clip: PartialClip, shorter: Video, longer: Video, edgeSecs: number): { label: string; tone: 'exact' | 'potential' | 'low-confidence' } {
   const kind = clipKind(clip, shorter, longer, edgeSecs);
-  if (kind === 'sameVideo') return { label: 'Same video', tone: 'exact' };
-  if (kind === 'excerpt') return { label: 'Fully inside', tone: 'exact' };
-  if (kind === 'contains') return { label: `Shares ${formatDuration(matchedSeconds(clip))}`, tone: 'potential' };
-  return { label: clip.state === 'differentPicture' ? 'Same sound, other picture' : 'Same sound', tone: 'low-confidence' };
+  if (kind === 'sameVideo') return { label: t('partialClips.badgeSameVideo'), tone: 'exact' };
+  if (kind === 'excerpt') return { label: t('partialClips.badgeFullyInside'), tone: 'exact' };
+  if (kind === 'contains') return { label: t('partialClips.badgeShares', { duration: formatDuration(matchedSeconds(clip)) }), tone: 'potential' };
+  return { label: clip.state === 'differentPicture' ? t('partialClips.badgeSameSoundOtherPicture') : t('partialClips.badgeSameSound'), tone: 'low-confidence' };
 }
 
 /** `onSetKeeper`: offered on a copy that is not the keeper, as Mark as selected keeper. */
@@ -197,11 +199,11 @@ function dismissPairs(pairs: PartialClip[], who: string) {
   const before = useStore.getState().partialClips ?? [];
   dismissPartialClips(pairs);
   pushToast({
-    title: 'Marked as not a match',
-    detail: `${who} stay out of later searches.`,
+    title: t('partialClips.dismissTitle'),
+    detail: t('partialClips.dismissDetail', { who }),
     kind: 'info',
     durationMs: 8000,
-    actionLabel: 'Undo',
+    actionLabel: t('partialClips.undo'),
     action: () => {
       useStore.getState().removeIgnoredDuplicatePairs(pairs.map((pair) => (pair.aId < pair.bId ? `${pair.aId}|${pair.bId}` : `${pair.bId}|${pair.aId}`)));
       // The entries return at their old place; anything dismissed since stays out.
@@ -213,7 +215,7 @@ function dismissPairs(pairs: PartialClip[], who: string) {
 export type LaneRole = 'master' | 'copy' | 'excerpt' | 'part' | 'sound';
 
 // What is true of the row against the longest video; 'part' is labelled with what it shares instead.
-const ROLE_LABELS: Record<LaneRole, string> = { master: 'Longest', copy: 'Same video', excerpt: 'Fully inside', part: 'Shares', sound: 'Same sound' };
+const ROLE_LABEL_KEYS: Record<LaneRole, MessageKey> = { master: 'partialClips.roleMaster', copy: 'partialClips.roleCopy', excerpt: 'partialClips.roleExcerpt', part: 'partialClips.rolePart', sound: 'partialClips.roleSound' };
 
 export interface Lane {
   video: Video;
@@ -500,8 +502,8 @@ export function usePartialClipCards() {
 
 function matchLabel(clip: PartialClip): string {
   return clip.pictureSimilarity === null
-    ? `sound ${Math.round(clip.soundSimilarity)}%`
-    : `sound ${Math.round(clip.soundSimilarity)}% · picture ${Math.round(clip.pictureSimilarity)}%`;
+    ? t('partialClips.matchLabelSound', { sound: Math.round(clip.soundSimilarity) })
+    : t('partialClips.matchLabelSoundPicture', { sound: Math.round(clip.soundSimilarity), picture: Math.round(clip.pictureSimilarity) });
 }
 
 // Stretches closer than this share of the master are drawn and listed as one: a few unmatched
@@ -559,21 +561,22 @@ export function gapsIn(spans: Span[], length: number, edgeSecs: number): Span[] 
 /** "first 0:12", "last 0:04", or "0:40 at 5:10", in the video's own time. */
 function describeGap(gap: { start: number; end: number }, length: number): string {
   const duration = formatDuration(gap.end - gap.start);
-  if (gap.start <= 0) return `first ${duration}`;
-  if (gap.end >= length) return `last ${duration}`;
-  return `${duration} at ${formatPosition(gap.start)}`;
+  if (gap.start <= 0) return t('partialClips.gapFirst', { duration });
+  if (gap.end >= length) return t('partialClips.gapLast', { duration });
+  return t('partialClips.gapAt', { duration, position: formatPosition(gap.start) });
 }
 
 /** The sound and picture match as icon chips; no picture chip when the picture was not compared. */
 function MatchChips({ clip }: { clip: PartialClip }) {
+  const t = useT();
   return (
     <span className="duplicate-meta-chips">
-      <span className="meta-chip" title={`Sound matches ${Math.round(clip.soundSimilarity)}%`}>
+      <span className="meta-chip" title={t('partialClips.soundMatchesTitle', { percent: Math.round(clip.soundSimilarity) })}>
         <Volume2 size={12} aria-hidden="true" />
         {Math.round(clip.soundSimilarity)}%
       </span>
       {clip.pictureSimilarity !== null && (
-        <span className="meta-chip" title={`Picture matches ${Math.round(clip.pictureSimilarity)}%`}>
+        <span className="meta-chip" title={t('partialClips.pictureMatchesTitle', { percent: Math.round(clip.pictureSimilarity) })}>
           <Image size={12} aria-hidden="true" />
           {Math.round(clip.pictureSimilarity)}%
         </span>
@@ -591,31 +594,32 @@ function LaneBar({ lane, masterSecs, uncovered, betterPicture }: {
   /** On the master's row: its parts that no other video of the card matches. */
   uncovered: { start: number; end: number }[];
 }) {
+  const t = useT();
   if (masterSecs <= 0) return <div className="partial-lane" />;
-  const where = (start: number, end: number) => `${formatPosition(start)} to ${formatPosition(end)}`;
+  const where = (start: number, end: number) => t('partialClips.laneWhere', { start: formatPosition(start), end: formatPosition(end) });
   const list = (spans: { start: number; end: number }[], describe: (span: { start: number; end: number }) => string) =>
-    spans.slice(0, 2).map(describe).join(', ') + (spans.length > 2 ? `, +${spans.length - 2} more` : '');
+    spans.slice(0, 2).map(describe).join(', ') + (spans.length > 2 ? t('partialClips.laneMoreSuffix', { count: spans.length - 2 }) : '');
   // The master's row is the time scale the other rows are drawn on, not a match of its own.
   if (!lane.via) {
     const missing = list(uncovered, (gap) => where(gap.start, gap.end));
     return (
-      <div className="partial-lane" role="img" aria-label={`Time scale of the longest video, 0:00 to ${formatDuration(masterSecs)}${missing ? `; not in the other videos: ${missing}` : ''}`}>
+      <div className="partial-lane" role="img" aria-label={t('partialClips.masterAriaLabel', { duration: formatDuration(masterSecs) }) + (missing ? t('partialClips.masterAriaMissingSuffix', { missing }) : '')}>
         <div className="partial-lane-axis">
           {uncovered.map((gap) => (
             <span
               key={gap.start}
               className="partial-lane-gap"
-              title={`Not in the other videos: ${where(gap.start, gap.end)}`}
+              title={t('partialClips.notInOtherVideos', { times: where(gap.start, gap.end) })}
               style={{ left: `${(gap.start / masterSecs) * 100}%`, width: `${Math.max(0.5, ((gap.end - gap.start) / masterSecs) * 100)}%` }}
             />
           ))}
         </div>
         <span className="partial-lane-label partial-lane-axis-labels">
           <span>0:00</span>
-          <span>Timeline of the longest video</span>
+          <span>{t('partialClips.timelineLongest')}</span>
           <span>{formatDuration(masterSecs)}</span>
         </span>
-        {missing && <span className="partial-lane-missing">Not in the other videos: {missing}</span>}
+        {missing && <span className="partial-lane-missing">{t('partialClips.notInOtherVideos', { times: missing })}</span>}
       </div>
     );
   }
@@ -626,7 +630,7 @@ function LaneBar({ lane, masterSecs, uncovered, betterPicture }: {
   const spans = laneSpans(lane, masterSecs);
   const matching = spans.filter((span) => span.state === 'confirmed');
   const times = list(matching.length > 0 ? matching : spans, (span) => where(span.start, span.end));
-  const label = `${matching.length > 0 ? 'Matches the longest video' : 'Same sound as the longest video'} at ${times}; ${matchLabel(lane.via.clip)}${outsideText ? `; not in the longest: ${outsideText}` : ''}`;
+  const label = t(matching.length > 0 ? 'partialClips.laneLabelMatches' : 'partialClips.laneLabelSameSound', { times, match: matchLabel(lane.via.clip) }) + (outsideText ? t('partialClips.laneLabelOutsideSuffix', { outside: outsideText }) : '');
   return (
     <div className="partial-lane" role="img" aria-label={label}>
       <div className="partial-lane-track">
@@ -641,13 +645,13 @@ function LaneBar({ lane, masterSecs, uncovered, betterPicture }: {
       </div>
       <span className="partial-lane-label">
         <MatchChips clip={lane.via.clip} />
-        <span className="partial-lane-times" title="Where this video appears on the timeline of the longest video">{times}</span>
+        <span className="partial-lane-times" title={t('partialClips.timesTitle')}>{times}</span>
       </span>
-      {outsideText && <span className="partial-lane-missing" title="Parts of this video, in its own time, that the longest video does not have">Not in the longest: {outsideText}</span>}
+      {outsideText && <span className="partial-lane-missing" title={t('partialClips.notInLongestTitle')}>{t('partialClips.notInLongest', { outside: outsideText })}</span>}
       {/* A fully-inside video has no missing parts, so this note never shares the line with them. */}
       {betterPicture && !outsideText && (
-        <span className="partial-lane-missing" title="Suggested for deletion because the keeper has all its footage, but this video has the better picture: deleting it loses that quality">
-          Better picture than the keeper
+        <span className="partial-lane-missing" title={t('partialClips.betterPictureTitle')}>
+          {t('partialClips.betterPicture')}
         </span>
       )}
     </div>
@@ -672,6 +676,7 @@ function ClipVideoRow({ lane, masterSecs, uncovered, splittable, flags, scopeIds
   scopeIds: string[];
   onContextMenu: OpenVideoMenu;
 }) {
+  const t = useT();
   const { video, via } = lane;
   // An unknown value (no resolution read yet) is left out rather than shown as an empty chip.
   const chip = (key: string, label: string) => label && <span className={`meta-chip ${flags[key] ?? 'equal'}`}>{label}</span>;
@@ -684,25 +689,25 @@ function ClipVideoRow({ lane, masterSecs, uncovered, splittable, flags, scopeIds
       className={`duplicate-row partial-clip-video ${video.status !== 'pending' ? `status-${video.status}` : ''}`}
       onContextMenu={(event) => onContextMenu(event, video.id, scopeIds, onSetKeeper)}
     >
-      <label className="duplicate-select-cell" title="Select video">
-        <input type="checkbox" checked={isSelected} onChange={() => onToggleSelection(video.id)} aria-label={`Select ${video.filename}`} />
+      <label className="duplicate-select-cell" title={t('partialClips.selectVideo')}>
+        <input type="checkbox" checked={isSelected} onChange={() => onToggleSelection(video.id)} aria-label={t('partialClips.selectVideoAria', { filename: video.filename })} />
       </label>
       {thumbnail ? <img src={thumbnail} alt="" /> : <span className="partial-clip-thumb-placeholder" />}
       <div className="duplicate-row-copy">
         <div className="duplicate-row-title">
           <strong title={video.path}>{video.filename}</strong>
           <span className={`partial-clip-role ${lane.role}`}>
-            {lane.role === 'part' && via ? `Shares ${formatDuration(matchedSeconds(via.clip))}` : ROLE_LABELS[lane.role]}
+            {lane.role === 'part' && via ? t('partialClips.badgeShares', { duration: formatDuration(matchedSeconds(via.clip)) }) : t(ROLE_LABEL_KEYS[lane.role])}
             {keeper && (
               <span
                 className="partial-clip-keeper"
                 title={keeper === 'selected'
-                  ? 'Selected keeper: chosen by hand. Mark the suggested copy as selected keeper to go back to it.'
-                  : 'Suggested keeper: all footage of the videos suggested for deletion is in this video'}
+                  ? t('partialClips.keeperSelectedTitle')
+                  : t('partialClips.keeperSuggestedTitle')}
               >
                 <span aria-hidden="true">·</span>
                 <CheckCircle2 size={11} aria-hidden="true" />
-                {keeper === 'selected' ? 'Selected keeper' : 'Suggested keeper'}
+                {keeper === 'selected' ? t('partialClips.selectedKeeper') : t('partialClips.suggestedKeeper')}
               </span>
             )}
           </span>
@@ -723,8 +728,8 @@ function ClipVideoRow({ lane, masterSecs, uncovered, splittable, flags, scopeIds
           className={`duplicate-play-btn ${video.status === 'keep' ? 'active' : ''}`}
           onClick={() => toggle('keep')}
           aria-pressed={video.status === 'keep'}
-          title={video.status === 'keep' ? 'Unmark keep' : 'Mark keep'}
-          aria-label={`${video.status === 'keep' ? 'Unmark keep' : 'Mark keep'}: ${video.filename}`}
+          title={video.status === 'keep' ? t('partialClips.unmarkKeep') : t('partialClips.markKeep')}
+          aria-label={t(video.status === 'keep' ? 'partialClips.unmarkKeepAria' : 'partialClips.markKeepAria', { filename: video.filename })}
         >
           <Check size={14} />
         </button>
@@ -732,25 +737,25 @@ function ClipVideoRow({ lane, masterSecs, uncovered, splittable, flags, scopeIds
           className={`duplicate-play-btn ${video.status === 'delete' ? 'active' : ''}`}
           onClick={() => toggle('delete')}
           aria-pressed={video.status === 'delete'}
-          title={video.status === 'delete' ? 'Unmark delete' : 'Mark delete'}
-          aria-label={`${video.status === 'delete' ? 'Unmark delete' : 'Mark delete'}: ${video.filename}`}
+          title={video.status === 'delete' ? t('partialClips.unmarkDelete') : t('partialClips.markDelete')}
+          aria-label={t(video.status === 'delete' ? 'partialClips.unmarkDeleteAria' : 'partialClips.markDeleteAria', { filename: video.filename })}
         >
           <Trash2 size={14} />
         </button>
         <button
           className="duplicate-play-btn"
           onClick={() => enterReviewAndPlay(video.id, scopeIds)}
-          title="Play in review mode"
-          aria-label={`Play ${video.filename}`}
+          title={t('partialClips.playInReviewMode')}
+          aria-label={t('partialClips.playAria', { filename: video.filename })}
         >
           <Play size={14} />
         </button>
         {splittable && via && (
           <button
             className="duplicate-play-btn"
-            onClick={() => dismissPairs(via.dismiss, `${video.filename} and ${via.partner.filename}`)}
-            title="Not a match: take this video out of the card and keep the pair out of later searches"
-            aria-label={`Not a match: ${video.filename} and ${via.partner.filename}`}
+            onClick={() => dismissPairs(via.dismiss, t('partialClips.dismissWhoPair', { a: video.filename, b: via.partner.filename }))}
+            title={t('partialClips.notAMatchRowTitle')}
+            aria-label={t('partialClips.notAMatchAria', { a: video.filename, b: via.partner.filename })}
           >
             <Ban size={14} />
           </button>
@@ -792,6 +797,7 @@ const ClipCard = memo(function ClipCard({ card, index, videosById, edgeSecs, onV
   edgeSecs: number;
   onVideoContextMenu: OpenVideoMenu;
 }) {
+  const t = useT();
   const { entries, lanes } = card;
   const setPartialClipKeeper = useStore((s) => s.setPartialClipKeeper);
   const keeperOrder = useStore((s) => s.settings.duplicates.keeperOrder);
@@ -808,14 +814,14 @@ const ClipCard = memo(function ClipCard({ card, index, videosById, edgeSecs, onV
   const shorter = videosById.get(first.shorterId);
   const longer = videosById.get(first.shorterId === first.aId ? first.bId : first.aId);
   const pair = entries.length === 1 && shorter && longer ? { shorter, longer } : null;
-  const badge = pair ? matchBadge(first, pair.shorter, pair.longer, edgeSecs) : { label: 'Same footage', tone: 'exact' };
-  const count = (role: LaneRole, one: string, many: string) => {
+  const badge = pair ? matchBadge(first, pair.shorter, pair.longer, edgeSecs) : { label: t('partialClips.badgeSameFootage'), tone: 'exact' };
+  const count = (role: LaneRole, one: MessageKey, many: MessageKey) => {
     const n = lanes.filter((lane) => lane.role === role).length;
-    return n === 0 ? null : `${n} ${n === 1 ? one : many}`;
+    return n === 0 ? null : t(n === 1 ? one : many, { count: n });
   };
   const description = pair
     ? describeMatch(first, pair.shorter, pair.longer, edgeSecs)
-    : [count('copy', 'same video', 'same videos'), count('excerpt', 'fully inside', 'fully inside'), count('part', 'sharing a stretch', 'sharing stretches')].filter(Boolean).join(', ');
+    : [count('copy', 'partialClips.countSameVideoOne', 'partialClips.countSameVideoOther'), count('excerpt', 'partialClips.countFullyInside', 'partialClips.countFullyInside'), count('part', 'partialClips.countSharingOne', 'partialClips.countSharingOther')].filter(Boolean).join(t('partialClips.descriptionSeparator'));
   const allPairs = entries.flatMap((entry) => [entry.primary, ...entry.others]);
   const flags = cardFlags(lanes);
   // The longest video's parts that no other video of the card matches in picture.
@@ -838,7 +844,7 @@ const ClipCard = memo(function ClipCard({ card, index, videosById, edgeSecs, onV
       candidateIds: scopeIds,
       syncOffsetsById,
       suggestedKeeperId: card.keeperId,
-      title: 'Compare matching clips',
+      title: t('partialClips.compareTitle'),
     });
   };
   return (
@@ -847,8 +853,8 @@ const ClipCard = memo(function ClipCard({ card, index, videosById, edgeSecs, onV
         <div className="duplicate-group-title">
           {/* The badge and the timelines say what the videos share; the sentence is in the tooltip. */}
           <span className={`duplicate-match-badge ${badge.tone}`} title={description}>{badge.label}</span>
-          <strong title={pair ? matchLabel(first) : `Weakest of ${allPairs.length} matches`}>{card.score.toFixed(1)}%</strong>
-          <em className="duplicate-group-fact">{lanes.length} videos</em>
+          <strong title={pair ? matchLabel(first) : t('partialClips.weakestMatchesTitle', { count: allPairs.length })}>{card.score.toFixed(1)}%</strong>
+          <em className="duplicate-group-fact">{t('partialClips.videoCount', { count: lanes.length })}</em>
           <em className="duplicate-group-fact">{formatSize(card.totalBytes)}</em>
         </div>
         <div className="duplicate-group-actions">
@@ -856,29 +862,29 @@ const ClipCard = memo(function ClipCard({ card, index, videosById, edgeSecs, onV
             <button
               className="duplicate-group-action-btn"
               onClick={() => lanes[1] && compareWithMaster(lanes[1])}
-              title="Compare clips side by side at their matching moment"
+              title={t('partialClips.compareButtonTitle')}
             >
               <Columns2 size={13} />
-              Compare
+              {t('partialClips.compare')}
             </button>
           )}
           {card.deleteIds.length > 0 && (
             <button
               className="duplicate-group-action-btn select"
               onClick={() => onSelectForDeletion(card)}
-              title="Select the videos whose footage all stays in the suggested keeper"
+              title={t('partialClips.selectForDeletionTitle')}
             >
               <Trash2 size={13} />
-              Select for deletion
+              {t('partialClips.selectForDeletion')}
             </button>
           )}
           <button
             className="duplicate-group-action-btn"
-            onClick={() => dismissPairs(allPairs, pair ? `${pair.shorter.filename} and ${pair.longer.filename}` : `These ${lanes.length} videos`)}
-            title="Hide this card and keep its pairs out of later searches"
+            onClick={() => dismissPairs(allPairs, pair ? t('partialClips.dismissWhoPair', { a: pair.shorter.filename, b: pair.longer.filename }) : t('partialClips.dismissWhoThese', { count: lanes.length }))}
+            title={t('partialClips.notAMatchCardTitle')}
           >
             <Ban size={13} />
-            Not a match
+            {t('partialClips.notAMatch')}
           </button>
         </div>
       </header>
@@ -925,6 +931,7 @@ function itemHeight(index: number, { cards }: RowData): number {
 }
 
 function PartialClipRow({ index, style, ariaAttributes, cards, ...cardProps }: RowComponentProps<RowData>) {
+  useT();
   const shell = { ...style, boxSizing: 'border-box' as const, paddingTop: index > 0 ? DUPLICATE_GROUP_GAP : 0, paddingLeft: 20, paddingRight: 20 };
   return (
     <div style={shell} {...ariaAttributes}>
@@ -944,6 +951,7 @@ export interface PartialClipsViewProps {
  * keeper (suggestKeeper): an excerpt is not interchangeable with its source otherwise.
  */
 function PartialClipsView({ onFindPartialClips, onOpenDuplicateSettings }: PartialClipsViewProps) {
+  const t = useT();
   const { videosById, edgeSecs, cards, shown } = usePartialClipCards();
   const partialClips = useStore((s) => s.partialClips);
   const duplicatesEnabled = useStore((s) => s.settings.duplicates.enabled);
@@ -1000,15 +1008,15 @@ function PartialClipsView({ onFindPartialClips, onOpenDuplicateSettings }: Parti
     const existing = [...selectedIds].filter((id) => videosById.has(id));
     const ids = existing.filter((id) => !held.has(id));
     const skipped = existing.length - ids.length;
-    const skippedNote = skipped > 0 ? ` ${skipped} not marked: ${skipped === 1 ? 'its keeper is' : 'their keepers are'} marked or selected for deletion too.` : '';
+    const skippedNote = skipped > 0 ? t(skipped === 1 ? 'partialClips.skippedNoteOne' : 'partialClips.skippedNoteOther', { count: skipped }) : '';
     if (ids.length === 0) {
-      if (skipped > 0) useStore.getState().pushToast({ title: 'Nothing marked', detail: skippedNote.trim(), kind: 'warning' });
+      if (skipped > 0) useStore.getState().pushToast({ title: t('partialClips.nothingMarked'), detail: skippedNote.trim(), kind: 'warning' });
       return;
     }
     useStore.getState().setVideoStatusesBatch(ids, 'delete');
     useStore.getState().pushToast({
-      title: 'Partial clips marked',
-      detail: `${ids.length} ${ids.length === 1 ? 'video' : 'videos'} marked for deletion. Nothing was deleted from disk.${skippedNote}`,
+      title: t('partialClips.markedTitle'),
+      detail: t(ids.length === 1 ? 'partialClips.markedDetailOne' : 'partialClips.markedDetailOther', { count: ids.length, note: skippedNote }),
       kind: skipped > 0 ? 'warning' : 'success',
     });
   };
@@ -1050,8 +1058,8 @@ function PartialClipsView({ onFindPartialClips, onOpenDuplicateSettings }: Parti
     onCopyPath: () => {
       const { pushToast } = useStore.getState();
       copyTextToClipboard(menuVideo.path).then(
-        () => pushToast({ title: 'Path copied', detail: buildCopyPathSuccessDetail(menuVideo.path), kind: 'success' }),
-        () => pushToast({ title: 'Copy failed', detail: 'The path could not be copied to the clipboard.', kind: 'error' }),
+        () => pushToast({ title: t('partialClips.pathCopied'), detail: buildCopyPathSuccessDetail(menuVideo.path), kind: 'success' }),
+        () => pushToast({ title: t('partialClips.copyFailed'), detail: t('partialClips.copyFailedDetail'), kind: 'error' }),
       );
     },
   }) : [];
@@ -1064,10 +1072,10 @@ function PartialClipsView({ onFindPartialClips, onOpenDuplicateSettings }: Parti
     <div className="duplicate-groups-view partial-clips-view">
       <div className="duplicate-toolbar">
         <div>
-          <h2>Partial clips</h2>
+          <h2>{t('partialClips.title')}</h2>
           <span>
-            {shown.length.toLocaleString()} {shown.length === 1 ? 'entry' : 'entries'}
-            {shown.length < cards.length ? ` of ${cards.length.toLocaleString()}; the rest are filtered out` : ''}
+            {t(shown.length === 1 ? 'partialClips.entriesOne' : 'partialClips.entriesOther', { count: formatNumber(shown.length) })}
+            {shown.length < cards.length ? t('partialClips.entriesFilteredSuffix', { total: formatNumber(cards.length) }) : ''}
           </span>
         </div>
         <div className="duplicate-toolbar-actions">
@@ -1075,23 +1083,23 @@ function PartialClipsView({ onFindPartialClips, onOpenDuplicateSettings }: Parti
             className="duplicate-action-btn secondary"
             onClick={() => setSelectedIds(new Set(shown.flatMap(markableIds)))}
             disabled={shown.length === 0}
-            title="Select, in the entries shown, the videos whose footage all stays in the suggested keeper. Files are not deleted until you confirm batch deletion."
+            title={t('partialClips.selectSuggestedTitle')}
           >
-            Select suggested deletions
+            {t('partialClips.selectSuggestedDeletions')}
           </button>
           {selectedIds.size > 0 && (
             <button className="duplicate-action-btn secondary" onClick={() => setSelectedIds(new Set())}>
-              Clear selected
+              {t('partialClips.clearSelected')}
             </button>
           )}
           <button
             className="duplicate-action-btn"
             onClick={markSelected}
             disabled={selectedIds.size === 0}
-            title="Mark the selected videos for deletion review. Files are not deleted until you confirm batch deletion."
+            title={t('partialClips.markSelectedTitle')}
           >
             <Trash2 size={14} />
-            Mark selected as Delete{selectedIds.size > 0 ? ` (${selectedIds.size})` : ''}
+            {selectedIds.size > 0 ? t('partialClips.markSelectedAsDeleteCount', { count: selectedIds.size }) : t('partialClips.markSelectedAsDelete')}
           </button>
         </div>
       </div>
@@ -1099,24 +1107,24 @@ function PartialClipsView({ onFindPartialClips, onOpenDuplicateSettings }: Parti
         findingPartialClips ? (
           <div className="duplicate-empty">
             <RefreshCw size={26} className="duplicate-empty-spin" aria-hidden="true" />
-            <h2>Finding partial clips...</h2>
+            <h2>{t('partialClips.findingTitle')}</h2>
             <p>
               {duplicateProgress
-                ? `${duplicateProgress.stage}${duplicateProgress.total > 0 ? ` (${duplicateProgress.current} / ${duplicateProgress.total})` : ''}`
-                : 'Reading sound across loaded videos...'}
+                ? (duplicateProgress.total > 0 ? t('partialClips.progress', { stage: duplicateProgress.stage, current: duplicateProgress.current, total: duplicateProgress.total }) : duplicateProgress.stage)
+                : t('partialClips.readingSound')}
             </p>
           </div>
         ) : partialClips === null ? (
           !duplicatesEnabled || !partialClipsEnabled ? (
             <div className="duplicate-empty">
               <Scissors size={28} aria-hidden="true" />
-              <h2>Partial clip search is disabled</h2>
-              <p>Turn on Find partial clips in Duplicate Settings to search for shared sound across videos.</p>
+              <h2>{t('partialClips.disabledTitle')}</h2>
+              <p>{t('partialClips.disabledDetail')}</p>
               {onOpenDuplicateSettings && (
                 <div className="duplicate-empty-actions">
                   <button type="button" className="duplicate-action-btn secondary" onClick={onOpenDuplicateSettings}>
                     <SlidersHorizontal size={14} />
-                    Duplicate Settings
+                    {t('partialClips.duplicateSettings')}
                   </button>
                 </div>
               )}
@@ -1124,8 +1132,8 @@ function PartialClipsView({ onFindPartialClips, onOpenDuplicateSettings }: Parti
           ) : (
             <div className="duplicate-empty">
               <Scissors size={28} aria-hidden="true" />
-              <h2>Find partial clips</h2>
-              <p>Compare audio across videos to find excerpts, compilations, and clips that contain part of another video.</p>
+              <h2>{t('partialClips.findTitle')}</h2>
+              <p>{t('partialClips.findDetail')}</p>
               <div className="duplicate-empty-actions">
                 {onFindPartialClips && (
                   <button
@@ -1135,13 +1143,13 @@ function PartialClipsView({ onFindPartialClips, onOpenDuplicateSettings }: Parti
                     disabled={tooFewVideos}
                   >
                     <Scissors size={14} />
-                    {queuedPartialClips ? 'Queued: Find Partial Clips' : 'Find Partial Clips'}
+                    {queuedPartialClips ? t('partialClips.queuedFindPartialClips') : t('partialClips.findPartialClips')}
                   </button>
                 )}
                 {onOpenDuplicateSettings && (
                   <button type="button" className="duplicate-action-btn secondary" onClick={onOpenDuplicateSettings}>
                     <SlidersHorizontal size={14} />
-                    Duplicate Settings
+                    {t('partialClips.duplicateSettings')}
                   </button>
                 )}
               </div>
@@ -1149,7 +1157,7 @@ function PartialClipsView({ onFindPartialClips, onOpenDuplicateSettings }: Parti
           )
         ) : cards.length === 0 ? (
           <div className="duplicate-empty">
-            <p>No video contains part of another.</p>
+            <p>{t('partialClips.noContains')}</p>
             {onFindPartialClips && duplicatesEnabled && partialClipsEnabled && (
               <div className="duplicate-empty-actions">
                 <button
@@ -1159,13 +1167,13 @@ function PartialClipsView({ onFindPartialClips, onOpenDuplicateSettings }: Parti
                   disabled={tooFewVideos}
                 >
                   <RefreshCw size={14} />
-                  {queuedPartialClips ? 'Queued: Find Partial Clips' : 'Run Again'}
+                  {queuedPartialClips ? t('partialClips.queuedFindPartialClips') : t('partialClips.runAgain')}
                 </button>
               </div>
             )}
           </div>
         ) : (
-          <p className="partial-clips-empty">No entries match the filters.</p>
+          <p className="partial-clips-empty">{t('partialClips.noEntriesMatchFilters')}</p>
         )
       ) : (
         <List

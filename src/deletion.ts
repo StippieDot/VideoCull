@@ -1,6 +1,7 @@
 import useStore from './store';
 import type { DeleteFailureReason, DeleteResult } from './types';
 import { formatSize, trashName } from './utils';
+import { t } from './i18n';
 
 export interface DeleteApi {
   moveToTrash: (filePaths: string[]) => Promise<DeleteResult[]>;
@@ -16,7 +17,7 @@ interface DeleteMarkedVideosOptions extends DeleteApi {
 }
 
 const defaultConfirmRetry = (filePaths: string[]) => Promise.resolve(window.confirm(
-  `${filePaths.length} ${filePaths.length === 1 ? 'file is' : 'files are'} still in use by another program. Try again?`,
+  t(filePaths.length === 1 ? 'deletion.retryInUseOne' : 'deletion.retryInUseOther', { count: filePaths.length }),
 ));
 
 const failedWith = (results: Map<string, DeleteResult>, reason: DeleteFailureReason) =>
@@ -63,15 +64,15 @@ export interface DeleteSummary {
 }
 
 const reasonText = (reason: DeleteFailureReason): string => ({
-  changed: 'changed since the scan',
-  unverifiable: 'could not be checked',
-  'not-checked': 'not checked yet',
-  'out-of-scope': 'outside the loaded folders',
-  'in-use': 'in use',
-  permission: 'permission denied',
-  'not-found': 'no longer exists',
-  'trash-unavailable': `no ${trashName()} available`,
-  unknown: 'unknown error',
+  changed: t('deletion.reasonChanged'),
+  unverifiable: t('deletion.reasonUnverifiable'),
+  'not-checked': t('deletion.reasonNotChecked'),
+  'out-of-scope': t('deletion.reasonOutOfScope'),
+  'in-use': t('deletion.reasonInUse'),
+  permission: t('deletion.reasonPermission'),
+  'not-found': t('deletion.reasonNotFound'),
+  'trash-unavailable': t('deletion.reasonTrashUnavailable', { trash: trashName() }),
+  unknown: t('deletion.reasonUnknown'),
 })[reason];
 
 /** "2 in use, 1 permission denied" */
@@ -82,7 +83,7 @@ export function describeFailureReasons(results: DeleteResult[]): string {
     const reason = result.reason ?? 'unknown';
     counts.set(reason, (counts.get(reason) ?? 0) + 1);
   }
-  return [...counts].map(([reason, count]) => `${count} ${reasonText(reason)}`).join(', ');
+  return [...counts].map(([reason, count]) => t('deletion.failureReasonCount', { count, reason: reasonText(reason) })).join(t('deletion.failureReasonSeparator'));
 }
 
 /** The one place delete results become toast text. `freedBytes` adds the size to the success message. */
@@ -92,30 +93,37 @@ export function summarizeDeleteResults(results: DeleteResult[], { freedBytes }: 
   const permanent = results.filter((result) => result.method === 'permanent' && result.success).length;
   const removedFolders = new Set(results.map((result) => result.removedFolder).filter(Boolean)).size;
   const folderDetail = removedFolders > 0
-    ? ` ${removedFolders} empty ${removedFolders === 1 ? 'folder was' : 'folders were'} cleaned up.`
+    ? t(removedFolders === 1 ? 'deletion.emptyFoldersCleanedOne' : 'deletion.emptyFoldersCleanedOther', { count: removedFolders })
     : '';
   const why = failed > 0 ? describeFailureReasons(results) : '';
-  const skipped = `${permanent} skipped ${trashName()}.`;
+  const skipped = t('deletion.skippedTrashSuffix', { count: permanent, trash: trashName() });
 
   if (failed > 0 && removed > 0) {
     return {
-      title: 'Delete partly failed',
-      detail: `${removed} removed, ${failed} failed (${why}).${permanent > 0 ? ` ${skipped}` : ''}${folderDetail}`,
+      title: t('deletion.partlyFailedTitle'),
+      detail: `${t('deletion.partlyFailedDetail', { removed, failed, reasons: why })}${permanent > 0 ? skipped : ''}${folderDetail}`,
       kind: 'error',
     };
   }
   if (failed > 0) {
-    return { title: 'Delete failed', detail: `${failed} ${failed === 1 ? 'file' : 'files'} could not be removed: ${why}.`, kind: 'error' };
+    return {
+      title: t('deletion.failedTitle'),
+      detail: t(failed === 1 ? 'deletion.failedDetailOne' : 'deletion.failedDetailOther', { count: failed, reasons: why }),
+      kind: 'error',
+    };
   }
   if (permanent > 0) {
-    return { title: 'Permanently deleted', detail: `${permanent} ${permanent === 1 ? 'file' : 'files'} skipped ${trashName()}.${folderDetail}`, kind: 'warning' };
+    return {
+      title: t('deletion.permanentlyDeletedTitle'),
+      detail: `${t(permanent === 1 ? 'deletion.permanentlyDeletedDetailOne' : 'deletion.permanentlyDeletedDetailOther', { count: permanent, trash: trashName() })}${folderDetail}`,
+      kind: 'warning',
+    };
   }
-  const noun = removed === 1 ? 'video' : 'videos';
   return {
-    title: `Moved to ${trashName()}`,
+    title: t('deletion.movedToTrashTitle', { trash: trashName() }),
     detail: freedBytes === undefined
-      ? `${removed} ${noun} removed from the session.${folderDetail}`
-      : `${removed} ${noun} removed, ${formatSize(freedBytes)} freed.${folderDetail}`,
+      ? `${t(removed === 1 ? 'deletion.removedFromSessionDetailOne' : 'deletion.removedFromSessionDetailOther', { count: removed })}${folderDetail}`
+      : `${t(removed === 1 ? 'deletion.removedFreedDetailOne' : 'deletion.removedFreedDetailOther', { count: removed, size: formatSize(freedBytes) })}${folderDetail}`,
     kind: 'success',
   };
 }

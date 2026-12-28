@@ -2,6 +2,7 @@ import { AlertTriangle, CheckCircle2, Info, X, XCircle } from 'lucide-react';
 import type { CSSProperties } from 'react';
 import useStore from '../store';
 import type { ToastKind } from '../types';
+import { useT } from '../i18n';
 import './ToastStack.css';
 
 const KIND_ICONS: Record<ToastKind, typeof Info> = {
@@ -16,6 +17,7 @@ const KIND_ICONS: Record<ToastKind, typeof Info> = {
  * the pointer or keyboard focus is on it, so there is time to read it or press its button.
  */
 export default function ToastStack() {
+  const t = useT();
   const toasts = useStore((s) => s.toasts);
   const dismissToast = useStore((s) => s.dismissToast);
   const pauseToast = useStore((s) => s.pauseToast);
@@ -55,10 +57,10 @@ export default function ToastStack() {
                   dismissToast(toast.id);
                 }}
               >
-                {toast.actionLabel ?? 'Undo'}
+                {toast.actionLabel ?? t('app.toastUndo')}
               </button>
             )}
-            <button type="button" className="toast-close" onClick={() => dismissToast(toast.id)} aria-label="Dismiss notification">
+            <button type="button" className="toast-close" onClick={() => dismissToast(toast.id)} aria-label={t('app.dismissNotification')}>
               <X size={14} aria-hidden="true" />
             </button>
             <span className="toast-countdown" aria-hidden="true" />

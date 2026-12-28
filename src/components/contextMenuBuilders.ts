@@ -2,11 +2,24 @@ import type { DuplicateGroup, TagDefinition, Video } from '../types';
 import { countTags, quickTags } from '../tags';
 import type { ContextMenuItem } from './ContextMenu';
 import { fileManagerName } from '../utils';
+import { t } from '../i18n';
 
 type Action = () => void;
 
-/** What "Reset everything" does, for its tooltip wherever it is offered. */
-export const RESET_EVERYTHING_HINT = 'Sets the status to Pending and clears the bookmarks, plus the rating and favourite while those are shown';
+/**
+ * What "Reset everything" does, for its tooltip wherever it is offered. Importers
+ * outside this module use it as a plain `title` string, so it stays a string in
+ * shape while its text follows the current language whenever it is read.
+ */
+export const RESET_EVERYTHING_HINT: string = new Proxy(new String(''), {
+  get(_target, prop) {
+    const text = t('menu.resetEverythingHint');
+    if (prop === Symbol.toPrimitive || prop === 'toString' || prop === 'valueOf') return () => text;
+    if (prop === 'length') return text.length;
+    const value = (text as unknown as Record<string | symbol, unknown>)[prop];
+    return typeof value === 'function' ? value.bind(text) : value;
+  },
+}) as unknown as string;
 
 function separator(key: string): ContextMenuItem {
   return { type: 'separator', key };
@@ -24,8 +37,8 @@ export function buildTagMenu(video: Video, vocabulary: TagDefinition[], actions:
       key: tag.id, label: tag.name, checked: own.has(tag.id), onSelect: () => actions.onToggle(tag.id),
     })),
     separator('sep-tag-actions'),
-    { key: 'find-tag', label: 'Find or create a tag…', onSelect: actions.onFind },
-    { key: 'manage-tags', label: 'Manage tags…', onSelect: actions.onManage },
+    { key: 'find-tag', label: t('menu.findOrCreateTag'), onSelect: actions.onFind },
+    { key: 'manage-tags', label: t('menu.manageTags'), onSelect: actions.onManage },
   ];
 }
 
@@ -41,16 +54,16 @@ export function buildLibraryGridVideoMenu(actions: {
   tagMenu?: ContextMenuItem[];
 }): ContextMenuItem[] {
   return [
-    { key: 'play', label: 'Play', onSelect: actions.onPlay },
-    { key: 'external', label: 'Open in external player', onSelect: actions.onOpenExternal },
-    { key: 'reveal', label: `Reveal in ${fileManagerName()}`, onSelect: actions.onReveal },
+    { key: 'play', label: t('menu.play'), onSelect: actions.onPlay },
+    { key: 'external', label: t('menu.openExternalPlayer'), onSelect: actions.onOpenExternal },
+    { key: 'reveal', label: t('location.revealIn', { fileManager: fileManagerName() }), onSelect: actions.onReveal },
     separator('sep-top'),
-    ...(actions.tagMenu ? [{ key: 'tags', label: 'Tags', submenu: actions.tagMenu }, separator('sep-tags')] : []),
-    { key: 'reset', label: 'Reset status', title: 'Sets the status to Pending', onSelect: actions.onResetPending, tone: 'secondary' },
-    { key: 'reset-everything', label: 'Reset everything', title: RESET_EVERYTHING_HINT, onSelect: actions.onResetEverything, tone: 'danger' },
-    { key: 'thumbs', label: 'Regenerate thumbnails and metadata', onSelect: actions.onRegenerateThumbnails },
+    ...(actions.tagMenu ? [{ key: 'tags', label: t('tags.title'), submenu: actions.tagMenu }, separator('sep-tags')] : []),
+    { key: 'reset', label: t('menu.resetStatus'), title: t('menu.setsStatusPending'), onSelect: actions.onResetPending, tone: 'secondary' },
+    { key: 'reset-everything', label: t('menu.resetEverything'), title: RESET_EVERYTHING_HINT, onSelect: actions.onResetEverything, tone: 'danger' },
+    { key: 'thumbs', label: t('menu.regenerateThumbnails'), onSelect: actions.onRegenerateThumbnails },
     separator('sep-bottom'),
-    { key: 'copy', label: 'Copy full path', onSelect: actions.onCopyPath, tone: 'secondary' },
+    { key: 'copy', label: t('menu.copyFullPath'), onSelect: actions.onCopyPath, tone: 'secondary' },
   ];
 }
 
@@ -67,17 +80,17 @@ export function buildDuplicateVideoMenu(actions: {
   onCopyPath: Action;
 }): ContextMenuItem[] {
   const items: ContextMenuItem[] = [
-    { key: 'play', label: 'Play', onSelect: actions.onPlay },
-    { key: 'external', label: 'Open in external player', onSelect: actions.onOpenExternal },
-    { key: 'reveal', label: `Reveal in ${fileManagerName()}`, onSelect: actions.onReveal },
+    { key: 'play', label: t('menu.play'), onSelect: actions.onPlay },
+    { key: 'external', label: t('menu.openExternalPlayer'), onSelect: actions.onOpenExternal },
+    { key: 'reveal', label: t('location.revealIn', { fileManager: fileManagerName() }), onSelect: actions.onReveal },
     separator('sep-top'),
-    { key: 'delete', label: 'Mark Delete', onSelect: actions.onMarkDelete, tone: 'danger' },
-    { key: 'keep', label: 'Mark Keep', onSelect: actions.onMarkKeep },
-    { key: 'reset', label: 'Reset pending', onSelect: actions.onResetPending, tone: 'secondary' },
+    { key: 'delete', label: t('menu.markDelete'), onSelect: actions.onMarkDelete, tone: 'danger' },
+    { key: 'keep', label: t('menu.markKeep'), onSelect: actions.onMarkKeep },
+    { key: 'reset', label: t('menu.resetPending'), onSelect: actions.onResetPending, tone: 'secondary' },
   ];
-  if (actions.onExcludeFromGroup) items.push({ key: 'exclude', label: 'Exclude from this group', onSelect: actions.onExcludeFromGroup, tone: 'secondary' });
-  if (actions.onSetSelectedKeeper) items.push({ key: 'keeper', label: 'Mark as selected keeper', onSelect: actions.onSetSelectedKeeper });
-  items.push(separator('sep-bottom'), { key: 'copy', label: 'Copy full path', onSelect: actions.onCopyPath, tone: 'secondary' });
+  if (actions.onExcludeFromGroup) items.push({ key: 'exclude', label: t('menu.excludeFromGroup'), onSelect: actions.onExcludeFromGroup, tone: 'secondary' });
+  if (actions.onSetSelectedKeeper) items.push({ key: 'keeper', label: t('menu.markSelectedKeeper'), onSelect: actions.onSetSelectedKeeper });
+  items.push(separator('sep-bottom'), { key: 'copy', label: t('menu.copyFullPath'), onSelect: actions.onCopyPath, tone: 'secondary' });
   return items;
 }
 
@@ -90,21 +103,21 @@ export function buildDuplicateGroupHeaderMenu(args: {
   onPlaySelectedKeeper: Action;
 }): ContextMenuItem[] {
   const items: ContextMenuItem[] = [
-    { key: 'dismiss', label: 'Dismiss group', onSelect: args.onDismissGroup, tone: 'danger' },
-    { key: 'select', label: 'Select suggested deletions', onSelect: args.onSelectSuggestedDeletions },
+    { key: 'dismiss', label: t('menu.dismissGroup'), onSelect: args.onDismissGroup, tone: 'danger' },
+    { key: 'select', label: t('menu.selectSuggestedDeletions'), onSelect: args.onSelectSuggestedDeletions },
     separator('sep-main'),
   ];
   if (args.group.manualSuggestedKeeperId) {
     items.push({
       key: 'clear-keeper',
-      label: 'Clear manual keeper override',
+      label: t('menu.clearManualKeeper'),
       onSelect: args.onClearManualKeeperOverride,
       tone: 'secondary',
     });
   }
   items.push({
     key: 'play-keeper',
-    label: 'Play selected keeper',
+    label: t('menu.playSelectedKeeper'),
     onSelect: args.onPlaySelectedKeeper,
     disabled: !args.canPlaySelectedKeeper,
   });
@@ -118,11 +131,11 @@ export function buildReviewVideoMenu(actions: {
   onResetEverything: Action;
 }): ContextMenuItem[] {
   return [
-    { key: 'external', label: 'Open in external player', onSelect: actions.onOpenExternal },
-    { key: 'reveal', label: `Reveal in ${fileManagerName()}`, onSelect: actions.onReveal },
+    { key: 'external', label: t('menu.openExternalPlayer'), onSelect: actions.onOpenExternal },
+    { key: 'reveal', label: t('location.revealIn', { fileManager: fileManagerName() }), onSelect: actions.onReveal },
     separator('sep-main'),
-    { key: 'reset-everything', label: 'Reset everything', title: RESET_EVERYTHING_HINT, onSelect: actions.onResetEverything, tone: 'danger' },
-    { key: 'copy', label: 'Copy full path', onSelect: actions.onCopyPath, tone: 'secondary' },
+    { key: 'reset-everything', label: t('menu.resetEverything'), title: RESET_EVERYTHING_HINT, onSelect: actions.onResetEverything, tone: 'danger' },
+    { key: 'copy', label: t('menu.copyFullPath'), onSelect: actions.onCopyPath, tone: 'secondary' },
   ];
 }
 
@@ -138,16 +151,16 @@ export function buildFolderHeaderMenu(actions: {
   onRegenerateThumbnails: Action;
 }): ContextMenuItem[] {
   return [
-    { key: 'review', label: 'Review this folder', onSelect: actions.onReviewFolder },
-    { key: 'filter', label: 'Filter to this folder', onSelect: actions.onFilterToFolder },
-    { key: 'reveal', label: `Reveal folder in ${fileManagerName()}`, onSelect: actions.onRevealFolder },
-    { key: 'copy', label: 'Copy folder path', onSelect: actions.onCopyFolderPath, tone: 'secondary' },
+    { key: 'review', label: t('menu.reviewThisFolder'), onSelect: actions.onReviewFolder },
+    { key: 'filter', label: t('menu.filterToThisFolder'), onSelect: actions.onFilterToFolder },
+    { key: 'reveal', label: t('menu.revealFolderIn', { fileManager: fileManagerName() }), onSelect: actions.onRevealFolder },
+    { key: 'copy', label: t('menu.copyFolderPath'), onSelect: actions.onCopyFolderPath, tone: 'secondary' },
     separator('sep-main'),
-    { key: 'keep', label: 'Mark all in folder as Keep', onSelect: actions.onMarkKeep },
-    { key: 'delete', label: 'Mark all in folder as Delete', onSelect: actions.onMarkDelete, tone: 'danger' },
-    { key: 'reset', label: 'Reset status of all videos in folder', title: 'Sets the status to Pending', onSelect: actions.onResetPending, tone: 'secondary' },
-    { key: 'reset-everything', label: 'Reset everything for all videos in folder', title: RESET_EVERYTHING_HINT, onSelect: actions.onResetEverything, tone: 'danger' },
-    { key: 'thumbs', label: 'Regenerate thumbnails and metadata for folder', onSelect: actions.onRegenerateThumbnails },
+    { key: 'keep', label: t('menu.markAllKeep'), onSelect: actions.onMarkKeep },
+    { key: 'delete', label: t('menu.markAllDelete'), onSelect: actions.onMarkDelete, tone: 'danger' },
+    { key: 'reset', label: t('menu.resetStatusAllInFolder'), title: t('menu.setsStatusPending'), onSelect: actions.onResetPending, tone: 'secondary' },
+    { key: 'reset-everything', label: t('menu.resetEverythingAllInFolder'), title: RESET_EVERYTHING_HINT, onSelect: actions.onResetEverything, tone: 'danger' },
+    { key: 'thumbs', label: t('menu.regenerateThumbnailsFolder'), onSelect: actions.onRegenerateThumbnails },
   ];
 }
 
@@ -164,14 +177,14 @@ export function buildRecentFolderMenu(args: {
   const loaded = new Set(args.loadedDirectories.map(normalizePath));
   const alreadyLoaded = args.folders.every((folder) => loaded.has(normalizePath(folder)));
   return [
-    { key: 'open', label: 'Open', onSelect: args.onOpen },
-    { key: 'add', label: 'Add to session', onSelect: args.onAddToSession, disabled: alreadyLoaded },
+    { key: 'open', label: t('menu.open'), onSelect: args.onOpen },
+    { key: 'add', label: t('menu.addToSession'), onSelect: args.onAddToSession, disabled: alreadyLoaded },
     separator('sep-main'),
-    { key: 'reveal', label: `Reveal in ${fileManagerName()}`, onSelect: args.onReveal },
-    { key: 'copy', label: 'Copy path', onSelect: args.onCopyPath, tone: 'secondary' },
+    { key: 'reveal', label: t('location.revealIn', { fileManager: fileManagerName() }), onSelect: args.onReveal },
+    { key: 'copy', label: t('menu.copyPath'), onSelect: args.onCopyPath, tone: 'secondary' },
     ...(args.onRemove ? [
       separator('sep-remove'),
-      { key: 'remove', label: 'Remove from recent folders', onSelect: args.onRemove, tone: 'secondary' as const },
+      { key: 'remove', label: t('menu.removeFromRecent'), onSelect: args.onRemove, tone: 'secondary' as const },
     ] : []),
   ];
 }
@@ -182,7 +195,9 @@ export function normalizePath(value: string): string {
 
 export function buildCopyPathSuccessDetail(pathValue: string): string {
   const trimmed = pathValue.trim();
-  return trimmed.length > 80 ? `Copied ${trimmed.slice(0, 77)}...` : `Copied ${trimmed}`;
+  return trimmed.length > 80
+    ? t('menu.copiedPathTruncated', { path: trimmed.slice(0, 77) })
+    : t('menu.copiedPath', { path: trimmed });
 }
 
 export function canPlayDuplicateGroupKeeper(group: DuplicateGroup, videosById: Map<string, Video>): boolean {

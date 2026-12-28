@@ -1,4 +1,5 @@
 import { altKeyName, fileManagerName, isModKeyDown, modKeyName } from './utils';
+import { t, type MessageKey } from './i18n';
 
 // ── Keybind data type ──────────────────────────────────────────────
 export interface Keybind {
@@ -34,30 +35,30 @@ export type KeybindSettingKey =
   | 'keyGlobalMute' | 'keyToggleTheme' | 'keySearch' | 'keyTag';
 
 export const ALL_SHORTCUTS: ShortcutDef[] = [
-  { id: 'keyPrevVideo',          description: 'Previous video',            group: 'Review mode', section: 'Navigation', context: 'not-playing' },
-  { id: 'keyNextVideo',          description: 'Next video',                group: 'Review mode', section: 'Navigation', context: 'not-playing' },
-  { id: 'keyNextUndecided',      description: 'Next undecided',            group: 'Review mode', section: 'Navigation' },
-  { id: 'keyKeep',               description: 'Mark as Keep',              group: 'Review mode', section: 'Decisions' },
-  { id: 'keyDelete',             description: 'Mark as Delete',            group: 'Review mode', section: 'Decisions' },
-  { id: 'keySkip',               description: 'Skip (no decision)',        group: 'Review mode', section: 'Decisions' },
-  { id: 'keyReset',              description: 'Reset to Pending',          group: 'Review mode', section: 'Decisions' },
-  { id: 'keyUndo',               description: 'Undo last action',          group: 'Review mode', section: 'Decisions' },
-  { id: 'keyFavorite',           description: 'Toggle favorite',           group: 'Review mode', section: 'Decisions' },
-  { id: 'keyRatingUp',           description: 'Raise rating by one star',  group: 'Review mode', section: 'Decisions' },
-  { id: 'keyRatingDown',         description: 'Lower rating by one star',  group: 'Review mode', section: 'Decisions' },
-  { id: 'keyTag',                description: 'Find or create a tag',      group: 'Review mode', section: 'Decisions' },
-  { id: 'keyPlay',               description: 'Play / Pause',              group: 'Review mode', section: 'Playback' },
-  { id: 'keyEnterPlay',          description: 'Play / Back to thumbnails', group: 'Review mode', section: 'Playback' },
-  { id: 'keyExternalPlayer',     description: 'Open in external player',   group: 'Review mode', section: 'Playback' },
-  { id: 'keySeekBack',           description: 'Rewind {seek}s',            group: 'Review mode', section: 'While playing', context: 'playing' },
-  { id: 'keySeekForward',        description: 'Forward {seek}s',           group: 'Review mode', section: 'While playing', context: 'playing' },
-  { id: 'keySpeedDown',          description: 'Decrease speed',            group: 'Review mode', section: 'While playing', context: 'playing' },
-  { id: 'keySpeedUp',            description: 'Increase speed',            group: 'Review mode', section: 'While playing', context: 'playing' },
-  { id: 'keyBookmark',           description: 'Bookmark current position', group: 'Review mode', section: 'While playing', context: 'playing' },
-  { id: 'keyShowHelp',           description: 'Show keyboard shortcuts',   group: 'Global', section: 'App' },
-  { id: 'keyGlobalMute',         description: 'Toggle global mute',        group: 'Global', section: 'App' },
-  { id: 'keyToggleTheme',        description: 'Toggle color theme',        group: 'Global', section: 'App' },
-  { id: 'keySearch',             description: 'Search loaded videos',      group: 'Global', section: 'Folders & search' },
+  { id: 'keyPrevVideo',          get description() { return t('shortcuts.prevVideo'); },            group: 'Review mode', section: 'Navigation', context: 'not-playing' },
+  { id: 'keyNextVideo',          get description() { return t('shortcuts.nextVideo'); },                group: 'Review mode', section: 'Navigation', context: 'not-playing' },
+  { id: 'keyNextUndecided',      get description() { return t('shortcuts.nextUndecided'); },            group: 'Review mode', section: 'Navigation' },
+  { id: 'keyKeep',               get description() { return t('shortcuts.markKeep'); },              group: 'Review mode', section: 'Decisions' },
+  { id: 'keyDelete',             get description() { return t('shortcuts.markDelete'); },            group: 'Review mode', section: 'Decisions' },
+  { id: 'keySkip',               get description() { return t('shortcuts.skip'); },        group: 'Review mode', section: 'Decisions' },
+  { id: 'keyReset',              get description() { return t('shortcuts.resetPending'); },          group: 'Review mode', section: 'Decisions' },
+  { id: 'keyUndo',               get description() { return t('shortcuts.undoLast'); },          group: 'Review mode', section: 'Decisions' },
+  { id: 'keyFavorite',           get description() { return t('shortcuts.toggleFavorite'); },           group: 'Review mode', section: 'Decisions' },
+  { id: 'keyRatingUp',           get description() { return t('shortcuts.ratingUp'); },  group: 'Review mode', section: 'Decisions' },
+  { id: 'keyRatingDown',         get description() { return t('shortcuts.ratingDown'); },  group: 'Review mode', section: 'Decisions' },
+  { id: 'keyTag',                get description() { return t('shortcuts.tag'); },      group: 'Review mode', section: 'Decisions' },
+  { id: 'keyPlay',               get description() { return t('shortcuts.playPause'); },              group: 'Review mode', section: 'Playback' },
+  { id: 'keyEnterPlay',          get description() { return t('shortcuts.playBack'); }, group: 'Review mode', section: 'Playback' },
+  { id: 'keyExternalPlayer',     get description() { return t('shortcuts.externalPlayer'); },   group: 'Review mode', section: 'Playback' },
+  { id: 'keySeekBack',           get description() { return t('shortcuts.rewind'); },            group: 'Review mode', section: 'While playing', context: 'playing' },
+  { id: 'keySeekForward',        get description() { return t('shortcuts.forward'); },           group: 'Review mode', section: 'While playing', context: 'playing' },
+  { id: 'keySpeedDown',          get description() { return t('shortcuts.speedDown'); },            group: 'Review mode', section: 'While playing', context: 'playing' },
+  { id: 'keySpeedUp',            get description() { return t('shortcuts.speedUp'); },            group: 'Review mode', section: 'While playing', context: 'playing' },
+  { id: 'keyBookmark',           get description() { return t('shortcuts.bookmark'); }, group: 'Review mode', section: 'While playing', context: 'playing' },
+  { id: 'keyShowHelp',           get description() { return t('shortcuts.showHelp'); },   group: 'Global', section: 'App' },
+  { id: 'keyGlobalMute',         get description() { return t('shortcuts.globalMute'); },        group: 'Global', section: 'App' },
+  { id: 'keyToggleTheme',        get description() { return t('shortcuts.toggleTheme'); },        group: 'Global', section: 'App' },
+  { id: 'keySearch',             get description() { return t('shortcuts.search'); },      group: 'Global', section: 'Folders & search' },
 ];
 
 // Fixed shortcuts that are never configurable (displayed in help only)
@@ -74,36 +75,62 @@ const MOD = modKeyName();
 const ALT = altKeyName();
 
 export const FIXED_SHORTCUTS: FixedShortcut[] = [
-  { keys: ['Esc'], description: 'Stop playing / Exit review', group: 'Review mode', section: 'Playback' },
-  { keys: ['Shift+1-9'], description: 'Add or remove one of the first nine tags', group: 'Review mode', section: 'Decisions' },
-  { keys: ['J', 'L'], description: 'Back / forward {seek}s', group: 'Review mode', section: 'While playing', playerKey: true },
-  { keys: ['0-9'], description: 'Jump to 0-90% of the video', group: 'Review mode', section: 'While playing', playerKey: true },
-  { keys: ['Home', 'End'], description: 'Jump to start / end', group: 'Review mode', section: 'While playing', playerKey: true },
-  { keys: ['↑', '↓'], description: 'Volume up / down', group: 'Review mode', section: 'While playing', playerKey: true },
-  { keys: ['F'], description: 'Player fullscreen', group: 'Review mode', section: 'While playing', playerKey: true },
-  { keys: ['I'], description: 'Picture-in-picture', group: 'Review mode', section: 'While playing', playerKey: true },
-  { keys: ['Scroll'], description: 'Scrub timeline over video', group: 'Review mode', section: 'While playing', playerKey: true },
-  { keys: [`${ALT}+Scroll`], description: 'Scrub timeline 4x faster', group: 'Review mode', section: 'While playing', playerKey: true },
-  { keys: ['Shift+Scroll'], description: 'Scrub timeline 0.1x (fine)', group: 'Review mode', section: 'While playing', playerKey: true },
-  { keys: [`${MOD}+,`],          description: 'Open settings',         group: 'Global', section: 'App' },
-  { keys: [`${MOD}+O`],          description: 'Open folder',           group: 'Global', section: 'Folders & search' },
-  { keys: ['F5'],              description: 'Rescan',                group: 'Global', section: 'Folders & search' },
-  { keys: [`${MOD}+Shift+E`],    description: 'Export report',         group: 'Global', section: 'Videos' },
-  { keys: [`${MOD}+Z`],          description: 'Undo last action',      group: 'Global', section: 'Videos' },
-  { keys: [`${MOD}+Shift+Z`],    description: 'Redo',                  group: 'Global', section: 'Videos' },
-  { keys: [`${MOD}+Backspace`],  description: 'Delete marked videos',  group: 'Global', section: 'Videos' },
-  { keys: [`${MOD}++`, `${MOD}+=`], description: 'Larger cards',         group: 'Global', section: 'Videos' },
-  { keys: [`${MOD}+-`],          description: 'Smaller cards',         group: 'Global', section: 'Videos' },
-  { keys: [`${MOD}+E`],         description: `Reveal in ${fileManagerName()}`, group: 'Global', section: 'Videos' },
-  { keys: [`${MOD}+P`],          description: 'Play externally',      group: 'Global', section: 'Videos' },
-  { keys: [`${MOD}+K`],          description: 'Find a command, folder or video', group: 'Global', section: 'Folders & search' },
-  { keys: [`${MOD}+G`],          description: 'Go to folder',          group: 'Global', section: 'Folders & search' },
-  { keys: [`${MOD}+L`],          description: 'Focus the path',        group: 'Global', section: 'Folders & search' },
-  { keys: ['Alt+Left', 'Alt+Right'], description: 'Previous / next folder filter', group: 'Global', section: 'Folders & search' },
-  { keys: ['F1'],              description: 'Open documentation',    group: 'Global', section: 'App' },
-  { keys: ['F11'],             description: 'Toggle fullscreen',     group: 'Global', section: 'App' },
-  { keys: ['Shift+Esc'],       description: 'Toggle privacy screen', group: 'Global', section: 'App' },
+  { keys: ['Esc'], get description() { return t('shortcuts.fixed.stopPlaying'); }, group: 'Review mode', section: 'Playback' },
+  { keys: ['Shift+1-9'], get description() { return t('shortcuts.fixed.tagByNumber'); }, group: 'Review mode', section: 'Decisions' },
+  { keys: ['J', 'L'], get description() { return t('shortcuts.fixed.backForward'); }, group: 'Review mode', section: 'While playing', playerKey: true },
+  { keys: ['0-9'], get description() { return t('shortcuts.fixed.jumpPercent'); }, group: 'Review mode', section: 'While playing', playerKey: true },
+  { keys: ['Home', 'End'], get description() { return t('shortcuts.fixed.jumpStartEnd'); }, group: 'Review mode', section: 'While playing', playerKey: true },
+  { keys: ['↑', '↓'], get description() { return t('shortcuts.fixed.volume'); }, group: 'Review mode', section: 'While playing', playerKey: true },
+  { keys: ['F'], get description() { return t('shortcuts.fixed.fullscreen'); }, group: 'Review mode', section: 'While playing', playerKey: true },
+  { keys: ['I'], get description() { return t('shortcuts.fixed.pictureInPicture'); }, group: 'Review mode', section: 'While playing', playerKey: true },
+  { keys: ['Scroll'], get description() { return t('shortcuts.fixed.scrub'); }, group: 'Review mode', section: 'While playing', playerKey: true },
+  { keys: [`${ALT}+Scroll`], get description() { return t('shortcuts.fixed.scrubFast'); }, group: 'Review mode', section: 'While playing', playerKey: true },
+  { keys: ['Shift+Scroll'], get description() { return t('shortcuts.fixed.scrubFine'); }, group: 'Review mode', section: 'While playing', playerKey: true },
+  { keys: [`${MOD}+,`],          get description() { return t('shortcuts.fixed.openSettings'); },         group: 'Global', section: 'App' },
+  { keys: [`${MOD}+O`],          get description() { return t('shortcuts.fixed.openFolder'); },           group: 'Global', section: 'Folders & search' },
+  { keys: ['F5'],              get description() { return t('shortcuts.fixed.rescan'); },                group: 'Global', section: 'Folders & search' },
+  { keys: [`${MOD}+Shift+E`],    get description() { return t('shortcuts.fixed.exportReport'); },         group: 'Global', section: 'Videos' },
+  { keys: [`${MOD}+Z`],          get description() { return t('shortcuts.undoLast'); },      group: 'Global', section: 'Videos' },
+  { keys: [`${MOD}+Shift+Z`],    get description() { return t('shortcuts.fixed.redo'); },                  group: 'Global', section: 'Videos' },
+  { keys: [`${MOD}+Backspace`],  get description() { return t('shortcuts.fixed.deleteMarked'); },  group: 'Global', section: 'Videos' },
+  { keys: [`${MOD}++`, `${MOD}+=`], get description() { return t('shortcuts.fixed.largerCards'); },         group: 'Global', section: 'Videos' },
+  { keys: [`${MOD}+-`],          get description() { return t('shortcuts.fixed.smallerCards'); },         group: 'Global', section: 'Videos' },
+  { keys: [`${MOD}+E`],         get description() { return t('shortcuts.fixed.revealIn', { fileManager: fileManagerName() }); }, group: 'Global', section: 'Videos' },
+  { keys: [`${MOD}+P`],          get description() { return t('shortcuts.fixed.playExternally'); },      group: 'Global', section: 'Videos' },
+  { keys: [`${MOD}+K`],          get description() { return t('shortcuts.fixed.findCommand'); }, group: 'Global', section: 'Folders & search' },
+  { keys: [`${MOD}+G`],          get description() { return t('shortcuts.fixed.goToFolder'); },          group: 'Global', section: 'Folders & search' },
+  { keys: [`${MOD}+L`],          get description() { return t('shortcuts.fixed.focusPath'); },        group: 'Global', section: 'Folders & search' },
+  { keys: ['Alt+Left', 'Alt+Right'], get description() { return t('shortcuts.fixed.prevNextFolder'); }, group: 'Global', section: 'Folders & search' },
+  { keys: ['F1'],              get description() { return t('shortcuts.fixed.openDocumentation'); },    group: 'Global', section: 'App' },
+  { keys: ['F11'],             get description() { return t('shortcuts.fixed.toggleFullscreen'); },     group: 'Global', section: 'App' },
+  { keys: ['Shift+Esc'],       get description() { return t('shortcuts.fixed.privacyScreen'); }, group: 'Global', section: 'App' },
 ];
+
+
+const SECTION_LABEL_KEYS: Record<ShortcutSection, MessageKey> = {
+  Navigation: 'shortcuts.section.navigation',
+  Decisions: 'shortcuts.section.decisions',
+  Playback: 'shortcuts.section.playback',
+  'While playing': 'shortcuts.section.whilePlaying',
+  'Folders & search': 'shortcuts.section.foldersSearch',
+  Videos: 'shortcuts.section.videos',
+  App: 'shortcuts.section.app',
+};
+
+const GROUP_LABEL_KEYS: Record<ShortcutGroup, MessageKey> = {
+  'Review mode': 'shortcuts.group.reviewMode',
+  Global: 'shortcuts.group.global',
+};
+
+/** The section heading as shown, in the current language. */
+export function shortcutSectionLabel(section: ShortcutSection): string {
+  return t(SECTION_LABEL_KEYS[section]);
+}
+
+/** The group heading as shown, in the current language. */
+export function shortcutGroupLabel(group: ShortcutGroup): string {
+  return t(GROUP_LABEL_KEYS[group]);
+}
 
 // ── Creation helper ────────────────────────────────────────────────
 export function kb(

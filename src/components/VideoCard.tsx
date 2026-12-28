@@ -9,6 +9,7 @@ import { openVideoExternally } from '../appCommands';
 import { startVideoFileDrag } from '../fileDrag';
 import useVideoTags from '../hooks/useVideoTags';
 import { AddTagButton } from './TagBar';
+import { useT } from '../i18n';
 
 const MAX_CARD_TAGS = 2;
 
@@ -30,6 +31,7 @@ interface VideoCardProps {
 }
 
 export default function VideoCard({ video, style, isSelected = false, isFocused = false, showSelectionControls = false, onClick, onPlay, onToggleSelect, onContextMenu, onDragStart, resolutionTitle, metricFlags }: VideoCardProps) {
+  const t = useT();
   const metric = (key: string) => (metricFlags?.[key] ? `metric-${metricFlags[key]}` : undefined);
   const [isVisible, setIsVisible] = useState(false);
   const cardRef = useRef<HTMLDivElement>(null);
@@ -130,7 +132,7 @@ export default function VideoCard({ video, style, isSelected = false, isFocused 
   const frameTitle = (index: number) => {
     if (showSelectionControls || !canPlayInReview) return undefined;
     const startAt = thumbnailSeekSecs(video, index, skipIntroDelaySecs, thumbsPerVideo);
-    return `${modKeyName()}+Click to play${startAt ? ` from ${formatDuration(startAt)}` : ''}`;
+    return startAt ? t('card.framePlayFromTitle', { mod: modKeyName(), time: formatDuration(startAt) }) : t('card.framePlayTitle', { mod: modKeyName() });
   };
 
   return (
@@ -152,8 +154,8 @@ export default function VideoCard({ video, style, isSelected = false, isFocused 
               e.stopPropagation();
               onToggleSelect(video, e);
             }}
-            title={isSelected ? 'Unselect' : 'Select'}
-            aria-label={isSelected ? 'Unselect video' : 'Select video'}
+            title={t(isSelected ? 'card.unselect' : 'card.select')}
+            aria-label={t(isSelected ? 'card.unselectVideo' : 'card.selectVideo')}
           >
             {isSelected ? <CheckSquare size={16} /> : <Square size={16} />}
           </button>
@@ -179,7 +181,7 @@ export default function VideoCard({ video, style, isSelected = false, isFocused 
         )}
 
         {video.status === 'skipped' && (
-          <div className="card-status-badge badge-skipped" title="Skipped">
+          <div className="card-status-badge badge-skipped" title={t('card.skipped')}>
             <SkipForward size={12} />
           </div>
         )}
@@ -188,8 +190,8 @@ export default function VideoCard({ video, style, isSelected = false, isFocused 
           <button
             className={`card-favorite-btn ${video.favorite ? 'active' : ''}`}
             onClick={handleFavorite}
-            title={video.favorite ? 'Remove from favorites' : 'Add to favorites'}
-            aria-label={video.favorite ? 'Remove from favorites' : 'Add to favorites'}
+            title={t(video.favorite ? 'card.removeFromFavorites' : 'card.addToFavorites')}
+            aria-label={t(video.favorite ? 'card.removeFromFavorites' : 'card.addToFavorites')}
           >
             <Heart size={13} fill={video.favorite ? 'currentColor' : 'none'} />
           </button>
@@ -199,7 +201,7 @@ export default function VideoCard({ video, style, isSelected = false, isFocused 
           <button 
             className="card-action-btn card-play-btn" 
             onClick={handlePlay} 
-            title={canPlayInReview ? `Play in review mode (${modKeyName()}+Click for external player)` : "Open in external player"}
+            title={canPlayInReview ? t('card.playInReviewTitle', { mod: modKeyName() }) : t('card.openExternalTitle')}
           >
             <Play size={20} />
           </button>
@@ -211,7 +213,7 @@ export default function VideoCard({ video, style, isSelected = false, isFocused 
         draggable={!video.offline}
         onDragStart={handleInfoDragStart}
       >
-        <p className="card-filename" title={video.offline ? `${video.filename} (offline)` : video.filename}>
+        <p className="card-filename" title={video.offline ? t('card.offlineFilename', { filename: video.filename }) : video.filename}>
           {video.filename}
         </p>
         <div className="card-meta">
@@ -224,7 +226,7 @@ export default function VideoCard({ video, style, isSelected = false, isFocused 
             {resolutionLabel && <span className={`card-badge ${metric('resolution') ?? ''}`} title={resolutionTitle}>{resolutionLabel}</span>}
             {codecLabel && <span className="card-badge">{codecLabel}</span>}
             {fpsLabel && <span className={`card-badge ${metric('fps') ?? ''}`}>{fpsLabel}</span>}
-            {video.duplicateGroupId && <span className="card-badge">Dup{video.duplicateSimilarity != null ? ` ${Math.floor(video.duplicateSimilarity)}%` : ''}</span>}
+            {video.duplicateGroupId && <span className="card-badge">{video.duplicateSimilarity != null ? t('card.dupBadgePercent', { percent: Math.floor(video.duplicateSimilarity) }) : t('card.dupBadge')}</span>}
           </div>
         )}
       </div>
@@ -236,8 +238,8 @@ export default function VideoCard({ video, style, isSelected = false, isFocused 
               key={rating}
               className={`card-star-btn ${(video.rating ?? 0) >= rating ? 'active' : ''}`}
               onClick={(e) => handleRate(e, rating)}
-              title={`Rate ${rating} star${rating > 1 ? 's' : ''}`}
-              aria-label={`Rate ${rating} star${rating > 1 ? 's' : ''}`}
+              title={t(rating > 1 ? 'card.rateStarOther' : 'card.rateStarOne', { rating })}
+              aria-label={t(rating > 1 ? 'card.rateStarOther' : 'card.rateStarOne', { rating })}
             >
               <Star size={12} fill={(video.rating ?? 0) >= rating ? 'currentColor' : 'none'} />
             </button>
@@ -249,14 +251,14 @@ export default function VideoCard({ video, style, isSelected = false, isFocused 
         <button
           className={`card-btn card-btn-keep ${video.status === 'keep' ? 'active' : ''}`}
           onClick={handleKeep}
-          title="Keep (K)"
+          title={t('card.keepTitle')}
         >
           <Check size={14} />
         </button>
         <button
           className={`card-btn card-btn-delete ${video.status === 'delete' ? 'active' : ''}`}
           onClick={handleDelete}
-          title="Delete (D)"
+          title={t('card.deleteTitle')}
         >
           <Trash2 size={14} />
         </button>

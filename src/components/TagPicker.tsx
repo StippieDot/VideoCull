@@ -4,6 +4,7 @@ import { Check, Minus, Plus } from 'lucide-react';
 import useStore from '../store';
 import { useKeyScope } from '../keyScope';
 import { countTags, findTagByName, MAX_TAG_NAME_LENGTH, searchTags, tagStateOf } from '../tags';
+import { formatNumber, useT } from '../i18n';
 import './TagPicker.css';
 
 const VIEWPORT_GUTTER = 8;
@@ -26,6 +27,7 @@ export default function TagPicker() {
 }
 
 function TagPickerPanel({ targets }: { targets: string[] }) {
+  const t = useT();
   const anchor = useStore((s) => s.tagPickerAnchor);
   const vocabulary = useStore((s) => s.settings.tags);
   const videosById = useStore((s) => s.videosById);
@@ -136,7 +138,9 @@ function TagPickerPanel({ targets }: { targets: string[] }) {
       // Transparent until placed, not `visibility: hidden`: a hidden field cannot take focus.
       style={position ?? { left: 0, top: 0, opacity: 0 }}
       role="dialog"
-      aria-label={targets.length === 1 ? `Tags for ${videosById[targets[0]]?.filename}` : `Tags for ${targets.length.toLocaleString()} videos`}
+      aria-label={targets.length === 1
+        ? t('tags.forVideo', { filename: videosById[targets[0]]?.filename ?? '' })
+        : t('tags.forVideos', { count: formatNumber(targets.length) })}
       onKeyDown={handleKeyDown}
       onClick={(event) => event.stopPropagation()}
     >
@@ -148,13 +152,13 @@ function TagPickerPanel({ targets }: { targets: string[] }) {
         aria-expanded="true"
         aria-controls="tag-picker-list"
         aria-activedescendant={active >= 0 ? `tag-option-${active}` : undefined}
-        aria-label="Find or create a tag"
+        aria-label={t('tags.findOrCreate')}
         value={query}
         maxLength={MAX_TAG_NAME_LENGTH}
-        placeholder={vocabulary.length === 0 ? 'Name your first tag' : 'Find or create a tag'}
+        placeholder={vocabulary.length === 0 ? t('tags.nameFirstTag') : t('tags.findOrCreate')}
         onChange={(event) => search(event.target.value)}
       />
-      <div id="tag-picker-list" className="tag-picker-list" role="listbox" aria-label="Tags" aria-multiselectable="true">
+      <div id="tag-picker-list" className="tag-picker-list" role="listbox" aria-label={t('tags.title')} aria-multiselectable="true">
         {shown.map((tag, index) => {
           const state = tagStateOf(counts.get(tag.id), targets.length);
           return (
@@ -171,7 +175,7 @@ function TagPickerPanel({ targets }: { targets: string[] }) {
         {canCreate && (
           <div {...optionProps(shown.length)}>
             <Plus size={14} aria-hidden="true" />
-            <span className="tag-picker-name">Create “{trimmed}”</span>
+            <span className="tag-picker-name">{t('tags.createNamed', { name: trimmed })}</span>
           </div>
         )}
       </div>

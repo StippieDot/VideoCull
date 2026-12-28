@@ -1,4 +1,5 @@
 import type { DuplicateProgress, ScanProgress, ThumbProgress } from '../types';
+import { formatNumber, t, type MessageKey } from '../i18n';
 
 export interface ProcessingJob {
   id: 'media' | 'duplicates' | 'scan';
@@ -20,12 +21,29 @@ export interface ProcessingInputs {
   scanProgress: ScanProgress;
 }
 
-const GENERATION_LABELS = { metadata: 'Reading video info', media: 'Media data', thumbnails: 'Thumbnails' } as const;
+const GENERATION_LABEL_KEYS = { metadata: 'processing.readingVideoInfo', media: 'processing.mediaData', thumbnails: 'processing.thumbnails' } as const;
 
 // These stages count pairs of videos, which run into the millions: a percentage reads better.
 const PAIR_STAGES = new Set<DuplicateProgress['stage']>(['Comparing pHashes', 'Confirming visual matches']);
 
-const count = (current: number, total: number) => `${current.toLocaleString()} / ${total.toLocaleString()}`;
+const STAGE_LABEL_KEYS: Record<DuplicateProgress['stage'], MessageKey> = {
+  'Preparing': 'processing.stagePreparing',
+  'Building fingerprints': 'processing.stageBuildingFingerprints',
+  'Checking exact matches': 'processing.stageCheckingExactMatches',
+  'Comparing pHashes': 'processing.stageComparingPHashes',
+  'Verifying matches': 'processing.stageVerifyingMatches',
+  'Finding candidates': 'processing.stageFindingCandidates',
+  'Confirming visual matches': 'processing.stageConfirmingVisualMatches',
+  'Building groups': 'processing.stageBuildingGroups',
+  'Reading sound': 'processing.stageReadingSound',
+  'Searching partial clips': 'processing.stageSearchingPartialClips',
+  'Checking pictures': 'processing.stageCheckingPictures',
+  'Done': 'processing.stageDone',
+  'Cancelled': 'processing.stageCancelled',
+  'Error': 'processing.stageError',
+};
+
+const count = (current: number, total: number) => `${formatNumber(current)} / ${formatNumber(total)}`;
 
 /** Everything processing right now, most important first; empty when idle. */
 export function listProcessingJobs(state: ProcessingInputs): ProcessingJob[] {
@@ -34,7 +52,7 @@ export function listProcessingJobs(state: ProcessingInputs): ProcessingJob[] {
     const { current, total, phase } = state.genProgress;
     jobs.push({
       id: 'media',
-      label: GENERATION_LABELS[phase ?? 'thumbnails'],
+      label: t(GENERATION_LABEL_KEYS[phase ?? 'thumbnails']),
       detail: total > 0 ? count(current, total) : '',
       fraction: total > 0 ? current / total : null,
     });
@@ -43,16 +61,16 @@ export function listProcessingJobs(state: ProcessingInputs): ProcessingJob[] {
     const { stage, current, total } = state.duplicateProgress;
     jobs.push({
       id: 'duplicates',
-      label: stage,
+      label: t(STAGE_LABEL_KEYS[stage]),
       detail: total <= 0 ? '' : PAIR_STAGES.has(stage) ? `${Math.floor((current / total) * 100)}%` : count(current, total),
       fraction: total > 0 ? current / total : null,
     });
   }
   if (state.isScanning || state.isVerifying) {
-    const label = state.scanProgress.opening ? 'Opening folder' : state.isScanning ? 'Scanning' : 'Checking folders for changes';
+    const label = state.scanProgress.opening ? t('processing.openingFolder') : state.isScanning ? t('processing.scanning') : t('processing.checkingFolders');
     // No count before the first video: while the cache opens, the walk has not reported anything yet.
     const { found } = state.scanProgress;
-    jobs.push({ id: 'scan', label, detail: found > 0 ? `${found.toLocaleString()} found` : '', fraction: null });
+    jobs.push({ id: 'scan', label, detail: found > 0 ? t('processing.foundCount', { count: formatNumber(found) }) : '', fraction: null });
   }
   return jobs;
 }
@@ -98,9 +116,9 @@ export class TimeLeftEstimator {
 /** "<1 min left", "~4 min left", "~1 h 20 min left". */
 export function formatTimeLeft(seconds: number): string {
   const minutes = Math.round(seconds / 60);
-  if (minutes < 1) return '<1 min left';
-  if (minutes < 60) return `~${minutes} min left`;
+  if (minutes < 1) return t('processing.timeLeftUnderMinute');
+  if (minutes < 60) return t('processing.timeLeftMinutes', { minutes });
   const hours = Math.floor(minutes / 60);
   const rest = minutes % 60;
-  return rest === 0 ? `~${hours} h left` : `~${hours} h ${rest} min left`;
+  return rest === 0 ? t('processing.timeLeftHours', { hours }) : t('processing.timeLeftHoursMinutes', { hours, minutes: rest });
 }

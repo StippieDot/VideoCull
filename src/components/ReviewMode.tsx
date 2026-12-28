@@ -25,6 +25,7 @@ import TagBar from './TagBar';
 import './ReviewMode.css';
 import { openVideoExternally, revealInExplorer } from '../appCommands';
 import { startVideoFileDrag } from '../fileDrag';
+import { useI18n, useT } from '../i18n';
 
 const REVIEW_MAX_MEDIA_WIDTH = 1950;
 const REVIEW_ASPECT_RATIO = 16 / 9;
@@ -188,7 +189,9 @@ const VideoPlayer = memo(({ videoUrl, videoRef, muted, loop }: {
   videoRef: React.RefObject<HTMLVideoElement | null>;
   muted: boolean;
   loop: boolean;
-}) => (
+}) => {
+  const t = useT();
+  return (
   <VideoJsPlayer>
     <NeutralVideoSkin className="review-video-skin">
       <Video
@@ -202,12 +205,13 @@ const VideoPlayer = memo(({ videoUrl, videoRef, muted, loop }: {
         draggable
         onClick={(e: React.MouseEvent) => e.stopPropagation()}
       >
-        <track kind="chapters" label="Bookmarks" default />
+        <track kind="chapters" label={t('review.bookmarksTrack')} default />
       </Video>
       <PlayerHotkeys />
     </NeutralVideoSkin>
   </VideoJsPlayer>
-),(prev, next) => prev.videoUrl === next.videoUrl && prev.videoRef === next.videoRef);
+  );
+},(prev, next) => prev.videoUrl === next.videoUrl && prev.videoRef === next.videoRef);
 
 function isFocusableKeyboardTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement) || target === document.body) return false;
@@ -216,6 +220,8 @@ function isFocusableKeyboardTarget(target: EventTarget | null): boolean {
 }
 
 export default function ReviewMode({ keyboardBlocked = false }: { keyboardBlocked?: boolean }) {
+  const t = useT();
+  const locale = useI18n((s) => s.locale);
   const allVideos = useStore((s) => s.videos);
   const reviewIndex = useStore((s) => s.reviewIndex);
   const reviewScopeIds = useStore((s) => s.reviewScopeIds);
@@ -263,8 +269,8 @@ export default function ReviewMode({ keyboardBlocked = false }: { keyboardBlocke
     if (folderFilterPath) {
       return folderFilterPath.split(/[/\\]/).filter(Boolean).slice(-1)[0] || folderFilterPath;
     }
-    return reviewVideos.length === allVideos.length ? 'session' : 'filtered selection';
-  }, [allVideos.length, folderFilterPath, reviewVideos.length]);
+    return reviewVideos.length === allVideos.length ? t('review.scopeSession') : t('review.scopeFiltered');
+  }, [allVideos.length, folderFilterPath, locale, reviewVideos.length, t]);
 
   const video = reviewVideos[reviewIndex] ?? null;
   const reviewVideoIds = useMemo(() => (video ? [video.id] : []), [video]);
@@ -533,7 +539,7 @@ export default function ReviewMode({ keyboardBlocked = false }: { keyboardBlocke
           .filter((time) => Number.isFinite(time) && time >= 0 && time < duration)
           .sort((a, b) => a - b);
         times.forEach((time, index) => {
-          track.addCue(new VTTCue(time, times[index + 1] ?? duration, `Bookmark at ${formatDuration(time)}`));
+          track.addCue(new VTTCue(time, times[index + 1] ?? duration, t('review.bookmarkAt', { time: formatDuration(time) })));
         });
       }
       // Video.js listens to the track list, rather than individual cue edits.
@@ -547,7 +553,7 @@ export default function ReviewMode({ keyboardBlocked = false }: { keyboardBlocke
       el.removeEventListener('loadedmetadata', syncBookmarks);
       el.removeEventListener('durationchange', syncBookmarks);
     };
-  }, [isPlaying, videoUrl, video?.bookmarks]);
+  }, [isPlaying, locale, t, videoUrl, video?.bookmarks]);
 
   // Hovering the seek bar shows the actual footage at that moment, as most players do: a second, muted
   // <video> of the same file is seeked to the hovered time. It lives outside the memoized player, and
@@ -646,8 +652,8 @@ export default function ReviewMode({ keyboardBlocked = false }: { keyboardBlocke
     }
 
     pushToast({
-      title: 'No undecided videos',
-      detail: 'Every other video in this review scope already has a decision.',
+      title: t('review.noUndecidedTitle'),
+      detail: t('review.noUndecidedDetail'),
       kind: 'info',
       dedupeKey: 'review-next-undecided-empty',
     });
@@ -740,15 +746,15 @@ export default function ReviewMode({ keyboardBlocked = false }: { keyboardBlocke
     try {
       await copyTextToClipboard(video.path);
       pushToast({
-        title: 'Path copied',
+        title: t('review.pathCopied'),
         detail: buildCopyPathSuccessDetail(video.path),
         kind: 'success',
       });
     } catch (error) {
       console.error('Failed to copy path:', error);
       pushToast({
-        title: 'Copy failed',
-        detail: 'The path could not be copied to the clipboard.',
+        title: t('review.copyFailed'),
+        detail: t('review.copyFailedDetail'),
         kind: 'error',
       });
     }
@@ -888,34 +894,34 @@ export default function ReviewMode({ keyboardBlocked = false }: { keyboardBlocke
     return (
       <div className="review-mode review-preview">
         <div className="review-finished">
-          <div className="review-finished-kicker">Review complete</div>
+          <div className="review-finished-kicker">{t('review.reviewComplete')}</div>
           <h2>{scopeLabel}</h2>
-          <p>{total} {total === 1 ? 'video' : 'videos'} in this review scope.</p>
+          <p>{t(total === 1 ? 'review.videosInScopeOne' : 'review.videosInScopeOther', { count: total })}</p>
           <div className="review-summary-grid">
             <div className="review-summary-item summary-keep">
               <span>{summary.keep}</span>
-              <label>Keep</label>
+              <label>{t('review.keep')}</label>
             </div>
             <div className="review-summary-item summary-delete">
               <span>{summary.delete}</span>
-              <label>Delete</label>
+              <label>{t('review.delete')}</label>
             </div>
             <div className="review-summary-item summary-skip">
               <span>{summary.skipped}</span>
-              <label>Skipped</label>
+              <label>{t('review.skipped')}</label>
             </div>
             <div className="review-summary-item">
               <span>{summary.pending}</span>
-              <label>Pending</label>
+              <label>{t('review.pending')}</label>
             </div>
           </div>
           {summary.deleteSize > 0 && (
             <div className="review-summary-delete-size">
-              {formatSize(summary.deleteSize)} marked for deletion
+              {t('review.markedForDeletion', { size: formatSize(summary.deleteSize) })}
             </div>
           )}
           <button className="btn btn-accent" onClick={close} style={{ marginTop: 18 }}>
-            Back to Grid
+            {t('review.backToGrid')}
           </button>
         </div>
       </div>
@@ -923,7 +929,7 @@ export default function ReviewMode({ keyboardBlocked = false }: { keyboardBlocke
   }
 
   const showPause = isPlaying && !isPaused;
-  const revealLabel = `Reveal in ${fileManagerName()}`;
+  const revealLabel = t('review.revealIn', { fileManager: fileManagerName() });
   const revealShortcut = `${modKeyName()}+E`;
 
   const statusClass =
@@ -943,7 +949,7 @@ export default function ReviewMode({ keyboardBlocked = false }: { keyboardBlocke
     },
     onResetEverything: () => {
       const undo = runWithUndoAction(() => useStore.getState().resetVideoDecisions([video.id]));
-      pushToast({ title: 'Reset everything', detail: video.filename, kind: 'success', ...undo });
+      pushToast({ title: t('review.resetEverything'), detail: video.filename, kind: 'success', ...undo });
     },
   });
 
@@ -952,7 +958,7 @@ export default function ReviewMode({ keyboardBlocked = false }: { keyboardBlocke
       className={`review-mode ${isPlaying ? 'review-playing' : 'review-preview'} ${statusClass} ${video.offline ? 'review-offline' : ''} ${isPlaying && keepReviewControlsVisible ? 'review-controls-persistent' : ''}`}
       style={{ '--review-media-width': `${reviewMediaWidth}px`, '--review-player-width': `${reviewPlayerWidth}px`, '--review-tag-bar-height': `${tagBarHeight}px` } as CSSProperties}
     >
-      <button className="review-close" onClick={close} title="Close (Esc)">
+      <button className="review-close" onClick={close} title={t('review.closeTitle')}>
         <X size={20} />
       </button>
 
@@ -964,7 +970,7 @@ export default function ReviewMode({ keyboardBlocked = false }: { keyboardBlocke
         aria-valuenow={Math.round(progressPct)}
         style={{ '--review-progress': `${progressPct}%` } as CSSProperties}
       >
-        <span className="review-counter-text">{reviewIndex + 1} / {total} - {decidedCount} decided, {remainingCount} remaining</span>
+        <span className="review-counter-text">{t('review.counter', { index: reviewIndex + 1, total, decided: decidedCount, remaining: remainingCount })}</span>
       </div>
 
       <div className={`review-content ${isPlaying ? 'playing' : ''}`}>
@@ -999,19 +1005,19 @@ export default function ReviewMode({ keyboardBlocked = false }: { keyboardBlocke
                     className={`media-button review-loop-button loop-${loopMode}`}
                     data-loop-mode={loopMode}
                     aria-label={
-                      loopMode === 'all'
-                        ? 'Loop playback: All videos'
+                      t(loopMode === 'all'
+                        ? 'review.loopAllAria'
                         : loopMode === 'current'
-                          ? 'Loop playback: This video only'
-                          : 'Loop playback: Off'
+                          ? 'review.loopCurrentAria'
+                          : 'review.loopOffAria')
                     }
                     aria-pressed={isLooping}
                     title={
-                      loopMode === 'all'
-                        ? 'Loop: All videos (click to turn off)'
+                      t(loopMode === 'all'
+                        ? 'review.loopAllTitle'
                         : loopMode === 'current'
-                          ? 'Loop: This video only (click to loop all videos)'
-                          : 'Loop: Off (click to loop this video)'
+                          ? 'review.loopCurrentTitle'
+                          : 'review.loopOffTitle')
                     }
                     onClick={(e) => {
                       e.stopPropagation();
@@ -1031,12 +1037,12 @@ export default function ReviewMode({ keyboardBlocked = false }: { keyboardBlocke
                 )}
                 {audioDecodeError && (
                   <div className="review-decode-error-overlay">
-                    <p>Audio codec not supported by the built-in player</p>
+                    <p>{t('review.audioCodecUnsupported')}</p>
                     <div className="review-decode-error-actions">
                       <button onClick={() => { openVideoExternally(video.path); }}>
-                        Open in external player
+                        {t('review.openExternal')}
                       </button>
-                      <button onClick={() => setAudioDecodeError(false)}>Dismiss</button>
+                      <button onClick={() => setAudioDecodeError(false)}>{t('review.dismiss')}</button>
                     </div>
                   </div>
                 )}
@@ -1060,7 +1066,7 @@ export default function ReviewMode({ keyboardBlocked = false }: { keyboardBlocke
               <button
                 className="review-bookmark-btn"
                 onClick={addBookmarkNow}
-                title="Bookmark current position (B)"
+                title={t('review.bookmarkCurrentTitle')}
               >
                 <Bookmark size={13} />
                 <span>{formatDuration(currentTime)}</span>
@@ -1069,23 +1075,23 @@ export default function ReviewMode({ keyboardBlocked = false }: { keyboardBlocke
               <button
                 className="review-bookmark-btn"
                 onClick={() => setIsPlaying(false)}
-                title="Back to thumbnails (Esc)"
+                title={t('review.backToThumbnailsTitle')}
               >
                 <LayoutGrid size={13} />
-                <span>Thumbnails</span>
+                <span>{t('review.thumbnails')}</span>
               </button>
 
               {bookmarks.length > 0 && (
                 <div className="review-bookmark-chips">
-                  {bookmarks.map((t) => (
-                    <span key={t} className="review-bookmark-chip">
-                      <button className="chip-seek" onClick={() => seekTo(t)} title="Seek here">
-                        {formatDuration(t)}
+                  {bookmarks.map((bookmarkTime) => (
+                    <span key={bookmarkTime} className="review-bookmark-chip">
+                      <button className="chip-seek" onClick={() => seekTo(bookmarkTime)} title={t('review.seekHere')}>
+                        {formatDuration(bookmarkTime)}
                       </button>
                       <button
                         className="chip-remove"
-                        onClick={() => removeBookmark(video.id, t)}
-                        title="Remove bookmark"
+                        onClick={() => removeBookmark(video.id, bookmarkTime)}
+                        title={t('review.removeBookmark')}
                       >
                         <X size={12} strokeWidth={3} />
                       </button>
@@ -1102,8 +1108,8 @@ export default function ReviewMode({ keyboardBlocked = false }: { keyboardBlocke
               <button
                 className={`review-favorite-btn ${video.favorite ? 'active' : ''}`}
                 onClick={() => toggleFavorite(video.id)}
-                title={video.favorite ? 'Remove from favorites' : 'Add to favorites'}
-                aria-label={video.favorite ? 'Remove from favorites' : 'Add to favorites'}
+                title={t(video.favorite ? 'review.removeFromFavorites' : 'review.addToFavorites')}
+                aria-label={t(video.favorite ? 'review.removeFromFavorites' : 'review.addToFavorites')}
               >
                 <Heart size={15} fill={video.favorite ? 'currentColor' : 'none'} />
               </button>
@@ -1117,7 +1123,7 @@ export default function ReviewMode({ keyboardBlocked = false }: { keyboardBlocke
                 {video.status === 'keep' && <Check size={13} />}
                 {video.status === 'delete' && <Trash2 size={13} />}
                 {video.status === 'skipped' && <SkipForward size={13} />}
-                {video.status === 'keep' ? 'Keep' : video.status === 'delete' ? 'Delete' : 'Skipped'}
+                {t(video.status === 'keep' ? 'review.keep' : video.status === 'delete' ? 'review.delete' : 'review.skipped')}
               </span>
             )}
             <span className="review-meta-item"><HardDrive size={13} />{formatSize(video.sizeBytes)}</span>
@@ -1141,8 +1147,8 @@ export default function ReviewMode({ keyboardBlocked = false }: { keyboardBlocke
                   key={rating}
                   className={`review-star-btn ${(video.rating ?? 0) >= rating ? 'active' : ''}`}
                   onClick={() => setVideoRating(video.id, video.rating === rating ? 0 : rating)}
-                  title={`Rate ${rating} star${rating > 1 ? 's' : ''}`}
-                  aria-label={`Rate ${rating} star${rating > 1 ? 's' : ''}`}
+                  title={t(rating > 1 ? 'review.rateStarOther' : 'review.rateStarOne', { rating })}
+                  aria-label={t(rating > 1 ? 'review.rateStarOther' : 'review.rateStarOne', { rating })}
                 >
                   <Star size={15} fill={(video.rating ?? 0) >= rating ? 'currentColor' : 'none'} />
                 </button>
@@ -1171,13 +1177,13 @@ export default function ReviewMode({ keyboardBlocked = false }: { keyboardBlocke
           aria-label={revealLabel}
         >
           <FolderOpen size={18} />
-          <span>Reveal</span>
+          <span>{t('review.reveal')}</span>
           <kbd>{revealShortcut}</kbd>
         </button>
 
-        <button className="review-action-btn review-btn-reset" onClick={resetStatus} title={`Reset status (${formatKeybind(keyReset)})`}>
+        <button className="review-action-btn review-btn-reset" onClick={resetStatus} title={t('review.resetStatusTitle', { shortcut: formatKeybind(keyReset) })}>
           <RotateCcw size={18} />
-          <span>Reset status</span>
+          <span>{t('review.resetStatus')}</span>
           <kbd>{formatKeybind(keyReset)}</kbd>
         </button>
 
@@ -1185,38 +1191,38 @@ export default function ReviewMode({ keyboardBlocked = false }: { keyboardBlocke
           className="review-action-btn review-undo"
           onClick={handleUndo}
           disabled={undoStack.length === 0}
-          title={`Undo (${formatKeybind(keyUndo)})`}
+          title={t('review.undoTitle', { shortcut: formatKeybind(keyUndo) })}
         >
           <Undo2 size={18} />
-          <span>Undo</span>
+          <span>{t('review.undo')}</span>
           <kbd>{formatKeybind(keyUndo)}</kbd>
         </button>
 
-        <button className="review-action-btn review-btn-delete" onClick={markDelete} title={`Delete (${formatKeybind(keyDelete)})`}>
+        <button className="review-action-btn review-btn-delete" onClick={markDelete} title={t('review.deleteTitle', { shortcut: formatKeybind(keyDelete) })}>
           <Trash2 size={20} />
-          <span>Delete</span>
+          <span>{t('review.delete')}</span>
           <kbd>{formatKeybind(keyDelete)}</kbd>
         </button>
 
         <button
           className="review-action-btn review-btn-play"
           onClick={handlePlay}
-          title={`${!canPlayInReview ? 'Open in external player' : showPause ? 'Pause' : 'Play'} (${formatKeybind(keyPlay)})`}
+          title={t(!canPlayInReview ? 'review.openExternalTitle' : showPause ? 'review.pauseTitle' : 'review.playTitle', { shortcut: formatKeybind(keyPlay) })}
         >
           {showPause ? <Pause size={20} /> : <Play size={20} />}
-          <span>{!canPlayInReview ? 'Open External' : showPause ? 'Pause' : 'Play'}</span>
+          <span>{t(!canPlayInReview ? 'review.openExternalShort' : showPause ? 'review.pause' : 'review.play')}</span>
           <kbd>{formatKeybind(keyPlay)}</kbd>
         </button>
 
-        <button className="review-action-btn review-btn-skip" onClick={skip} title={`Skip (${formatKeybind(keySkip)})`}>
+        <button className="review-action-btn review-btn-skip" onClick={skip} title={t('review.skipTitle', { shortcut: formatKeybind(keySkip) })}>
           <SkipForward size={20} />
-          <span>Skip</span>
+          <span>{t('review.skip')}</span>
           <kbd>{formatKeybind(keySkip)}</kbd>
         </button>
 
-        <button className="review-action-btn review-btn-keep" onClick={markKeep} title={`Keep (${formatKeybind(keyKeep)})`}>
+        <button className="review-action-btn review-btn-keep" onClick={markKeep} title={t('review.keepTitle', { shortcut: formatKeybind(keyKeep) })}>
           <Check size={20} />
-          <span>Keep</span>
+          <span>{t('review.keep')}</span>
           <kbd>{formatKeybind(keyKeep)}</kbd>
         </button>
       </div>

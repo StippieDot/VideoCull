@@ -50,6 +50,8 @@ import './DuplicateGroupsView.css';
 import { openVideoExternally, revealInExplorer } from '../appCommands';
 import { KEEPER_RULE_LABELS } from '../keybind-defaults';
 import { rebuildDuplicateGroups } from '../duplicateGroupRebuild';
+import { translateDuplicateReason, translateKeeperReason } from '../duplicateReasonText';
+import { formatNumber, t, useT } from '../i18n';
 
 type MetricState = 'best' | 'equal' | 'worse';
 export type MetricFlags = Record<string, MetricState>;
@@ -153,8 +155,8 @@ function thumbSrc(video: Video): string | null {
 
 export function bitrateLabel(video: Video): string {
   const bitrate = video.videoBitrate ?? video.totalBitrate;
-  if (!bitrate) return 'bitrate --';
-  return `${Math.round(bitrate / 1000).toLocaleString()} kbps`;
+  if (!bitrate) return t('duplicates.bitrateUnknown');
+  return t('duplicates.bitrateValue', { value: formatNumber(Math.round(bitrate / 1000)) });
 }
 
 export function computeBestFlags(videos: Video[], pictureSizes: DuplicateGroup['pictureSizes'] = {}): Map<string, MetricFlags> {
@@ -274,13 +276,13 @@ function pairKeysForGroup(group: DuplicateGroup): string[] {
 
 export function statusBadgeContent(video: Video) {
   if (video.status === 'keep') {
-    return { label: 'Marked keep', icon: <Check size={12} />, className: 'keep' };
+    return { label: t('duplicates.markedKeep'), icon: <Check size={12} />, className: 'keep' };
   }
   if (video.status === 'delete') {
-    return { label: 'Marked delete', icon: <Trash2 size={12} />, className: 'delete' };
+    return { label: t('duplicates.markedDelete'), icon: <Trash2 size={12} />, className: 'delete' };
   }
   if (video.status === 'skipped') {
-    return { label: 'Skipped', icon: <SkipForward size={12} />, className: 'skipped' };
+    return { label: t('duplicates.skipped'), icon: <SkipForward size={12} />, className: 'skipped' };
   }
   return null;
 }
@@ -301,6 +303,7 @@ const DuplicateRowItem = memo(function DuplicateRowItem({
   onPlayVideo,
   onOpenVideoContextMenu,
 }: DuplicateRowItemProps) {
+  const t = useT();
   const statusBadge = statusBadgeContent(video);
   const thumbnailSrc = thumbSrc(video);
   const chip = (key: string, label: string, title?: string) => {
@@ -317,7 +320,7 @@ const DuplicateRowItem = memo(function DuplicateRowItem({
       className={`duplicate-row ${suggestedKeeperId === video.id ? 'keeper' : ''} ${video.status !== 'pending' ? `status-${video.status}` : ''} ${video.offline ? 'offline' : ''} ${isSelected ? 'selected' : ''} ${isLastInGroup ? 'last-in-group' : ''}`}
       onContextMenu={(event) => onOpenVideoContextMenu(event, groupId, video.id)}
     >
-      <label className="duplicate-select-cell" title="Select video">
+      <label className="duplicate-select-cell" title={t('duplicates.selectVideo')}>
         <input
           type="checkbox"
           checked={isSelected}
@@ -345,18 +348,18 @@ const DuplicateRowItem = memo(function DuplicateRowItem({
           {chip('duration', formatDuration(video.durationSecs))}
           {chip('size', formatSize(video.sizeBytes))}
         </span>
-        {keeperReason && <span className="duplicate-row-reason">Not suggested: {keeperReason}</span>}
+        {keeperReason && <span className="duplicate-row-reason">{t('duplicates.notSuggested', { reason: translateKeeperReason(keeperReason) })}</span>}
       </div>
       {suggestedKeeperId === video.id && (
         <span className="duplicate-keeper-badge" title={keeperDecision ?? undefined}>
           <CheckCircle2 size={13} />
-          {manualSuggestedKeeperId === video.id ? 'Selected keeper' : 'Suggested keeper'}
+          {manualSuggestedKeeperId === video.id ? t('duplicates.selectedKeeper') : t('duplicates.suggestedKeeper')}
         </span>
       )}
       <button
         className="duplicate-play-btn"
         onClick={() => onPlayVideo(video.id, groupVideoIds)}
-        title="Play in review mode"
+        title={t('duplicates.playInReviewMode')}
       >
         <Play size={14} />
       </button>
@@ -381,6 +384,7 @@ const DuplicateGalleryCard = memo(function DuplicateGalleryCard({
   keeperLabel,
   keeperDecision,
 }: DuplicateGalleryCardProps) {
+  useT();
   const cardRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const element = cardRef.current;
@@ -424,29 +428,29 @@ const DuplicateGalleryCard = memo(function DuplicateGalleryCard({
 
 function keeperBadgeLabel(group: DuplicateGroup, videoId: string): string | null {
   if (group.suggestedKeeperId !== videoId) return null;
-  return group.manualSuggestedKeeperId === videoId ? 'Selected keeper' : 'Suggested keeper';
+  return group.manualSuggestedKeeperId === videoId ? t('duplicates.selectedKeeper') : t('duplicates.suggestedKeeper');
 }
 
 function keeperDecisionLabel(group: DuplicateGroup): string | null {
   if (!group.keeperRule) return null;
-  if (group.keeperRule === 'path') return 'No difference found; chosen by file name';
+  if (group.keeperRule === 'path') return t('duplicates.keeperDecidedByFileName');
   const rule = KEEPER_RULE_LABELS[group.keeperRule]?.title ?? group.keeperRule;
-  return group.keeperTieBreak ? `Decided by ${rule} (tie-break)` : `Decided by ${rule}`;
+  return group.keeperTieBreak ? t('duplicates.keeperDecidedByTieBreak', { rule }) : t('duplicates.keeperDecidedBy', { rule });
 }
 
 /** Warnings that ask for a look before deleting, and plain facts about how the group matched. */
 function groupEvidenceNotes(group: DuplicateGroup): { warnings: string[]; notes: string[] } {
   const warnings: string[] = [];
   if (group.confidence === 'low') {
-    if (group.comparedSamples === 1) warnings.push('Single-frame match, check before deleting');
-    if (group.static) warnings.push('Little movement, check before deleting');
+    if (group.comparedSamples === 1) warnings.push(t('duplicates.warningSingleFrame'));
+    if (group.static) warnings.push(t('duplicates.warningLittleMovement'));
   }
   const notes: string[] = [];
-  if (group.borderAdjusted) notes.push('Black bars ignored');
-  if (group.flipped) notes.push('Mirrored');
-  if (group.partialFingerprint) notes.push('Partly unreadable');
-  if (group.timingAdjusted) notes.push('Starts a moment earlier or later');
-  if (group.durationDifferenceSecs) notes.push(`Lengths differ by ${group.durationDifferenceSecs.toFixed(1)} s`);
+  if (group.borderAdjusted) notes.push(t('duplicates.noteBlackBarsIgnored'));
+  if (group.flipped) notes.push(t('duplicates.noteMirrored'));
+  if (group.partialFingerprint) notes.push(t('duplicates.notePartlyUnreadable'));
+  if (group.timingAdjusted) notes.push(t('duplicates.noteTimingAdjusted'));
+  if (group.durationDifferenceSecs) notes.push(t('duplicates.noteLengthsDiffer', { seconds: group.durationDifferenceSecs.toFixed(1) }));
   return { warnings, notes };
 }
 
@@ -461,6 +465,7 @@ const DuplicateGroupHeaderPanel = memo(function DuplicateGroupHeaderPanel({
   onSelectSuggestedDeletions: (groupView: DuplicateGroupView) => void;
   onOpenGroupContextMenu: (event: React.MouseEvent, groupId: string) => void;
 }) {
+  const t = useT();
   const { warnings, notes } = groupEvidenceNotes(groupView.group);
   const handleCompareGroup = () => {
     if (groupView.videos.length < 2) return;
@@ -472,7 +477,7 @@ const DuplicateGroupHeaderPanel = memo(function DuplicateGroupHeaderPanel({
     useStore.getState().openCompare(keeperId, secondId, {
       candidateIds,
       suggestedKeeperId: groupView.group.suggestedKeeperId,
-      title: 'Compare duplicate group',
+      title: t('duplicates.compareGroupTitle'),
     });
   };
   return (
@@ -485,23 +490,23 @@ const DuplicateGroupHeaderPanel = memo(function DuplicateGroupHeaderPanel({
           <span
             className={`duplicate-match-badge ${groupView.group.matchType === 'exact' ? 'exact' : 'potential'}`}
           >
-            {groupView.group.matchType === 'exact' ? 'Exact matches' : 'Potential duplicates'}
+            {groupView.group.matchType === 'exact' ? t('duplicates.exactMatches') : t('duplicates.potentialDuplicates')}
           </span>
           <strong
             title={groupView.group.averageSimilarity != null
-              ? `Weakest match ${groupView.group.similarity.toFixed(1)}% · average ${groupView.group.averageSimilarity.toFixed(1)}%`
+              ? t('duplicates.similarityTitle', { weakest: groupView.group.similarity.toFixed(1), average: groupView.group.averageSimilarity.toFixed(1) })
               : undefined}
           >
             {groupView.group.similarity.toFixed(1)}%
           </strong>
-          <em className="duplicate-group-fact">{groupView.groupSize} videos</em>
+          <em className="duplicate-group-fact">{t('duplicates.groupVideoCount', { count: groupView.groupSize })}</em>
           <em className="duplicate-group-fact">{formatSize(groupView.totalSize)}</em>
           {warnings.map((warning) => (
             <span key={warning} className="duplicate-match-badge low-confidence">{warning}</span>
           ))}
           {/* Only the description gives way when the header is narrow; the full text is in the tooltip. */}
-          <span className="duplicate-group-notes" title={[groupView.group.reason, ...notes].join(' · ')}>
-            <em>{groupView.group.reason}</em>
+          <span className="duplicate-group-notes" title={[translateDuplicateReason(groupView.group.reason), ...notes].join(' · ')}>
+            <em>{translateDuplicateReason(groupView.group.reason)}</em>
             {notes.map((note) => <em key={note}>{note}</em>)}
           </span>
         </div>
@@ -510,26 +515,26 @@ const DuplicateGroupHeaderPanel = memo(function DuplicateGroupHeaderPanel({
             <button
               className="duplicate-group-action-btn"
               onClick={handleCompareGroup}
-              title="Compare videos in this group side by side"
+              title={t('duplicates.compareTitle')}
             >
               <Columns2 size={13} />
-              Compare
+              {t('duplicates.compare')}
             </button>
           )}
           <button
             className="duplicate-group-action-btn select"
             onClick={() => onSelectSuggestedDeletions(groupView)}
-            title="Select the suggested non-keeper videos in this group"
+            title={t('duplicates.selectForDeletionTitle')}
           >
             <Trash2 size={13} />
-            Select for deletion
+            {t('duplicates.selectForDeletion')}
           </button>
           <button
             className="duplicate-group-action-btn"
             onClick={() => onDismissGroup(groupView.group)}
           >
             <Ban size={13} />
-            Dismiss group
+            {t('duplicates.dismissGroup')}
           </button>
         </div>
       </div>
@@ -542,6 +547,7 @@ function DuplicateVirtualRowRenderer({
   style,
   ariaAttributes,
 }: RowComponentProps<DuplicateRowRenderSignals>) {
+  useT();
   const runtime = duplicateRowRuntime;
   if (!runtime) return null;
 
@@ -650,6 +656,7 @@ function DuplicateGroupsView({
   onSwitchDuplicateMethod,
   onOpenDuplicateSettings,
 }: DuplicateGroupsViewProps) {
+  const t = useT();
   const videos = useStore((s) => s.videos);
   const groups = useStore((s) => s.duplicateGroups);
   const duplicatesEnabled = useStore((s) => s.settings.duplicates.enabled);
@@ -910,16 +917,16 @@ function DuplicateGroupsView({
     const existing = Array.from(selectedIds).filter((id) => Boolean(videosById.get(id)));
     const ids = existing.filter((id) => !held.has(id));
     const skipped = existing.length - ids.length;
-    const skippedNote = skipped > 0 ? ` ${skipped} not marked: ${skipped === 1 ? 'its keeper is' : 'their keepers are'} marked or selected for deletion too.` : '';
+    const skippedNote = skipped > 0 ? t(skipped === 1 ? 'duplicates.skippedNoteOne' : 'duplicates.skippedNoteOther', { count: skipped }) : '';
     if (ids.length === 0) {
-      if (skipped > 0) pushToast({ title: 'Nothing marked', detail: skippedNote.trim(), kind: 'warning' });
+      if (skipped > 0) pushToast({ title: t('duplicates.nothingMarked'), detail: skippedNote.trim(), kind: 'warning' });
       return;
     }
     setVideoStatusesBatch(ids, 'delete');
     measureDevNextPaint('duplicates.markSelected.nextPaint', startedAt);
     pushToast({
-      title: 'Duplicates marked',
-      detail: `${ids.length} ${ids.length === 1 ? 'video' : 'videos'} marked for deletion. Nothing was deleted from disk.${skippedNote}`,
+      title: t('duplicates.markedTitle'),
+      detail: t(ids.length === 1 ? 'duplicates.markedDetailOne' : 'duplicates.markedDetailOther', { count: ids.length, note: skippedNote }),
       kind: skipped > 0 ? 'warning' : 'success',
     });
   };
@@ -971,7 +978,7 @@ function DuplicateGroupsView({
       detail,
       kind: 'info',
       durationMs: 8000,
-      actionLabel: 'Undo',
+      actionLabel: t('duplicates.undo'),
       action: () => {
         removeIgnoredDuplicatePairs(nextIgnoredPairKeys);
         if (removedGroups.length > 0) {
@@ -990,6 +997,7 @@ function DuplicateGroupsView({
     pushToast,
     removeIgnoredDuplicatePairs,
     setDuplicateGroups,
+    t,
   ]);
 
   const dismissGroup = useCallback((group: DuplicateGroup) => {
@@ -997,10 +1005,10 @@ function DuplicateGroupsView({
       pairKeysForGroup(group),
       [group],
       group.videoIds,
-      'Group dismissed',
-      'This group will be ignored in future duplicate runs.'
+      t('duplicates.groupDismissedTitle'),
+      t('duplicates.groupDismissedDetail')
     );
-  }, [ignorePairsWithUndo]);
+  }, [ignorePairsWithUndo, t]);
 
   const dismissSelectedPair = () => {
     if (!selectedPair) return;
@@ -1012,10 +1020,10 @@ function DuplicateGroupsView({
         [pairKey],
         hideCurrentGroup,
         selectedPair.ids,
-        'Pair marked as not a match',
+        t('duplicates.pairNotMatchTitle'),
         hideCurrentGroup.length > 0
-          ? 'This pair will be ignored in future duplicate runs.'
-          : 'This pair is saved as ignored. Run duplicate detection again to rebuild this group.'
+          ? t('duplicates.pairIgnoredDetail')
+          : t('duplicates.pairIgnoredRebuildDetail')
       );
       return;
     }
@@ -1025,10 +1033,10 @@ function DuplicateGroupsView({
       [pairKey],
       [group],
       selectedPair.ids,
-      'Pair marked as not a match',
+      t('duplicates.pairNotMatchTitle'),
       rebuilt.length === 1
-        ? 'This pair will be ignored in future duplicate runs. The rest of the group still matches.'
-        : 'This pair will be ignored in future duplicate runs. The group was rebuilt from its remaining matches.',
+        ? t('duplicates.pairIgnoredRestMatchesDetail')
+        : t('duplicates.pairIgnoredRebuiltDetail'),
       rebuilt
     );
   };
@@ -1058,13 +1066,13 @@ function DuplicateGroupsView({
 
     const removedVideo = videosById.get(videoId);
     pushToast({
-      title: 'Video excluded from group',
+      title: t('duplicates.videoExcludedTitle'),
       detail: removedVideo
-        ? `${removedVideo.filename} will be ignored against the rest of this group in future duplicate runs.`
-        : 'This video will be ignored against the rest of this group in future duplicate runs.',
+        ? t('duplicates.videoExcludedDetail', { filename: removedVideo.filename })
+        : t('duplicates.videoExcludedDetailUnknown'),
       kind: 'info',
       durationMs: 8000,
-      actionLabel: 'Undo',
+      actionLabel: t('duplicates.undo'),
       action: () => {
         removeIgnoredDuplicatePairs(pairKeys);
         const currentGroups = useStore.getState().duplicateGroups;
@@ -1083,6 +1091,7 @@ function DuplicateGroupsView({
     pushToast,
     removeIgnoredDuplicatePairs,
     setDuplicateGroups,
+    t,
     videosById,
   ]);
 
@@ -1092,20 +1101,20 @@ function DuplicateGroupsView({
     const video = videoId ? videosById.get(videoId) : null;
     if (videoId && group && video) {
       pushToast({
-        title: 'Selected keeper updated',
-        detail: `${video.filename} is now the selected keeper for this group.`,
+        title: t('duplicates.selectedKeeperUpdatedTitle'),
+        detail: t('duplicates.selectedKeeperUpdatedDetail', { filename: video.filename }),
         kind: 'success',
       });
       return;
     }
     if (group) {
       pushToast({
-        title: 'Keeper override cleared',
-        detail: 'This group now uses the automatic keeper suggestion again.',
+        title: t('duplicates.keeperOverrideClearedTitle'),
+        detail: t('duplicates.keeperOverrideClearedDetail'),
         kind: 'info',
       });
     }
-  }, [groupViewsById, pushToast, setManualDuplicateKeeper, videosById]);
+  }, [groupViewsById, pushToast, setManualDuplicateKeeper, t, videosById]);
 
   // Phone videos often report their size before rotation, so the loaded thumbnails correct it.
   const [thumbnailAspectVersion, setThumbnailAspectVersion] = useState(0);
@@ -1276,19 +1285,19 @@ function DuplicateGroupsView({
     try {
       await copyTextToClipboard(pathValue);
       pushToast({
-        title: 'Path copied',
+        title: t('duplicates.pathCopied'),
         detail: buildCopyPathSuccessDetail(pathValue),
         kind: 'success',
       });
     } catch (error) {
       console.error('Failed to copy path:', error);
       pushToast({
-        title: 'Copy failed',
-        detail: 'The path could not be copied to the clipboard.',
+        title: t('duplicates.copyFailed'),
+        detail: t('duplicates.copyFailedDetail'),
         kind: 'error',
       });
     }
-  }, [pushToast]);
+  }, [pushToast, t]);
 
   const contextMenuItems = useMemo(() => {
     if (!contextMenuGroup) return [];
@@ -1341,44 +1350,44 @@ function DuplicateGroupsView({
   const renderToolbar = () => (
     <div className="duplicate-toolbar">
       <div>
-        <h2>Duplicates</h2>
+        <h2>{t('duplicates.title')}</h2>
         <span>
-          {visibleGroupViews.length} / {activeGroups.length} groups / {visibleVideoCount} videos
+          {t('duplicates.toolbarSummary', { visible: visibleGroupViews.length, total: activeGroups.length, videos: visibleVideoCount })}
         </span>
       </div>
       <div className="duplicate-toolbar-actions">
         <button
           className="duplicate-action-btn secondary"
           onClick={selectSuggestedDuplicates}
-          title="Select the suggested non-keeper videos in the visible groups. Files are not deleted until you confirm batch deletion."
+          title={t('duplicates.selectSuggestedTitle')}
         >
-          Select suggested deletions
+          {t('duplicates.selectSuggestedDeletions')}
         </button>
         {selectedCount > 0 && (
           <button
             className="duplicate-action-btn secondary"
             onClick={() => setSelectedIds(new Set())}
           >
-            Clear selected
+            {t('duplicates.clearSelected')}
           </button>
         )}
         <button
           className="duplicate-action-btn secondary"
           onClick={dismissSelectedPair}
           disabled={!selectedPair}
-          title={selectedPair ? 'Mark the selected pair as not a match' : 'Select exactly two videos in the same group'}
+          title={selectedPair ? t('duplicates.notAMatchTitleSelected') : t('duplicates.notAMatchTitleUnselected')}
         >
           <Ban size={14} />
-          Not a match
+          {t('duplicates.notAMatch')}
         </button>
         <button
           className="duplicate-action-btn"
           onClick={markSelectedDuplicates}
           disabled={selectedCount === 0}
-          title="Mark the selected videos for deletion review. Files are not deleted until you confirm batch deletion."
+          title={t('duplicates.markSelectedTitle')}
         >
           <Trash2 size={14} />
-          Mark selected as Delete{selectedCount > 0 ? ` (${selectedCount})` : ''}
+          {selectedCount > 0 ? t('duplicates.markSelectedAsDeleteCount', { count: selectedCount }) : t('duplicates.markSelectedAsDelete')}
         </button>
       </div>
     </div>
@@ -1397,13 +1406,13 @@ function DuplicateGroupsView({
       return (
         <div className="duplicate-empty">
           <CopyCheck size={28} aria-hidden="true" />
-          <h2>Duplicate detection is disabled</h2>
-          <p>Enable duplicate detection in Duplicate Settings to search this session.</p>
+          <h2>{t('duplicates.disabledTitle')}</h2>
+          <p>{t('duplicates.disabledDetail')}</p>
           {onOpenDuplicateSettings && (
             <div className="duplicate-empty-actions">
               <button type="button" className="duplicate-action-btn secondary" onClick={onOpenDuplicateSettings}>
                 <SlidersHorizontal size={14} />
-                Duplicate Settings
+                {t('duplicates.duplicateSettings')}
               </button>
             </div>
           )}
@@ -1415,11 +1424,11 @@ function DuplicateGroupsView({
       return (
         <div className="duplicate-empty">
           <RefreshCw size={26} className="duplicate-empty-spin" aria-hidden="true" />
-          <h2>Finding duplicates...</h2>
+          <h2>{t('duplicates.findingTitle')}</h2>
           <p>
             {duplicateProgress
-              ? `${duplicateProgress.stage}${duplicateProgress.total > 0 ? ` (${duplicateProgress.current} / ${duplicateProgress.total})` : ''}`
-              : 'Scanning loaded videos...'}
+              ? (duplicateProgress.total > 0 ? t('duplicates.progress', { stage: duplicateProgress.stage, current: duplicateProgress.current, total: duplicateProgress.total }) : duplicateProgress.stage)
+              : t('duplicates.scanningLoaded')}
           </p>
         </div>
       );
@@ -1429,8 +1438,8 @@ function DuplicateGroupsView({
       return (
         <div className="duplicate-empty">
           <CopyCheck size={28} aria-hidden="true" />
-          <h2>No duplicate groups found</h2>
-          <p>No videos met the current duplicate threshold. Try the other comparison method or adjust Duplicate Settings.</p>
+          <h2>{t('duplicates.noGroupsTitle')}</h2>
+          <p>{t('duplicates.noGroupsDetail')}</p>
           <div className="duplicate-empty-actions">
             {onFindDuplicates && (
               <button
@@ -1440,7 +1449,7 @@ function DuplicateGroupsView({
                 disabled={tooFewVideos}
               >
                 <RefreshCw size={14} />
-                {queuedDuplicates ? 'Queued: Run Again' : 'Run Again'}
+                {queuedDuplicates ? t('duplicates.queuedRunAgain') : t('duplicates.runAgain')}
               </button>
             )}
             {onSwitchDuplicateMethod && (
@@ -1450,13 +1459,13 @@ function DuplicateGroupsView({
                 onClick={onSwitchDuplicateMethod}
                 disabled={tooFewVideos}
               >
-                {queuedOtherMethod ? `Queued: ${DUPLICATE_METHOD_NAMES[otherMethod]}` : `Run Again with ${DUPLICATE_METHOD_NAMES[otherMethod]}`}
+                {queuedOtherMethod ? t('duplicates.queuedMethod', { method: DUPLICATE_METHOD_NAMES[otherMethod] }) : t('duplicates.runAgainWithMethod', { method: DUPLICATE_METHOD_NAMES[otherMethod] })}
               </button>
             )}
             {onOpenDuplicateSettings && (
               <button type="button" className="duplicate-action-btn secondary" onClick={onOpenDuplicateSettings}>
                 <SlidersHorizontal size={14} />
-                Duplicate Settings
+                {t('duplicates.duplicateSettings')}
               </button>
             )}
           </div>
@@ -1467,8 +1476,8 @@ function DuplicateGroupsView({
     return (
       <div className="duplicate-empty">
         <CopyCheck size={28} aria-hidden="true" />
-        <h2>Find duplicate videos</h2>
-        <p>Scan this session to group identical or visually similar videos and suggest which copy to keep.</p>
+        <h2>{t('duplicates.findTitle')}</h2>
+        <p>{t('duplicates.findDetail')}</p>
         <div className="duplicate-empty-actions">
           {onFindDuplicates && (
             <button
@@ -1478,13 +1487,13 @@ function DuplicateGroupsView({
               disabled={tooFewVideos}
             >
               <CopyCheck size={14} />
-              {queuedDuplicates ? 'Queued: Find Duplicates' : 'Find Duplicates'}
+              {queuedDuplicates ? t('duplicates.queuedFindDuplicates') : t('duplicates.findDuplicates')}
             </button>
           )}
           {onOpenDuplicateSettings && (
             <button type="button" className="duplicate-action-btn secondary" onClick={onOpenDuplicateSettings}>
               <SlidersHorizontal size={14} />
-              Duplicate Settings
+              {t('duplicates.duplicateSettings')}
             </button>
           )}
         </div>
@@ -1498,8 +1507,8 @@ function DuplicateGroupsView({
       <div className="duplicate-list-shell" ref={setListShellNode}>
         {visibleGroupViews.length === 0 ? (
           <div className="duplicate-empty duplicate-empty-panel">
-            <h2>No groups match the current filters</h2>
-            <p>Adjust the duplicate filters in the sidebar to show more groups.</p>
+            <h2>{t('duplicates.noGroupsMatchFiltersTitle')}</h2>
+            <p>{t('duplicates.noGroupsMatchFiltersDetail')}</p>
             <div className="duplicate-empty-actions">
               <button
                 type="button"
@@ -1509,7 +1518,7 @@ function DuplicateGroupsView({
                   setDuplicateMinSimilarity(0);
                 }}
               >
-                Reset Filters
+                {t('duplicates.resetFilters')}
               </button>
             </div>
           </div>

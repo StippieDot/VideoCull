@@ -1,4 +1,5 @@
 import type { FeatureSettings, SortField, SortOrder } from './types';
+import { t, type MessageKey } from './i18n';
 
 export type ListColumnId =
   | 'name'
@@ -18,7 +19,7 @@ export type ListColumnId =
 
 export interface ListColumnDef {
   id: ListColumnId;
-  label: string;
+  labelKey: MessageKey;
   defaultVisible: boolean;
   locked?: boolean;
   defaultWidth: number;
@@ -40,20 +41,20 @@ export interface RenderedListColumn extends ListColumnDef {
 }
 
 export const LIST_COLUMNS: readonly ListColumnDef[] = [
-  { id: 'name', label: 'Name', defaultVisible: true, locked: true, defaultWidth: 260, minWidth: 150, maxWidth: 2400, sortField: 'name', defaultSortOrder: 'asc' },
-  { id: 'folder', label: 'Folder', defaultVisible: false, defaultWidth: 160, minWidth: 90, maxWidth: 420, sortField: 'folder', defaultSortOrder: 'asc' },
-  { id: 'status', label: 'Status', defaultVisible: true, defaultWidth: 86, minWidth: 68, maxWidth: 140, sortField: 'status', defaultSortOrder: 'asc' },
-  { id: 'date', label: 'Date', defaultVisible: false, defaultWidth: 102, minWidth: 84, maxWidth: 180, sortField: 'date', defaultSortOrder: 'desc' },
-  { id: 'duration', label: 'Duration', defaultVisible: true, defaultWidth: 92, minWidth: 74, maxWidth: 130, align: 'right', sortField: 'duration', defaultSortOrder: 'desc' },
-  { id: 'size', label: 'Size', defaultVisible: true, defaultWidth: 86, minWidth: 66, maxWidth: 140, align: 'right', sortField: 'size', defaultSortOrder: 'desc' },
-  { id: 'resolution', label: 'Resolution', defaultVisible: true, defaultWidth: 106, minWidth: 86, maxWidth: 150, align: 'right', sortField: 'resolution', defaultSortOrder: 'desc', requires: 'codecBadges' },
-  { id: 'codec', label: 'Codec', defaultVisible: true, defaultWidth: 76, minWidth: 60, maxWidth: 140, sortField: 'codec', defaultSortOrder: 'asc', requires: 'codecBadges' },
-  { id: 'fps', label: 'FPS', defaultVisible: true, defaultWidth: 62, minWidth: 50, maxWidth: 110, align: 'right', sortField: 'fps', defaultSortOrder: 'desc', requires: 'codecBadges' },
-  { id: 'bitrate', label: 'Bitrate', defaultVisible: false, defaultWidth: 90, minWidth: 70, maxWidth: 150, align: 'right', sortField: 'bitrate', defaultSortOrder: 'desc', requires: 'codecBadges' },
-  { id: 'type', label: 'Type', defaultVisible: false, defaultWidth: 66, minWidth: 54, maxWidth: 120, sortField: 'type', defaultSortOrder: 'asc' },
-  { id: 'favorite', label: 'Fav', defaultVisible: true, defaultWidth: 52, minWidth: 44, maxWidth: 80, align: 'center', requires: 'favorites' },
-  { id: 'rating', label: 'Rating', defaultVisible: true, defaultWidth: 78, minWidth: 64, maxWidth: 130, align: 'right', sortField: 'rating', defaultSortOrder: 'desc', requires: 'ratings' },
-  { id: 'actions', label: 'Actions', defaultVisible: true, defaultWidth: 96, minWidth: 86, maxWidth: 130, align: 'right' },
+  { id: 'name', labelKey: 'list.columnName', defaultVisible: true, locked: true, defaultWidth: 260, minWidth: 150, maxWidth: 2400, sortField: 'name', defaultSortOrder: 'asc' },
+  { id: 'folder', labelKey: 'list.columnFolder', defaultVisible: false, defaultWidth: 160, minWidth: 90, maxWidth: 420, sortField: 'folder', defaultSortOrder: 'asc' },
+  { id: 'status', labelKey: 'list.columnStatus', defaultVisible: true, defaultWidth: 86, minWidth: 68, maxWidth: 140, sortField: 'status', defaultSortOrder: 'asc' },
+  { id: 'date', labelKey: 'list.columnDate', defaultVisible: false, defaultWidth: 102, minWidth: 84, maxWidth: 180, sortField: 'date', defaultSortOrder: 'desc' },
+  { id: 'duration', labelKey: 'list.columnDuration', defaultVisible: true, defaultWidth: 92, minWidth: 74, maxWidth: 130, align: 'right', sortField: 'duration', defaultSortOrder: 'desc' },
+  { id: 'size', labelKey: 'list.columnSize', defaultVisible: true, defaultWidth: 86, minWidth: 66, maxWidth: 140, align: 'right', sortField: 'size', defaultSortOrder: 'desc' },
+  { id: 'resolution', labelKey: 'list.columnResolution', defaultVisible: true, defaultWidth: 106, minWidth: 86, maxWidth: 150, align: 'right', sortField: 'resolution', defaultSortOrder: 'desc', requires: 'codecBadges' },
+  { id: 'codec', labelKey: 'list.columnCodec', defaultVisible: true, defaultWidth: 76, minWidth: 60, maxWidth: 140, sortField: 'codec', defaultSortOrder: 'asc', requires: 'codecBadges' },
+  { id: 'fps', labelKey: 'list.columnFps', defaultVisible: true, defaultWidth: 62, minWidth: 50, maxWidth: 110, align: 'right', sortField: 'fps', defaultSortOrder: 'desc', requires: 'codecBadges' },
+  { id: 'bitrate', labelKey: 'list.columnBitrate', defaultVisible: false, defaultWidth: 90, minWidth: 70, maxWidth: 150, align: 'right', sortField: 'bitrate', defaultSortOrder: 'desc', requires: 'codecBadges' },
+  { id: 'type', labelKey: 'list.columnType', defaultVisible: false, defaultWidth: 66, minWidth: 54, maxWidth: 120, sortField: 'type', defaultSortOrder: 'asc' },
+  { id: 'favorite', labelKey: 'list.columnFavorite', defaultVisible: true, defaultWidth: 52, minWidth: 44, maxWidth: 80, align: 'center', requires: 'favorites' },
+  { id: 'rating', labelKey: 'list.columnRating', defaultVisible: true, defaultWidth: 78, minWidth: 64, maxWidth: 130, align: 'right', sortField: 'rating', defaultSortOrder: 'desc', requires: 'ratings' },
+  { id: 'actions', labelKey: 'list.columnActions', defaultVisible: true, defaultWidth: 96, minWidth: 86, maxWidth: 130, align: 'right' },
 ];
 
 const COLUMNS_BY_ID = new Map<ListColumnId, ListColumnDef>(LIST_COLUMNS.map((col) => [col.id, col]));
@@ -158,7 +159,8 @@ export function getDefaultSortOrder(field: SortField): SortOrder {
 }
 
 export function getSortFieldLabel(field: SortField): string {
-  return SORT_FIELD_COLUMN_MAP.get(field)?.label ?? field;
+  const col = SORT_FIELD_COLUMN_MAP.get(field);
+  return col ? t(col.labelKey) : field;
 }
 
 export function getAvailableSortOptions(

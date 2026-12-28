@@ -19,6 +19,7 @@ import { formatRecentPath, formatSize, getFolderPath, trashName } from '../utils
 import type { DeleteResult, Video } from '../types';
 import './Dialog.css';
 import './DeleteStagingModal.css';
+import { useT } from '../i18n';
 
 interface FolderGroup {
   folder: string;
@@ -30,6 +31,7 @@ interface FolderGroup {
 }
 
 export default function DeleteStagingModal() {
+  const t = useT();
   const open = useStore((s) => s.deleteStagingOpen);
   const setOpen = useStore((s) => s.setDeleteStagingOpen);
   const videos = useStore((s) => s.videos);
@@ -234,8 +236,8 @@ export default function DeleteStagingModal() {
       executionFailed = true;
       console.error('Delete staging execution failed:', err);
       pushToast({
-        title: 'Delete failed',
-        detail: 'The file operation did not complete.',
+        title: t('deleteStaging.deleteFailedTitle'),
+        detail: t('deleteStaging.deleteFailedDetail'),
         kind: 'error',
       });
     } finally {
@@ -264,14 +266,14 @@ export default function DeleteStagingModal() {
         <div>
           <h2 id={confirmStep ? 'delete-staging-confirm-title' : 'delete-staging-title'}>
             {confirmStep
-              ? (confirmStep.kind === 'retry' ? 'Files in use' : `${destName} unavailable`)
-              : 'Delete marked videos'}
+              ? (confirmStep.kind === 'retry' ? t('deleteStaging.filesInUse') : t('deleteStaging.destUnavailable', { dest: destName }))
+              : t('deleteStaging.title')}
           </h2>
           {!confirmStep && (
             <p className="delete-staging-subtitle">
-              {selectedOnline.length} of {markedVideos.length} selected ({formatSize(selectedBytes)} to move to {destName}).
-              {hiddenSelectedCount > 0 ? ` ${hiddenSelectedCount} selected hidden by filter.` : ''}
-              {removeEmptyFoldersAfterDelete ? ' Empty folders left behind will also be removed.' : ''}
+              {t('deleteStaging.subtitle', { selected: selectedOnline.length, total: markedVideos.length, size: formatSize(selectedBytes), dest: destName })}
+              {hiddenSelectedCount > 0 ? t('deleteStaging.hiddenSelectedSuffix', { count: hiddenSelectedCount }) : ''}
+              {removeEmptyFoldersAfterDelete ? t('deleteStaging.emptyFoldersSuffix') : ''}
             </p>
           )}
         </div>
@@ -280,7 +282,7 @@ export default function DeleteStagingModal() {
           className="dialog-close-btn"
           onClick={handleClose}
           disabled={isDeleting && !confirmStep}
-          aria-label="Close"
+          aria-label={t('deleteStaging.close')}
         >
           <X size={16} />
         </button>
@@ -292,13 +294,13 @@ export default function DeleteStagingModal() {
             <AlertTriangle size={16} />
             <span>
               {confirmStep.kind === 'retry'
-                ? `${confirmStep.paths.length} ${confirmStep.paths.length === 1 ? 'file is' : 'files are'} open in another program. Close it and retry, or skip these files.`
-                : `${confirmStep.paths.length} ${confirmStep.paths.length === 1 ? 'file could' : 'files could'} not be moved to the ${destName}. Review every path before permanently deleting. This cannot be undone.`}
+                ? t(confirmStep.paths.length === 1 ? 'deleteStaging.retryWarningOne' : 'deleteStaging.retryWarningOther', { count: confirmStep.paths.length })
+                : t(confirmStep.paths.length === 1 ? 'deleteStaging.permanentWarningOne' : 'deleteStaging.permanentWarningOther', { count: confirmStep.paths.length, dest: destName })}
             </span>
           </div>
           <ul
             className="delete-staging-confirm-paths"
-            aria-label={confirmStep.kind === 'permanent' ? 'Files to permanently delete' : 'Files in use'}
+            aria-label={confirmStep.kind === 'permanent' ? t('deleteStaging.filesToPermanentlyDelete') : t('deleteStaging.filesInUse')}
           >
             {confirmStep.paths.map((filePath) => (
               <li key={filePath} title={filePath}>{filePath}</li>
@@ -308,19 +310,19 @@ export default function DeleteStagingModal() {
             {confirmStep.kind === 'retry' ? (
               <>
                 <button type="button" className="btn btn-ghost" onClick={() => settleConfirm(false)}>
-                  Skip busy files
+                  {t('deleteStaging.skipBusyFiles')}
                 </button>
                 <button type="button" className="btn btn-primary" autoFocus onClick={() => settleConfirm(true)}>
-                  Retry
+                  {t('deleteStaging.retry')}
                 </button>
               </>
             ) : (
               <>
                 <button type="button" className="btn btn-ghost" autoFocus onClick={() => settleConfirm(false)}>
-                  Cancel
+                  {t('deleteStaging.cancel')}
                 </button>
                 <button type="button" className="btn btn-danger" onClick={() => settleConfirm(true)}>
-                  Delete permanently
+                  {t('deleteStaging.deletePermanently')}
                 </button>
               </>
             )}
@@ -332,7 +334,7 @@ export default function DeleteStagingModal() {
             <div className="delete-staging-warning-banner">
               <WifiOff size={15} />
               <span>
-                {offlineMarked.length} marked {offlineMarked.length === 1 ? 'video is' : 'videos are'} offline and will stay skipped until the folder is reachable.
+                {t(offlineMarked.length === 1 ? 'deleteStaging.offlineWarningOne' : 'deleteStaging.offlineWarningOther', { count: offlineMarked.length })}
               </span>
             </div>
           )}
@@ -344,8 +346,8 @@ export default function DeleteStagingModal() {
                 type="search"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Filter marked videos"
-                aria-label="Filter marked videos"
+                placeholder={t('deleteStaging.filterMarked')}
+                aria-label={t('deleteStaging.filterMarked')}
               />
             </label>
             <button
@@ -354,7 +356,7 @@ export default function DeleteStagingModal() {
               onClick={() => toggleFilteredInclude(true)}
               disabled={!canIncludeShown || isDeleting}
             >
-              Include all
+              {t('deleteStaging.includeAll')}
             </button>
             <button
               type="button"
@@ -362,14 +364,14 @@ export default function DeleteStagingModal() {
               onClick={() => toggleFilteredInclude(false)}
               disabled={!canUncheckShown || isDeleting}
             >
-              Uncheck all
+              {t('deleteStaging.uncheckAll')}
             </button>
           </div>
 
-          <div className="delete-staging-tree" role="group" aria-label="Videos marked for deletion">
+          <div className="delete-staging-tree" role="group" aria-label={t('deleteStaging.videosMarkedAria')}>
             {folderGroups.length === 0 ? (
               <div className="delete-staging-empty">
-                {markedVideos.length === 0 ? 'No videos are currently marked for deletion.' : 'No marked videos match your filter.'}
+                {markedVideos.length === 0 ? t('deleteStaging.emptyNone') : t('deleteStaging.emptyNoMatch')}
               </div>
             ) : folderGroups.map((group) => {
               const allOnlineIncluded = group.onlineVideos.length > 0 && group.includedCount === group.onlineVideos.length;
@@ -383,7 +385,7 @@ export default function DeleteStagingModal() {
                       type="button"
                       role="checkbox"
                       aria-checked={allOnlineIncluded ? 'true' : someOnlineIncluded ? 'mixed' : 'false'}
-                      aria-label={`Include folder ${folderLabel}`}
+                      aria-label={t('deleteStaging.includeFolderAria', { folder: folderLabel })}
                       className="delete-staging-check"
                       disabled={group.onlineVideos.length === 0 || isDeleting}
                       onClick={() => toggleFolderInclude(group)}
@@ -423,7 +425,7 @@ export default function DeleteStagingModal() {
                               className="delete-staging-check"
                               disabled={Boolean(video.offline) || isDeleting}
                               onClick={() => toggleInclude(video.id)}
-                              aria-label={`Delete ${video.filename}`}
+                              aria-label={t('deleteStaging.deleteVideoAria', { filename: video.filename })}
                             >
                               {checked ? <CheckSquare size={15} /> : <Square size={15} />}
                             </button>
@@ -431,14 +433,14 @@ export default function DeleteStagingModal() {
                               <span className="delete-staging-name" title={video.path}>{video.filename}</span>
                             </div>
                             <span className="delete-staging-size">{formatSize(video.sizeBytes)}</span>
-                            {video.offline && <span className="delete-staging-offline-tag">Offline</span>}
+                            {video.offline && <span className="delete-staging-offline-tag">{t('deleteStaging.offlineTag')}</span>}
                             <button
                               type="button"
                               className="delete-staging-unmark"
                               disabled={isDeleting}
                               onClick={() => handleUnmark(video.id)}
-                              title="Unmark (set back to Pending)"
-                              aria-label={`Unmark ${video.filename}`}
+                              title={t('deleteStaging.unmarkTitle')}
+                              aria-label={t('deleteStaging.unmarkAria', { filename: video.filename })}
                             >
                               <RotateCcw size={13} />
                             </button>
@@ -454,7 +456,7 @@ export default function DeleteStagingModal() {
 
           <div className="delete-staging-footer">
             <button type="button" className="btn btn-ghost" onClick={handleClose} disabled={isDeleting}>
-              Cancel
+              {t('deleteStaging.cancel')}
             </button>
             <button
               ref={confirmButtonRef}
@@ -466,10 +468,10 @@ export default function DeleteStagingModal() {
             >
               <Trash2 size={14} />
               {isScanning
-                ? 'Waiting for scan...'
+                ? t('deleteStaging.waitingForScan')
                 : isDeleting
-                  ? 'Deleting...'
-                  : `Move ${selectedOnline.length} to ${destName} (${formatSize(selectedBytes)})`}
+                  ? t('deleteStaging.deleting')
+                  : t('deleteStaging.moveToDest', { count: selectedOnline.length, dest: destName, size: formatSize(selectedBytes) })}
             </button>
           </div>
         </div>

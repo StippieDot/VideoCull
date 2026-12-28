@@ -13,6 +13,7 @@ import type {
 import { ALL_SHORTCUTS, findConflict, type Keybind, type KeybindSettingKey } from '../keybinds';
 import { DEFAULT_KEYBINDS } from '../keybind-defaults';
 import { isWindows as isWindowsPlatform } from '../utils';
+import { useI18n, useT } from '../i18n';
 import ModalDialog from './ModalDialog';
 import {
   SETTINGS_SEARCH_ITEMS,
@@ -44,6 +45,10 @@ export interface SettingsModalProps {
 }
 
 export default function SettingsModal({ initialTab = 'general', tabRequestId = 0 }: SettingsModalProps) {
+  const t = useT();
+  // Search results are matched on translated names, so they must be
+  // recomputed when the language changes, not only when the query does.
+  const locale = useI18n((s) => s.locale);
   const isWindows = isWindowsPlatform();
   const isOpen = useStore((s) => s.isSettingsModalOpen);
   const close = () => useStore.getState().setIsSettingsModalOpen(false);
@@ -146,12 +151,12 @@ export default function SettingsModal({ initialTab = 'general', tabRequestId = 0
     const query = searchQuery.trim().toLowerCase();
     if (!query) return [];
     return SETTINGS_SEARCH_ITEMS.filter((item) => (
-      item.label.toLowerCase().includes(query)
-      || item.section.toLowerCase().includes(query)
-      || item.tabLabel.toLowerCase().includes(query)
+      (item.labelKey ? t(item.labelKey) : item.labelText ?? '').toLowerCase().includes(query)
+      || (item.sectionKey ? t(item.sectionKey) : item.sectionText ?? '').toLowerCase().includes(query)
+      || t(item.tabLabelKey).toLowerCase().includes(query)
       || item.keywords.toLowerCase().includes(query)
     ));
-  }, [searchQuery]);
+  }, [searchQuery, locale, t]);
 
   if (!isOpen) return null;
 
@@ -245,8 +250,8 @@ export default function SettingsModal({ initialTab = 'general', tabRequestId = 0
   const handleSave = async () => {
     if (countKeybindConflicts(localSettings) > 0) {
       pushToast({
-        title: 'Shortcut conflict',
-        detail: 'Fix shortcut conflicts before saving preferences.',
+        title: t('settings.toast.shortcutConflictTitle'),
+        detail: t('settings.toast.shortcutConflictDetail'),
         kind: 'warning',
       });
       return;
@@ -267,50 +272,50 @@ export default function SettingsModal({ initialTab = 'general', tabRequestId = 0
       if (!confirmed) return;
     }
     if (window.electronAPI?.migrateCacheSettings && cacheSettingsChanged(globalSettings, localSettings)) {
-      setCacheMessage('Preparing cache migration...');
+      setCacheMessage(t('settings.cache.preparingMigration'));
       const result = await window.electronAPI.migrateCacheSettings(globalSettings, localSettings, directories);
       if (result.status === 'cancelled') {
-        setCacheMessage('Cache storage change cancelled.');
+        setCacheMessage(t('settings.cache.migrationCancelledMessage'));
         pushToast({
-          title: 'Cache migration cancelled',
-          detail: 'Preferences were not saved.',
+          title: t('settings.toast.cacheMigrationCancelledTitle'),
+          detail: t('settings.toast.preferencesNotSavedDetail'),
           kind: 'info',
         });
         return;
       }
       if (result.status === 'error') {
-        setCacheMessage(result.errors[0] || 'Cache migration failed.');
+        setCacheMessage(result.errors[0] || t('settings.cache.migrationFailed'));
         pushToast({
-          title: 'Cache migration failed',
-          detail: (result.errors[0] || 'No cache files were moved.').slice(0, 120),
+          title: t('settings.cache.migrationFailed'),
+          detail: (result.errors[0] || t('settings.toast.noCacheFilesMoved')).slice(0, 120),
           kind: 'error',
         });
         return;
       }
       if (result.status === 'partial') {
-        setCacheMessage(`Cache migration partially completed. ${result.errors.length} item(s) need attention.`);
+        setCacheMessage(t('settings.cache.migrationPartialMessage', { count: result.errors.length }));
         pushToast({
-          title: 'Cache migration partial',
-          detail: `${result.migrated} moved, ${result.errors.length} ${result.errors.length === 1 ? 'issue' : 'issues'} left.`,
+          title: t('settings.toast.cacheMigrationPartialTitle'),
+          detail: t(result.errors.length === 1 ? 'settings.toast.cacheMigrationPartialDetailOne' : 'settings.toast.cacheMigrationPartialDetailOther', { moved: result.migrated, count: result.errors.length }),
           kind: 'warning',
         });
         return;
       } else if (result.status === 'migrated') {
         cacheToast = {
-          title: 'Cache migrated',
-          detail: `${result.migrated} ${result.migrated === 1 ? 'cache folder' : 'cache folders'} moved.`,
+          title: t('settings.toast.cacheMigratedTitle'),
+          detail: t(result.migrated === 1 ? 'settings.toast.cacheFoldersMovedOne' : 'settings.toast.cacheFoldersMovedOther', { count: result.migrated }),
           kind: 'success',
         };
       } else if (result.status === 'fresh') {
         cacheToast = {
-          title: 'Cache reset',
-          detail: 'New cache location will start fresh.',
+          title: t('settings.toast.cacheResetTitle'),
+          detail: t('settings.toast.cacheResetDetail'),
           kind: 'warning',
         };
       } else if (result.status === 'no-cache') {
         cacheToast = {
-          title: 'Cache location saved',
-          detail: 'No existing cache needed migration.',
+          title: t('settings.toast.cacheLocationSavedTitle'),
+          detail: t('settings.toast.cacheLocationSavedDetail'),
           kind: 'success',
         };
       }
@@ -339,15 +344,15 @@ export default function SettingsModal({ initialTab = 'general', tabRequestId = 0
       await saveSettings();
       close();
       if (cacheToast) pushToast(cacheToast);
-      const detail = changeSummary.hasRestartRequiredChanges
+      const detail = t(changeSummary.hasRestartRequiredChanges
         ? (changeSummary.hasNextRunChanges
-          ? 'Visible changes are active now. Scan, processing, and duplicate changes apply on their next run. Restart the app for automatic update checks.'
-          : 'Changed settings are active now. Restart the app for automatic update checks.')
+          ? 'settings.toast.savedDetailRestartAndNextRun'
+          : 'settings.toast.savedDetailRestart')
         : (changeSummary.hasNextRunChanges
-          ? 'Visible changes are active now. Scan, processing, and duplicate changes apply on their next run.'
-          : 'Changed settings are active now.');
+          ? 'settings.toast.savedDetailNextRun'
+          : 'settings.toast.savedDetailNow'));
       pushToast({
-        title: 'Preferences saved',
+        title: t('settings.toast.preferencesSavedTitle'),
         detail,
         kind: 'success',
         dedupeKey: 'preferences-saved',
@@ -355,8 +360,8 @@ export default function SettingsModal({ initialTab = 'general', tabRequestId = 0
     } catch (err) {
       console.error('Failed to save preferences:', err);
       pushToast({
-        title: 'Preferences not saved',
-        detail: 'Settings could not be written to disk.',
+        title: t('settings.toast.preferencesNotSavedTitle'),
+        detail: t('settings.toast.preferencesNotSavedErrorDetail'),
         kind: 'error',
       });
     }
@@ -367,23 +372,23 @@ export default function SettingsModal({ initialTab = 'general', tabRequestId = 0
 
     const scope = await window.electronAPI.chooseReportScope();
     if (!scope) {
-      setExportMessage('Export cancelled.');
+      setExportMessage(t('settings.export.cancelled'));
       return;
     }
 
     const payload = scope === 'filtered' ? filteredVideos : videos;
     if (payload.length === 0) {
-      setExportMessage(scope === 'filtered' ? 'No videos match the current filters.' : 'No videos available to export.');
+      setExportMessage(t(scope === 'filtered' ? 'settings.export.noFilteredVideos' : 'settings.export.noVideos'));
       return;
     }
 
     const result = await window.electronAPI.exportReport(payload, directories.length > 0 ? directories : [directory]);
     if (result === 'saved') {
-      setExportMessage(`Exported ${scope} report (${payload.length} videos).`);
+      setExportMessage(t(scope === 'filtered' ? 'settings.export.exportedFilteredReport' : 'settings.export.exportedAllReport', { count: payload.length }));
     } else if (result === 'cancelled') {
-      setExportMessage('Export cancelled.');
+      setExportMessage(t('settings.export.cancelled'));
     } else {
-      setExportMessage('Export failed.');
+      setExportMessage(t('settings.export.failed'));
     }
   };
 
@@ -404,16 +409,16 @@ export default function SettingsModal({ initialTab = 'general', tabRequestId = 0
       setting === 'perDriveCachePaths' ? currentDriveKey : null,
     );
     if (!result?.ok) {
-      setCacheMessage(result?.error ? `Cannot use that folder: ${result.error}` : 'Cannot write to that folder.');
+      setCacheMessage(result?.error ? t('settings.cache.cannotUseFolder', { error: result.error }) : t('settings.cache.cannotWriteFolder'));
       return;
     }
     if (setting === 'centralCachePath') {
       handleChange('centralCachePath', dir);
-      setCacheMessage(`Selected ${dir}. Save Preferences to apply it.`);
+      setCacheMessage(t('settings.cache.selectedFolder', { path: dir }));
       return;
     }
     if (!currentDriveKey) {
-      setCacheMessage('Open a folder first so VideoCull knows which drive to configure.');
+      setCacheMessage(t('settings.cache.openFolderFirstForDrive'));
       return;
     }
     handleChange('perDriveCachePaths', {
@@ -425,17 +430,17 @@ export default function SettingsModal({ initialTab = 'general', tabRequestId = 0
 
   const handleOpenCache = async (cachePath: string) => {
     const opened = await window.electronAPI?.openCacheFolder?.(cachePath);
-    setCacheMessage(opened ? 'Opened cache folder.' : 'That cache folder is currently unavailable.');
+    setCacheMessage(t(opened ? 'settings.cache.openedFolder' : 'settings.cache.folderUnavailable'));
   };
 
   const handleCopyCachePath = async (cachePath: string) => {
     const copied = await window.electronAPI?.copyCachePath?.(cachePath);
-    setCacheMessage(copied ? 'Cache path copied.' : 'Cache path could not be copied.');
+    setCacheMessage(t(copied ? 'settings.cache.pathCopied' : 'settings.cache.pathCopyFailed'));
   };
 
   const handleUseDefaultCentralCache = () => {
     handleChange('centralCachePath', null);
-    setCacheMessage('Default cache location selected. Save Preferences to apply it.');
+    setCacheMessage(t('settings.cache.defaultSelected'));
   };
 
   const activeCacheLocations = cacheLocationInfo?.mode === localSettings.cacheLocation
@@ -450,7 +455,7 @@ export default function SettingsModal({ initialTab = 'general', tabRequestId = 0
   const selectSearchItem = (item: SettingsSearchItem) => {
     setActiveTab(item.tab);
     setSearchQuery('');
-    if (item.tab === 'duplicates' && item.section === 'Advanced') {
+    if (item.tab === 'duplicates' && item.sectionKey === 'settings.duplicates.advanced') {
       setDuplicateAdvancedOpen(true);
     }
   };
@@ -467,19 +472,19 @@ export default function SettingsModal({ initialTab = 'general', tabRequestId = 0
       scopeId="settings"
     >
       <div className="dialog-header settings-dialog-header">
-        <h2 id="settings-dialog-title">Preferences</h2>
+        <h2 id="settings-dialog-title">{t('settings.modal.title')}</h2>
         <div className="settings-search-box">
           <Search size={14} aria-hidden="true" />
           <input
             type="search"
             className="settings-search-input"
-            placeholder="Search settings"
-            aria-label="Search settings"
+            placeholder={t('settings.modal.searchSettings')}
+            aria-label={t('settings.modal.searchSettings')}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
           />
         </div>
-        <button className="dialog-close-btn" onClick={close} title="Close without saving" aria-label="Close without saving">
+        <button className="dialog-close-btn" onClick={close} title={t('settings.modal.closeWithoutSaving')} aria-label={t('settings.modal.closeWithoutSaving')}>
           <X size={20} />
         </button>
       </div>
@@ -488,14 +493,14 @@ export default function SettingsModal({ initialTab = 'general', tabRequestId = 0
         <div className="settings-sidebar">
           {SETTINGS_TABS.map((tab) => (
             <button key={tab.id} className={`tab-btn ${!isSearching && activeTab === tab.id ? 'active' : ''}`} onClick={() => selectTab(tab.id)}>
-              {tab.label}
+              {t(tab.labelKey)}
             </button>
           ))}
           <button className={`tab-btn ${!isSearching && activeTab === 'updates' ? 'active' : ''}`} onClick={() => selectTab('updates')}>
-            Updates
+            {t('settings.tab.updates')}
             {(updateInfo.status === 'ready' || updateInfo.status === 'scheduled' || updateInfo.status === 'deferred') && <span className="update-dot" />}
           </button>
-          <button className={`tab-btn ${!isSearching && activeTab === 'about' ? 'active' : ''}`} onClick={() => selectTab('about')}>About</button>
+          <button className={`tab-btn ${!isSearching && activeTab === 'about' ? 'active' : ''}`} onClick={() => selectTab('about')}>{t('settings.tab.about')}</button>
         </div>
 
         <div className="settings-content">
@@ -504,25 +509,25 @@ export default function SettingsModal({ initialTab = 'general', tabRequestId = 0
               <div className="settings-search-summary">
                 <span>
                   {searchMatches.length === 0
-                    ? `No settings match "${searchQuery.trim()}".`
-                    : `${searchMatches.length} matching setting${searchMatches.length === 1 ? '' : 's'}`}
+                    ? t('settings.modal.noSearchMatches', { query: searchQuery.trim() })
+                    : t(searchMatches.length === 1 ? 'settings.modal.matchingSettingsOne' : 'settings.modal.matchingSettingsOther', { count: searchMatches.length })}
                 </span>
                 <button type="button" className="duplicates-clear-btn" onClick={() => setSearchQuery('')}>
-                  Clear search
+                  {t('settings.modal.clearSearch')}
                 </button>
               </div>
               {searchMatches.map((item, idx) => (
                 <button
-                  key={`${item.tab}-${item.label}-${idx}`}
+                  key={`${item.tab}-${item.labelKey ?? item.labelText}-${idx}`}
                   type="button"
                   className="settings-search-hit"
                   onClick={() => selectSearchItem(item)}
                 >
                   <div className="settings-search-hit-text">
-                    <strong>{item.label}</strong>
-                    <span>{item.tabLabel} · {item.section}</span>
+                    <strong>{item.labelKey ? t(item.labelKey) : item.labelText}</strong>
+                    <span>{t(item.tabLabelKey)} · {item.sectionKey ? t(item.sectionKey) : item.sectionText}</span>
                   </div>
-                  <span className="settings-search-jump">Open tab</span>
+                  <span className="settings-search-jump">{t('settings.modal.openTab')}</span>
                 </button>
               ))}
             </div>
@@ -616,9 +621,9 @@ export default function SettingsModal({ initialTab = 'general', tabRequestId = 0
       </div>
 
       <div className="settings-footer">
-        <span className="help-text settings-footer-note">Changes take effect when you choose Save Preferences.</span>
-        <button className="btn-cancel" onClick={close}>Cancel</button>
-        <button className="btn-save" onClick={handleSave} disabled={keybindConflictCount > 0}>Save Preferences</button>
+        <span className="help-text settings-footer-note">{t('settings.modal.footerNote')}</span>
+        <button className="btn-cancel" onClick={close}>{t('settings.modal.cancel')}</button>
+        <button className="btn-save" onClick={handleSave} disabled={keybindConflictCount > 0}>{t('settings.modal.savePreferences')}</button>
       </div>
     </ModalDialog>
   );

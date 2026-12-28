@@ -1,5 +1,6 @@
 import { FileDown } from 'lucide-react';
 import type { AppSettings } from '../../types';
+import { useT } from '../../i18n';
 import { SettingRow, SwitchRow } from '../SettingRow';
 
 interface GeneralTabProps {
@@ -17,23 +18,33 @@ export default function GeneralTab({
   exportMessage,
   canExport,
 }: GeneralTabProps) {
+  const t = useT();
   return (
     <div className="settings-form">
       <section className="settings-subsection">
-        <h3 className="settings-subsection-title">Appearance</h3>
+        <h3 className="settings-subsection-title">{t('settings.general.appearance')}</h3>
         <div className="settings-card">
-          <SettingRow label="Theme">
+          <SettingRow label={t('settings.general.theme')}>
             {(id) => (
               <select id={id} value={localSettings.theme} onChange={(e) => onChange('theme', e.target.value)}>
-                <option value="dark">Dark</option>
-                <option value="light">Light</option>
+                <option value="dark">{t('settings.general.themeDark')}</option>
+                <option value="light">{t('settings.general.themeLight')}</option>
+              </select>
+            )}
+          </SettingRow>
+          <SettingRow label={t('settings.language')}>
+            {(id) => (
+              <select id={id} value={localSettings.language} onChange={(e) => onChange('language', e.target.value)}>
+                <option value="auto">{t('settings.languageAuto')}</option>
+                <option value="en">English</option>
+                <option value="ja">日本語</option>
               </select>
             )}
           </SettingRow>
           {window.electronAPI?.micaSupported && (
             <SwitchRow
-              label="Tint the title bar with the desktop background"
-              help="Lets the desktop background show through the title bar, as in Windows 11's own apps."
+              label={t('settings.general.micaTitleBar')}
+              help={t('settings.general.micaTitleBarHelp')}
               checked={localSettings.micaTitleBar}
               onChange={(checked) => onChange('micaTitleBar', checked)}
             />
@@ -42,11 +53,11 @@ export default function GeneralTab({
       </section>
 
       <section className="settings-subsection settings-section-divider">
-        <h3 className="settings-subsection-title">Startup</h3>
+        <h3 className="settings-subsection-title">{t('settings.general.startup')}</h3>
         <div className="settings-card">
           <SwitchRow
-            label="Reopen the last session at startup"
-            help="Opens the folders that were loaded when VideoCull closed, unless you ended the session with Close Session."
+            label={t('settings.general.reopenLastSession')}
+            help={t('settings.general.reopenLastSessionHelp')}
             checked={localSettings.reopenLastSession}
             onChange={(checked) => onChange('reopenLastSession', checked)}
           />
@@ -54,11 +65,11 @@ export default function GeneralTab({
       </section>
 
       <section className="settings-subsection settings-section-divider">
-        <h3 className="settings-subsection-title">Export</h3>
+        <h3 className="settings-subsection-title">{t('settings.general.exportSection')}</h3>
         <div className="settings-card">
           <SettingRow
-            label="Export report"
-            help="Saves an HTML report of all loaded videos or only the filtered ones."
+            label={t('settings.general.exportReport')}
+            help={t('settings.general.exportReportHelp')}
             details={exportMessage && <span className="help-text">{exportMessage}</span>}
           >
             {(id) => (
@@ -69,7 +80,7 @@ export default function GeneralTab({
                 disabled={!canExport}
               >
                 <FileDown size={14} />
-                Export Report...
+                {t('settings.general.exportReportButton')}
               </button>
             )}
           </SettingRow>

@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { keybindFromEvent, formatKeybind } from '../keybinds';
 import type { Keybind } from '../keybinds';
+import { useT } from '../i18n';
 import './KeybindInput.css';
 
 interface Props {
@@ -10,6 +11,7 @@ interface Props {
 }
 
 export default function KeybindInput({ value, onChange, conflict }: Props) {
+  const t = useT();
   const [recording, setRecording] = useState(false);
 
   const startRecording = useCallback(() => {
@@ -62,15 +64,15 @@ export default function KeybindInput({ value, onChange, conflict }: Props) {
       ].filter(Boolean).join(' ')}
       onClick={startRecording}
       onBlur={handleBlur}
-      title={conflict ? `Conflicts with: ${conflict}` : recording ? 'Press a key combination…' : 'Click to record'}
-      aria-label={recording ? 'Recording keybind: press any key' : formatKeybind(value)}
+      title={conflict ? t('app.keybindConflictsWith', { conflict }) : recording ? t('app.pressKeyCombination') : t('app.clickToRecord')}
+      aria-label={recording ? t('app.recordingKeybind') : formatKeybind(value)}
     >
       {recording ? (
-        <span className="keybind-recording-label">Press a key…</span>
+        <span className="keybind-recording-label">{t('app.pressKey')}</span>
       ) : (
         <kbd>{formatKeybind(value)}</kbd>
       )}
-      {conflict && !recording && <span className="keybind-conflict-dot" title={`Conflicts with: ${conflict}`} />}
+      {conflict && !recording && <span className="keybind-conflict-dot" title={t('app.keybindConflictsWith', { conflict })} />}
     </button>
   );
 }

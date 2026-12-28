@@ -23,6 +23,7 @@ import {
   type LocationMenu,
   type PathSegment,
 } from './locationMenus';
+import { formatNumber, t as translate, useI18n, useT } from '../i18n';
 import './LocationBar.css';
 import { openVideoExternally, revealInExplorer } from '../appCommands';
 
@@ -88,11 +89,13 @@ function fromLoadedFolder<T extends PathSegment>(parts: T[], fullPath: string, d
 function ReviewCount() {
   const position = useStore((s) => s.reviewPosition);
   if (!position) return null;
-  return <span className="location-bar-count">{(position.index + 1).toLocaleString()} / {position.total.toLocaleString()}</span>;
+  return <span className="location-bar-count">{formatNumber(position.index + 1)} / {formatNumber(position.total)}</span>;
 }
 
 /** The title bar's location: the folder at the top of the grid, the video in review, or the duplicate groups. */
 function useLocation(): Location | null {
+  const t = useT();
+  const locale = useI18n((s) => s.locale);
   const reviewMode = useStore((s) => s.reviewMode);
   const duplicateGroupsMode = useStore((s) => s.duplicateGroupsMode);
   const partialClipsMode = useStore((s) => s.partialClipsMode);
@@ -106,7 +109,7 @@ function useLocation(): Location | null {
     if (directories.length === 0) return null;
     // Playing a video from a duplicate group keeps the duplicate list open underneath, so Review goes first.
     if (!(reviewMode && reviewPath) && duplicateGroupsMode) {
-      return { segments: [{ kind: 'duplicates', label: partialClipsMode ? 'Partial clips' : 'Duplicates', path: 'duplicates' }], browsable: false, filter: null, hiddenAbove: null };
+      return { segments: [{ kind: 'duplicates', label: partialClipsMode ? t('sidebar.partialClips') : t('sidebar.duplicates'), path: 'duplicates' }], browsable: false, filter: null, hiddenAbove: null };
     }
     if (reviewMode && reviewPath) {
       const parts = splitPath(reviewPath);
@@ -135,7 +138,7 @@ function useLocation(): Location | null {
       browsable: true,
       filter,
     };
-  }, [directories, duplicateGroupsMode, partialClipsMode, gridTopFolder, filter, filterPath, reviewMode, reviewPath]);
+  }, [directories, duplicateGroupsMode, filter, filterPath, gridTopFolder, locale, partialClipsMode, reviewMode, reviewPath, t]);
 }
 
 function buildControls(location: Location, hasRoots: boolean, lastHasSubfolders: boolean, hiddenCount: number): Control[] {
@@ -231,8 +234,8 @@ function useLocationActions(app: LocationBarAppActions, navigate: (filter: Folde
       reveal: (path) => revealInExplorer(path),
       copyPath: (path) => {
         copyTextToClipboard(path).then(
-          () => store().pushToast({ title: 'Path copied', detail: buildCopyPathSuccessDetail(path), kind: 'success' }),
-          () => store().pushToast({ title: 'Copy failed', detail: 'The path could not be copied to the clipboard.', kind: 'error' }),
+          () => store().pushToast({ title: translate('location.pathCopied'), detail: buildCopyPathSuccessDetail(path), kind: 'success' }),
+          () => store().pushToast({ title: translate('menu.copyFailed'), detail: translate('location.copyPathFailedDetail'), kind: 'error' }),
         );
       },
       playExternally: (path) => openVideoExternally(path),
@@ -361,6 +364,8 @@ function buildMenu(
  * be done there, drawn by the app (not a native popup) so it can show a header and counts.
  */
 export default function LocationBar({ sessionTitle, appActions }: { sessionTitle: string; appActions: LocationBarAppActions }) {
+  const t = useT();
+  const locale = useI18n((s) => s.locale);
   const location = useLocation();
   const filterHistory = useFilterHistory();
   const navRef = useRef<HTMLElement>(null);
@@ -409,7 +414,7 @@ export default function LocationBar({ sessionTitle, appActions }: { sessionTitle
     if (!openControl || !location) return null;
     return buildMenu(hiddenPick ? { type: 'segment', segment: hiddenPick, last: false } : openControl, location, actions, setHiddenPick);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- browsableVideos invalidates the counts read from the store
-  }, [actions, browsableVideos, hiddenPick, location, openControl]);
+  }, [actions, browsableVideos, hiddenPick, locale, location, openControl]);
 
   if (!location) return <div className="title-bar-title">{sessionTitle}</div>;
 
@@ -470,7 +475,7 @@ export default function LocationBar({ sessionTitle, appActions }: { sessionTitle
       ref={navRef}
       // Only when hiding every middle part is not enough do the parts shrink to fit.
       className={`location-bar${hiddenCount >= maxHidden ? ' squeezed' : ''}`}
-      aria-label="Location"
+      aria-label={t('location.barLabel')}
       title={fullPath}
     >
       {controls.map((control, index) => (
@@ -495,7 +500,7 @@ export default function LocationBar({ sessionTitle, appActions }: { sessionTitle
             ?? (openControl?.type === 'segment' ? openControl.segment.label : buttonRefs.current.get(openIndex!)?.getAttribute('aria-label') ?? '')}
           selection={menu.kind === 'list'}
           scrollable={menu.kind === 'list'}
-          emptyText="No folders with videos"
+          emptyText={t('location.noFoldersWithVideos')}
           className="location-menu"
           x={anchor.left}
           y={anchor.bottom + 4}
@@ -521,22 +526,23 @@ interface LocationControlProps {
 }
 
 function LocationControl({ control, index, isOpen, location, sessionTitle, buttonProps, filterTo, clearFilter }: LocationControlProps) {
+  const t = useT();
   const open = isOpen ? ' open' : '';
   switch (control.type) {
     case 'segment': {
       const { segment, last } = control;
       const browsing = location.browsable && segment.kind === 'folder';
       const only = segment.filtered && location.filter?.includeSubfolders === false;
-      const name = segment.filtered ? `${segment.label}, filtered${only ? ', this folder only' : ''}` : segment.label;
+      const name = segment.filtered ? t(only ? 'location.filteredSegmentOnly' : 'location.filteredSegment', { label: segment.label }) : segment.label;
       const button = (
         <button
           {...buttonProps(index, name, browsing && !segment.filtered ? () => filterTo(segment, index) : undefined)}
           className={`location-bar-segment${last ? ' current' : ''}${segment.position ? ' position' : ''}${open}`}
-          title={segment.position ? `Scrolled to: ${segment.path}` : undefined}
+          title={segment.position ? t('location.scrolledTo', { path: segment.path }) : undefined}
         >
           {segment.filtered && <Filter size={11} aria-hidden="true" />}
           <span className="location-bar-label">{segment.label}</span>
-          {only && <span className="location-bar-only">only</span>}
+          {only && <span className="location-bar-only">{t('location.only')}</span>}
           {segment.kind === 'video' && <ReviewCount />}
           {last && !location.browsable && <ChevronDown size={12} aria-hidden="true" />}
         </button>
@@ -556,8 +562,8 @@ function LocationControl({ control, index, isOpen, location, sessionTitle, butto
           <button
             type="button"
             className="location-bar-chip-clear"
-            aria-label="Clear folder filter"
-            title="Clear folder filter"
+            aria-label={t('location.clearFolderFilter')}
+            title={t('location.clearFolderFilter')}
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => clearFilter()}
           >
@@ -568,14 +574,14 @@ function LocationControl({ control, index, isOpen, location, sessionTitle, butto
     }
     case 'actions':
       return (
-        <button {...buttonProps(index, `${control.segment.label} actions`)} className={`location-bar-chevron location-bar-actions${open}`}>
+        <button {...buttonProps(index, t('location.segmentActions', { label: control.segment.label }))} className={`location-bar-chevron location-bar-actions${open}`}>
           <ChevronDown size={12} aria-hidden="true" />
         </button>
       );
     case 'subfolders':
       return (
         <button
-          {...buttonProps(index, `Folders in ${splitPath(control.parent).pop()?.label ?? control.parent}`)}
+          {...buttonProps(index, t('location.foldersIn', { name: splitPath(control.parent).pop()?.label ?? control.parent }))}
           className={`location-bar-chevron${open}`}
         >
           <ChevronRight size={12} aria-hidden="true" />
@@ -583,13 +589,13 @@ function LocationControl({ control, index, isOpen, location, sessionTitle, butto
       );
     case 'roots':
       return (
-        <button {...buttonProps(index, 'Loaded folders')} className={`location-bar-chevron${open}`}>
+        <button {...buttonProps(index, t('location.loadedFolders'))} className={`location-bar-chevron${open}`}>
           <ChevronDown size={12} aria-hidden="true" />
         </button>
       );
     case 'parents':
       return (
-        <button {...buttonProps(index, `Location of ${location.segments[0]?.label ?? ''}`)} className={`location-bar-segment${open}`} title={control.loadedFolder}>
+        <button {...buttonProps(index, t('location.locationOf', { name: location.segments[0]?.label ?? '' }))} className={`location-bar-segment${open}`} title={control.loadedFolder}>
           <span className="location-bar-label">…</span>
         </button>
       );
@@ -597,7 +603,7 @@ function LocationControl({ control, index, isOpen, location, sessionTitle, butto
       return <span className="location-bar-text">{sessionTitle}</span>;
     case 'ellipsis':
       return (
-        <button {...buttonProps(index, 'Hidden folders')} className={`location-bar-segment${open}`}>
+        <button {...buttonProps(index, t('location.hiddenFolders'))} className={`location-bar-segment${open}`}>
           <span className="location-bar-label">…</span>
         </button>
       );

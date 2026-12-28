@@ -4,6 +4,7 @@ import type { AppSettings, FeatureSettings } from './types';
 import type { DuplicateSettings } from './types';
 import { parseRecentSessions, parseSavedSession } from './sessions';
 import { normalizeTagMerges, normalizeTagTombstones, normalizeTagVocabulary } from './tags';
+import { t } from './i18n';
 
 export const DEFAULT_FEATURES: FeatureSettings = {
   ratings: true,
@@ -113,16 +114,17 @@ export const DEFAULT_DUPLICATE_SETTINGS: DuplicateSettings = {
 
 const KEEPER_RULES = new Set(DEFAULT_DUPLICATE_SETTINGS.keeperOrder);
 
-/** Names of the suggested-keeper rules, shared by the settings screen and the duplicate view. */
+/** Names of the suggested-keeper rules, shared by the settings screen and the duplicate view.
+ *  Getters so the labels follow the current language. */
 export const KEEPER_RULE_LABELS: Record<string, { title: string; description: string }> = {
-  health: { title: 'Readable everywhere', description: 'Prefer a copy that could be read wherever another copy could.' },
-  audio: { title: 'Has sound', description: 'Prefer a copy with an audio track.' },
-  resolution: { title: 'Resolution', description: 'Prefer the highest displayed resolution.' },
-  videoBitrate: { title: 'Video bitrate', description: 'Prefer the cleaner encode.' },
-  duration: { title: 'Duration', description: 'Prefer the longest version.' },
-  fps: { title: 'FPS', description: 'Prefer smoother playback.' },
-  size: { title: 'File size', description: 'Prefer the largest file.' },
-  codec: { title: 'Codec', description: 'Prefer the codec ranked higher in the codec preference.' },
+  health: { get title() { return t('logic.keeperHealthTitle'); }, get description() { return t('logic.keeperHealthDescription'); } },
+  audio: { get title() { return t('logic.keeperAudioTitle'); }, get description() { return t('logic.keeperAudioDescription'); } },
+  resolution: { get title() { return t('logic.keeperResolutionTitle'); }, get description() { return t('logic.keeperResolutionDescription'); } },
+  videoBitrate: { get title() { return t('logic.keeperVideoBitrateTitle'); }, get description() { return t('logic.keeperVideoBitrateDescription'); } },
+  duration: { get title() { return t('logic.keeperDurationTitle'); }, get description() { return t('logic.keeperDurationDescription'); } },
+  fps: { get title() { return t('logic.keeperFpsTitle'); }, get description() { return t('logic.keeperFpsDescription'); } },
+  size: { get title() { return t('logic.keeperSizeTitle'); }, get description() { return t('logic.keeperSizeDescription'); } },
+  codec: { get title() { return t('logic.keeperCodecTitle'); }, get description() { return t('logic.keeperCodecDescription'); } },
 };
 const CODEC_FAMILIES = new Set(DEFAULT_DUPLICATE_SETTINGS.codecOrder);
 
@@ -162,6 +164,10 @@ export function migrateSettings(raw: Record<string, unknown>): Partial<AppSettin
 
   if (!['dark', 'light'].includes(result.theme as string)) {
     result.theme = 'dark';
+  }
+
+  if (!['auto', 'en', 'ja'].includes(result.language as string)) {
+    result.language = 'auto';
   }
 
   // Convert legacy single-char strings to Keybind objects

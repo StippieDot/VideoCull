@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 import usePowerState from '../hooks/usePowerState';
+import { useT } from '../i18n';
 
 /** Last chance to stop the chosen sleep or shutdown after processing has finished. */
 export default function FinishActionCountdown() {
+  const t = useT();
   const { countdown } = usePowerState();
   const [now, setNow] = useState(() => Date.now());
 
@@ -18,8 +20,8 @@ export default function FinishActionCountdown() {
   const seconds = Math.max(0, Math.ceil((countdown.endsAt - now) / 1000));
   const cancel = () => void window.electronAPI?.cancelFinishAction();
   const message = countdown.action === 'shutdown'
-    ? `VideoCull closes and the PC shuts down in ${seconds} s.`
-    : `The PC goes to sleep in ${seconds} s.`;
+    ? t('app.shutdownCountdown', { seconds })
+    : t('app.sleepCountdown', { seconds });
 
   return (
     <div className="drop-modal-backdrop">
@@ -33,10 +35,10 @@ export default function FinishActionCountdown() {
           if (event.key === 'Escape') cancel();
         }}
       >
-        <p className="drop-modal-title" id="finish-action-title">Processing finished</p>
+        <p className="drop-modal-title" id="finish-action-title">{t('app.processingFinished')}</p>
         <p id="finish-action-message">{message}</p>
         <div className="drop-modal-actions">
-          <button className="btn btn-primary" autoFocus onClick={cancel}>Cancel</button>
+          <button className="btn btn-primary" autoFocus onClick={cancel}>{t('app.cancel')}</button>
         </div>
       </div>
     </div>

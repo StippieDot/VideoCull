@@ -2,16 +2,19 @@ import React from 'react';
 import { ALL_SHORTCUTS } from '../../keybinds';
 import { OPTIONAL_FEATURE_KEYS } from '../../keybind-defaults';
 import { PRODUCT } from '../../product';
+import type { MessageKey } from '../../i18n';
 
 export type SettingsTab = 'general' | 'view' | 'library' | 'duplicates' | 'processing' | 'shortcuts' | 'updates' | 'about';
 
-export const SETTINGS_TABS: ReadonlyArray<{ id: Exclude<SettingsTab, 'updates' | 'about'>; label: string }> = [
-  { id: 'general', label: 'General' },
-  { id: 'view', label: 'Grid & review' },
-  { id: 'library', label: 'Library & cache' },
-  { id: 'duplicates', label: 'Duplicates' },
-  { id: 'processing', label: 'Processing' },
-  { id: 'shortcuts', label: 'Keyboard shortcuts' },
+// Labels are message keys, translated where they are rendered, so this
+// module stays free of the current locale.
+export const SETTINGS_TABS: ReadonlyArray<{ id: Exclude<SettingsTab, 'updates' | 'about'>; labelKey: MessageKey }> = [
+  { id: 'general', labelKey: 'settings.tab.general' },
+  { id: 'view', labelKey: 'settings.tab.view' },
+  { id: 'library', labelKey: 'settings.tab.library' },
+  { id: 'duplicates', labelKey: 'settings.tab.duplicates' },
+  { id: 'processing', labelKey: 'settings.tab.processing' },
+  { id: 'shortcuts', labelKey: 'settings.tab.shortcuts' },
 ];
 
 export const ABOUT_LINKS = {
@@ -26,24 +29,26 @@ export const ABOUT_LINKS = {
 export const sourceCodeUrl = (version: string) => `${PRODUCT.repository.url}/tree/v${version}`;
 
 export const FEATURE_TOGGLES = [
-  { key: 'ratings', label: '5-star rating', description: 'Rating controls on video cards and in Review.' },
-  { key: 'favorites', label: 'Favorites', description: 'A heart toggle on each video and a favorites filter.' },
-  { key: 'tags', label: 'Tags', description: 'Your own labels on videos. Create and manage them under Tags in the sidebar.' },
+  { key: 'ratings', labelKey: 'settings.feature.ratingsLabel', descriptionKey: 'settings.feature.ratingsDescription' },
+  { key: 'favorites', labelKey: 'settings.feature.favoritesLabel', descriptionKey: 'settings.feature.favoritesDescription' },
+  { key: 'tags', labelKey: 'settings.feature.tagsLabel', descriptionKey: 'settings.feature.tagsDescription' },
 ] as const satisfies ReadonlyArray<{
   key: typeof OPTIONAL_FEATURE_KEYS[number];
-  label: string;
-  description: string;
+  labelKey: MessageKey;
+  descriptionKey: MessageKey;
 }>;
 
-export const CODEC_FAMILY_INFO: Record<string, { title: string; description: string }> = {
-  av1: { title: 'AV1', description: 'Newest and most efficient' },
-  hevc: { title: 'H.265 / HEVC', description: 'Efficient, widely used for 4K' },
-  vp9: { title: 'VP9', description: 'Efficient, common for web video' },
-  h264: { title: 'H.264 / AVC', description: 'Most compatible' },
-  vp8: { title: 'VP8', description: 'Older web video' },
-  mpeg4: { title: 'MPEG-4 (Xvid, DivX)', description: 'Common in older AVI files' },
-  mpeg2video: { title: 'MPEG-2', description: 'DVDs and broadcast recordings' },
-  vc1: { title: 'WMV / VC-1', description: 'Windows Media video' },
+// Codec names are proper nouns and stay as they are in every language;
+// only the descriptions are translated.
+export const CODEC_FAMILY_INFO: Record<string, { title: string; descriptionKey: MessageKey }> = {
+  av1: { title: 'AV1', descriptionKey: 'settings.codec.av1Description' },
+  hevc: { title: 'H.265 / HEVC', descriptionKey: 'settings.codec.hevcDescription' },
+  vp9: { title: 'VP9', descriptionKey: 'settings.codec.vp9Description' },
+  h264: { title: 'H.264 / AVC', descriptionKey: 'settings.codec.h264Description' },
+  vp8: { title: 'VP8', descriptionKey: 'settings.codec.vp8Description' },
+  mpeg4: { title: 'MPEG-4 (Xvid, DivX)', descriptionKey: 'settings.codec.mpeg4Description' },
+  mpeg2video: { title: 'MPEG-2', descriptionKey: 'settings.codec.mpeg2Description' },
+  vc1: { title: 'WMV / VC-1', descriptionKey: 'settings.codec.vc1Description' },
 };
 
 /** One titled group of the Duplicates tab, with a line saying what it covers and when changes apply. */
@@ -61,62 +66,70 @@ export function DuplicateSection({ title, note, children }: { title: string; not
 
 export interface SettingsSearchItem {
   tab: SettingsTab;
-  tabLabel: string;
-  section: string;
-  label: string;
+  tabLabelKey: MessageKey;
+  sectionKey?: MessageKey;
+  /** Section name from outside the settings UI (shortcut sections), shown as-is. */
+  sectionText?: string;
+  labelKey?: MessageKey;
+  /** Label from outside the settings UI (shortcut descriptions), shown as-is. */
+  labelText?: string;
   keywords: string;
 }
 
+// Search entries reuse the message keys of the settings they point at, so
+// results are shown (and matched) in the current language. Keywords stay
+// English so English search terms keep working in every language.
 const STATIC_SEARCH_ITEMS: SettingsSearchItem[] = [
-  { tab: 'general', tabLabel: 'General', section: 'Appearance', label: 'Theme', keywords: 'dark light color' },
-  { tab: 'general', tabLabel: 'General', section: 'Appearance', label: 'Tint the title bar with the desktop background', keywords: 'mica windows transparency' },
-  { tab: 'general', tabLabel: 'General', section: 'Startup', label: 'Reopen the last session at startup', keywords: 'restore folders launch' },
-  { tab: 'general', tabLabel: 'General', section: 'Export', label: 'Export report', keywords: 'html summary report' },
-  { tab: 'view', tabLabel: 'Grid & review', section: 'Grid defaults', label: 'Default card scale', keywords: 'zoom thumbnail size' },
-  { tab: 'view', tabLabel: 'Grid & review', section: 'Grid defaults', label: 'Default sorting', keywords: 'name size date duration rating resolution fps' },
-  { tab: 'view', tabLabel: 'Grid & review', section: 'Grid defaults', label: 'Selecting several videos', keywords: 'shift drag range select' },
-  { tab: 'view', tabLabel: 'Grid & review', section: 'Grid defaults', label: 'Group videos by folder', keywords: 'hierarchy folders' },
-  { tab: 'view', tabLabel: 'Grid & review', section: 'Review mode', label: 'Keep playback controls visible in Review', keywords: 'osd bar timeline player' },
-  { tab: 'view', tabLabel: 'Grid & review', section: 'Review mode', label: 'Skip length', keywords: 'seek rewind forward jump seconds' },
-  { tab: 'view', tabLabel: 'Grid & review', section: 'Review mode', label: 'Scrub video with mouse wheel', keywords: 'scroll wheel seek' },
-  { tab: 'view', tabLabel: 'Grid & review', section: 'Review mode', label: 'Wheel scrubbing sensitivity', keywords: 'scroll speed' },
-  { tab: 'view', tabLabel: 'Grid & review', section: 'Optional features', label: '5-star rating', keywords: 'stars score' },
-  { tab: 'view', tabLabel: 'Grid & review', section: 'Optional features', label: 'Favorites', keywords: 'heart bookmark' },
-  { tab: 'library', tabLabel: 'Library & cache', section: 'Scanning', label: 'Follow symbolic links and junctions', keywords: 'symlink link experimental' },
-  { tab: 'library', tabLabel: 'Library & cache', section: 'Cache', label: 'Cache storage', keywords: 'centralised per-drive distributed sqlite folder location' },
-  { tab: 'library', tabLabel: 'Library & cache', section: 'Cache', label: 'Auto-clean stale cache after scans', keywords: 'prune missing deleted cleanup' },
-  { tab: 'library', tabLabel: 'Library & cache', section: 'After deleting', label: 'Remove empty source folders after delete', keywords: 'cleanup directories' },
-  { tab: 'duplicates', tabLabel: 'Duplicates', section: 'General', label: 'Enable duplicate detection', keywords: 'duplicates copies' },
-  { tab: 'duplicates', tabLabel: 'Duplicates', section: 'Searching', label: 'Run after each scan', keywords: 'automatic' },
-  { tab: 'duplicates', tabLabel: 'Duplicates', section: 'Searching', label: 'Videos to search', keywords: 'scope filtered all' },
-  { tab: 'duplicates', tabLabel: 'Duplicates', section: 'Matching', label: 'Comparison method', keywords: 'phash visual similarity' },
-  { tab: 'duplicates', tabLabel: 'Duplicates', section: 'Matching', label: 'Similarity threshold', keywords: 'percent threshold match' },
-  { tab: 'duplicates', tabLabel: 'Duplicates', section: 'Matching', label: 'Outline check', keywords: 'visual edges false positive' },
-  { tab: 'duplicates', tabLabel: 'Duplicates', section: 'Matching', label: 'Samples per video', keywords: 'average weakest first' },
-  { tab: 'duplicates', tabLabel: 'Duplicates', section: 'Copies that differ', label: 'Ignore black bars', keywords: 'letterbox pillarbox' },
-  { tab: 'duplicates', tabLabel: 'Duplicates', section: 'Copies that differ', label: 'Compare flipped videos', keywords: 'mirrored horizontal' },
-  { tab: 'duplicates', tabLabel: 'Duplicates', section: 'Copies that differ', label: 'Double-check near misses', keywords: 'near miss verification' },
-  { tab: 'duplicates', tabLabel: 'Duplicates', section: 'Partial clips', label: 'Find partial clips', keywords: 'audio sound excerpt compilation' },
-  { tab: 'duplicates', tabLabel: 'Duplicates', section: 'Keeping and deleting', label: 'Suggested keeper priority', keywords: 'health resolution codec bitrate duration fps size audio' },
-  { tab: 'duplicates', tabLabel: 'Duplicates', section: 'Keeping and deleting', label: 'Ignored matches', keywords: 'clear not a match' },
-  { tab: 'duplicates', tabLabel: 'Duplicates', section: 'Advanced', label: 'Sampling window, length difference, blank frames, checkpoints', keywords: 'tolerance duration blank retries' },
-  { tab: 'processing', tabLabel: 'Processing', section: 'Thumbnails', label: 'Thumbnails per video', keywords: 'frames strip count' },
-  { tab: 'processing', tabLabel: 'Processing', section: 'Thumbnails', label: 'Skip intro blackframes', keywords: 'delay fade in' },
-  { tab: 'processing', tabLabel: 'Processing', section: 'Thumbnails', label: 'Single thumbnail for short videos', keywords: 'duration' },
-  { tab: 'processing', tabLabel: 'Processing', section: 'FFmpeg', label: 'Parallel FFmpeg processes', keywords: 'concurrency workers cpu threads' },
-  { tab: 'processing', tabLabel: 'Processing', section: 'FFmpeg', label: 'Enable Hardware Acceleration', keywords: 'gpu decode' },
-  { tab: 'processing', tabLabel: 'Processing', section: 'Power', label: 'Keep the PC awake while processing', keywords: 'sleep power' },
-  { tab: 'updates', tabLabel: 'Updates', section: 'Updates', label: 'Check for updates and automatic updates', keywords: 'version install startup' },
-  { tab: 'about', tabLabel: 'About', section: 'About', label: 'Version, license, notices, support', keywords: 'agpl github source' },
+  { tab: 'general', tabLabelKey: 'settings.tab.general', sectionKey: 'settings.general.appearance', labelKey: 'settings.general.theme', keywords: 'dark light color' },
+  { tab: 'general', tabLabelKey: 'settings.tab.general', sectionKey: 'settings.general.appearance', labelKey: 'settings.language', keywords: 'language locale english japanese' },
+  { tab: 'general', tabLabelKey: 'settings.tab.general', sectionKey: 'settings.general.appearance', labelKey: 'settings.general.micaTitleBar', keywords: 'mica windows transparency' },
+  { tab: 'general', tabLabelKey: 'settings.tab.general', sectionKey: 'settings.general.startup', labelKey: 'settings.general.reopenLastSession', keywords: 'restore folders launch' },
+  { tab: 'general', tabLabelKey: 'settings.tab.general', sectionKey: 'settings.general.exportSection', labelKey: 'settings.general.exportReport', keywords: 'html summary report' },
+  { tab: 'view', tabLabelKey: 'settings.tab.view', sectionKey: 'settings.view.gridDefaults', labelKey: 'settings.view.defaultCardScale', keywords: 'zoom thumbnail size' },
+  { tab: 'view', tabLabelKey: 'settings.tab.view', sectionKey: 'settings.view.gridDefaults', labelKey: 'settings.view.defaultSorting', keywords: 'name size date duration rating resolution fps' },
+  { tab: 'view', tabLabelKey: 'settings.tab.view', sectionKey: 'settings.view.gridDefaults', labelKey: 'settings.view.selectingSeveral', keywords: 'shift drag range select' },
+  { tab: 'view', tabLabelKey: 'settings.tab.view', sectionKey: 'settings.view.gridDefaults', labelKey: 'settings.view.groupByFolder', keywords: 'hierarchy folders' },
+  { tab: 'view', tabLabelKey: 'settings.tab.view', sectionKey: 'settings.view.reviewMode', labelKey: 'settings.view.keepControlsVisible', keywords: 'osd bar timeline player' },
+  { tab: 'view', tabLabelKey: 'settings.tab.view', sectionKey: 'settings.view.reviewMode', labelKey: 'settings.view.skipLength', keywords: 'seek rewind forward jump seconds' },
+  { tab: 'view', tabLabelKey: 'settings.tab.view', sectionKey: 'settings.view.reviewMode', labelKey: 'settings.view.wheelScrub', keywords: 'scroll wheel seek' },
+  { tab: 'view', tabLabelKey: 'settings.tab.view', sectionKey: 'settings.view.reviewMode', labelKey: 'settings.view.wheelSensitivity', keywords: 'scroll speed' },
+  { tab: 'view', tabLabelKey: 'settings.tab.view', sectionKey: 'settings.view.optionalFeatures', labelKey: 'settings.feature.ratingsLabel', keywords: 'stars score' },
+  { tab: 'view', tabLabelKey: 'settings.tab.view', sectionKey: 'settings.view.optionalFeatures', labelKey: 'settings.feature.favoritesLabel', keywords: 'heart bookmark' },
+  { tab: 'library', tabLabelKey: 'settings.tab.library', sectionKey: 'settings.library.scanning', labelKey: 'settings.library.followLinksWindows', keywords: 'symlink link experimental' },
+  { tab: 'library', tabLabelKey: 'settings.tab.library', sectionKey: 'settings.library.cache', labelKey: 'settings.library.cacheStorage', keywords: 'centralised per-drive distributed sqlite folder location' },
+  { tab: 'library', tabLabelKey: 'settings.tab.library', sectionKey: 'settings.library.cache', labelKey: 'settings.library.autoCleanCache', keywords: 'prune missing deleted cleanup' },
+  { tab: 'library', tabLabelKey: 'settings.tab.library', sectionKey: 'settings.library.afterDeleting', labelKey: 'settings.library.removeEmptyFolders', keywords: 'cleanup directories' },
+  { tab: 'duplicates', tabLabelKey: 'settings.tab.duplicates', sectionKey: 'settings.tab.general', labelKey: 'settings.duplicates.enable', keywords: 'duplicates copies' },
+  { tab: 'duplicates', tabLabelKey: 'settings.tab.duplicates', sectionKey: 'settings.duplicates.searching', labelKey: 'settings.duplicates.runAfterScan', keywords: 'automatic' },
+  { tab: 'duplicates', tabLabelKey: 'settings.tab.duplicates', sectionKey: 'settings.duplicates.searching', labelKey: 'settings.duplicates.videosToSearch', keywords: 'scope filtered all' },
+  { tab: 'duplicates', tabLabelKey: 'settings.tab.duplicates', sectionKey: 'settings.duplicates.matching', labelKey: 'settings.duplicates.comparisonMethod', keywords: 'phash visual similarity' },
+  { tab: 'duplicates', tabLabelKey: 'settings.tab.duplicates', sectionKey: 'settings.duplicates.matching', labelKey: 'settings.search.similarityThreshold', keywords: 'percent threshold match' },
+  { tab: 'duplicates', tabLabelKey: 'settings.tab.duplicates', sectionKey: 'settings.duplicates.matching', labelKey: 'settings.duplicates.outlineCheck', keywords: 'visual edges false positive' },
+  { tab: 'duplicates', tabLabelKey: 'settings.tab.duplicates', sectionKey: 'settings.duplicates.matching', labelKey: 'settings.duplicates.samplesPerVideo', keywords: 'average weakest first' },
+  { tab: 'duplicates', tabLabelKey: 'settings.tab.duplicates', sectionKey: 'settings.duplicates.copiesThatDiffer', labelKey: 'settings.duplicates.ignoreBlackBars', keywords: 'letterbox pillarbox' },
+  { tab: 'duplicates', tabLabelKey: 'settings.tab.duplicates', sectionKey: 'settings.duplicates.copiesThatDiffer', labelKey: 'settings.duplicates.compareFlipped', keywords: 'mirrored horizontal' },
+  { tab: 'duplicates', tabLabelKey: 'settings.tab.duplicates', sectionKey: 'settings.duplicates.copiesThatDiffer', labelKey: 'settings.duplicates.doubleCheckNearMisses', keywords: 'near miss verification' },
+  { tab: 'duplicates', tabLabelKey: 'settings.tab.duplicates', sectionKey: 'settings.duplicates.partialClips', labelKey: 'settings.duplicates.findPartialClips', keywords: 'audio sound excerpt compilation' },
+  { tab: 'duplicates', tabLabelKey: 'settings.tab.duplicates', sectionKey: 'settings.duplicates.keepingAndDeleting', labelKey: 'settings.duplicates.keeperPriority', keywords: 'health resolution codec bitrate duration fps size audio' },
+  { tab: 'duplicates', tabLabelKey: 'settings.tab.duplicates', sectionKey: 'settings.duplicates.keepingAndDeleting', labelKey: 'settings.duplicates.ignoredMatches', keywords: 'clear not a match' },
+  { tab: 'duplicates', tabLabelKey: 'settings.tab.duplicates', sectionKey: 'settings.duplicates.advanced', labelKey: 'settings.search.advancedComposite', keywords: 'tolerance duration blank retries' },
+  { tab: 'processing', tabLabelKey: 'settings.tab.processing', sectionKey: 'settings.processing.thumbnails', labelKey: 'settings.processing.thumbsPerVideo', keywords: 'frames strip count' },
+  { tab: 'processing', tabLabelKey: 'settings.tab.processing', sectionKey: 'settings.processing.thumbnails', labelKey: 'settings.search.skipIntroBlackframes', keywords: 'delay fade in' },
+  { tab: 'processing', tabLabelKey: 'settings.tab.processing', sectionKey: 'settings.processing.thumbnails', labelKey: 'settings.processing.singleThumbnail', keywords: 'duration' },
+  { tab: 'processing', tabLabelKey: 'settings.tab.processing', sectionKey: 'settings.processing.ffmpeg', labelKey: 'settings.processing.parallelProcesses', keywords: 'concurrency workers cpu threads' },
+  { tab: 'processing', tabLabelKey: 'settings.tab.processing', sectionKey: 'settings.processing.ffmpeg', labelKey: 'settings.search.hardwareAccel', keywords: 'gpu decode' },
+  { tab: 'processing', tabLabelKey: 'settings.tab.processing', sectionKey: 'settings.processing.power', labelKey: 'settings.processing.keepAwake', keywords: 'sleep power' },
+  { tab: 'updates', tabLabelKey: 'settings.tab.updates', sectionKey: 'settings.tab.updates', labelKey: 'settings.search.updatesComposite', keywords: 'version install startup' },
+  { tab: 'about', tabLabelKey: 'settings.tab.about', sectionKey: 'settings.tab.about', labelKey: 'settings.search.aboutComposite', keywords: 'agpl github source' },
 ];
 
 export const SETTINGS_SEARCH_ITEMS: SettingsSearchItem[] = [
   ...STATIC_SEARCH_ITEMS,
   ...ALL_SHORTCUTS.map((s) => ({
     tab: 'shortcuts' as const,
-    tabLabel: 'Keyboard shortcuts',
-    section: s.section,
-    label: s.description,
+    tabLabelKey: 'settings.tab.shortcuts' as const,
+    sectionText: s.section,
+    labelText: s.description,
     keywords: `${s.group} ${s.section} shortcut keybind`,
   })),
 ];

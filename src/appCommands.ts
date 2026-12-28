@@ -1,11 +1,12 @@
 import useStore from './store';
 import { fileManagerName } from './utils';
+import { currentLocale, t } from './i18n';
 
 function reportCommandFailure(what: string, err?: unknown) {
   console.warn(`[app] ${what} failed:`, err ?? 'refused by the main process');
   useStore.getState().pushToast({
-    title: 'Menu unavailable',
-    detail: 'That menu or command could not be opened. Try again after the current action finishes.',
+    title: t('appCommands.menuUnavailableTitle'),
+    detail: t('appCommands.menuUnavailableDetail'),
     kind: 'error',
     dedupeKey: 'app-command-failed',
   });
@@ -35,7 +36,7 @@ export async function openAppMenuAt(id: string, x: number, y: number): Promise<v
   }
 }
 
-async function runFileAction(what: string, path: string, action: (() => Promise<boolean>) | undefined) {
+async function runFileAction(what: string, failureTitle: string, path: string, action: (() => Promise<boolean>) | undefined) {
   if (!action) return;
   try {
     if (await action()) return;
@@ -44,8 +45,8 @@ async function runFileAction(what: string, path: string, action: (() => Promise<
     console.warn(`[app] ${what} failed: ${path}`, err);
   }
   useStore.getState().pushToast({
-    title: `Could not ${what.toLowerCase()}`,
-    detail: 'The file may have been moved or deleted, or is outside the loaded folders.',
+    title: failureTitle,
+    detail: t('appCommands.fileActionFailedDetail'),
     kind: 'error',
     dedupeKey: `file-action-failed:${what}`,
   });
@@ -53,10 +54,13 @@ async function runFileAction(what: string, path: string, action: (() => Promise<
 
 /** Opens a video in the default player; the main process refuses paths outside the loaded folders. */
 export function openVideoExternally(path: string): Promise<void> {
-  return runFileAction('Play externally', path, window.electronAPI && (() => window.electronAPI.openVideo(path)));
+  return runFileAction('Play externally', t('appCommands.couldNotPlayExternallyTitle'), path, window.electronAPI && (() => window.electronAPI.openVideo(path)));
 }
 
 /** Shows a video or folder in the file manager. */
 export function revealInExplorer(path: string): Promise<void> {
-  return runFileAction(`Reveal in ${fileManagerName()}`, path, window.electronAPI && (() => window.electronAPI.openInExplorer(path)));
+  const name = fileManagerName();
+  // English lower-cases the whole phrase ("Could not reveal in finder"); Japanese keeps the name as-is.
+  const title = t('appCommands.couldNotRevealTitle', { fileManager: currentLocale() === 'ja' ? name : name.toLowerCase() });
+  return runFileAction(`Reveal in ${name}`, title, path, window.electronAPI && (() => window.electronAPI.openInExplorer(path)));
 }

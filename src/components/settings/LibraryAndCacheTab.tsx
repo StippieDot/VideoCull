@@ -1,5 +1,6 @@
 import { Copy, Database, FolderOpen, RotateCcw } from 'lucide-react';
 import type { AppSettings, CacheLocationInfo } from '../../types';
+import { t, useT } from '../../i18n';
 import { SettingRow, SwitchRow } from '../SettingRow';
 
 interface LibraryAndCacheTabProps {
@@ -19,11 +20,11 @@ interface LibraryAndCacheTabProps {
 
 function cacheLocationDescription(item: CacheLocationInfo['locations'][number]): string {
   const description = item.ownership === 'package'
-    ? 'Managed by Microsoft Store and removed when the app is reset or uninstalled'
+    ? t('settings.library.ownershipPackage')
     : item.ownership === 'external'
-      ? 'User-selected folder; kept when VideoCull is uninstalled'
-      : 'Managed in the VideoCull application profile';
-  return item.available ? description : `${description} · Currently unavailable`;
+      ? t('settings.library.ownershipExternal')
+      : t('settings.library.ownershipProfile');
+  return item.available ? description : t('settings.library.currentlyUnavailable', { description });
 }
 
 export default function LibraryAndCacheTab({
@@ -40,14 +41,15 @@ export default function LibraryAndCacheTab({
   onOpenCache,
   onCopyCachePath,
 }: LibraryAndCacheTabProps) {
+  const t = useT();
   return (
     <div className="settings-form">
       <section className="settings-subsection">
-        <h3 className="settings-subsection-title">Scanning</h3>
+        <h3 className="settings-subsection-title">{t('settings.library.scanning')}</h3>
         <div className="settings-card">
           <SwitchRow
-            label={`Follow symbolic links${isWindows ? ' and junctions' : ''} (Experimental)`}
-            help={`Also scans folders and videos that ${isWindows ? 'links and junctions' : 'symbolic links'} point to, even outside the opened folder. Each video is listed once. Applies from the next scan.`}
+            label={t(isWindows ? 'settings.library.followLinksWindows' : 'settings.library.followLinks')}
+            help={t(isWindows ? 'settings.library.followLinksHelpWindows' : 'settings.library.followLinksHelp')}
             checked={localSettings.followLinks}
             onChange={(checked) => onChange('followLinks', checked)}
           />
@@ -55,40 +57,40 @@ export default function LibraryAndCacheTab({
       </section>
 
       <section className="settings-subsection settings-section-divider">
-        <h3 className="settings-subsection-title">Cache</h3>
+        <h3 className="settings-subsection-title">{t('settings.library.cache')}</h3>
         <div className="settings-card">
           <SettingRow
-            label="Cache storage"
-            help="Centralised keeps it in the app's data folder, Per-drive on the same drive as the videos, and Distributed in a hidden .videocull folder inside each loaded folder."
+            label={t('settings.library.cacheStorage')}
+            help={t('settings.library.cacheStorageHelp')}
           >
             {(id) => (
               <select id={id} value={localSettings.cacheLocation} onChange={(e) => void onCacheLocationChange(e.target.value)}>
-                <option value="centralised">Centralised</option>
-                <option value="per-drive">Per-drive</option>
-                <option value="distributed">Distributed</option>
+                <option value="centralised">{t('settings.library.cacheCentralised')}</option>
+                <option value="per-drive">{t('settings.library.cachePerDrive')}</option>
+                <option value="distributed">{t('settings.library.cacheDistributed')}</option>
               </select>
             )}
           </SettingRow>
 
           {localSettings.cacheLocation === 'centralised' && (
             <div className="form-group">
-              <label>Central Cache Location</label>
+              <label>{t('settings.library.centralCacheLocation')}</label>
               <div className="cache-location-panel">
                 {activeCacheLocations[0] ? (
                   <>
                     <div className="cache-location-details">
                       <span className="cache-location-label">
-                        {globalSettings.centralCachePath ? 'Active custom folder' : 'Active default folder'}
+                        {t(globalSettings.centralCachePath ? 'settings.library.activeCustomFolder' : 'settings.library.activeDefaultFolder')}
                       </span>
                       <span className="cache-location-path" title={activeCacheLocations[0].path}>{activeCacheLocations[0].path}</span>
                     </div>
                     <div className="cache-location-actions">
-                      <button type="button" onClick={() => void onOpenCache(activeCacheLocations[0].path)} disabled={!activeCacheLocations[0].available} title="Open cache folder"><FolderOpen size={14} /> Open</button>
-                      <button type="button" onClick={() => void onCopyCachePath(activeCacheLocations[0].path)} title="Copy cache path"><Copy size={14} /> Copy path</button>
+                      <button type="button" onClick={() => void onOpenCache(activeCacheLocations[0].path)} disabled={!activeCacheLocations[0].available} title={t('settings.library.openCacheFolderTitle')}><FolderOpen size={14} /> {t('settings.library.openButton')}</button>
+                      <button type="button" onClick={() => void onCopyCachePath(activeCacheLocations[0].path)} title={t('settings.library.copyCachePathTitle')}><Copy size={14} /> {t('settings.library.copyPathButton')}</button>
                     </div>
                   </>
                 ) : (
-                  <span className="help-text">Save this cache mode to resolve its active folder.</span>
+                  <span className="help-text">{t('settings.library.saveCacheModeToResolve')}</span>
                 )}
               </div>
               {activeCacheLocations[0] && (
@@ -97,12 +99,12 @@ export default function LibraryAndCacheTab({
               <div className="cache-location-controls">
                 <button className="btn-check-updates" type="button" onClick={() => void onChooseCacheFolder('centralCachePath')}>
                   <Database size={14} />
-                  Choose Folder
+                  {t('settings.library.chooseFolder')}
                 </button>
                 {localSettings.centralCachePath && (
                   <button className="btn-check-updates" type="button" onClick={onUseDefaultCentralCache}>
                     <RotateCcw size={14} />
-                    Use Default
+                    {t('settings.library.useDefault')}
                   </button>
                 )}
               </div>
@@ -111,7 +113,7 @@ export default function LibraryAndCacheTab({
 
           {localSettings.cacheLocation === 'per-drive' && (
             <div className="form-group">
-              <label>Per-drive Cache Locations</label>
+              <label>{t('settings.library.perDriveCacheLocations')}</label>
               {activeCacheLocations.length ? activeCacheLocations.map((item) => (
                 <div className="cache-location-panel" key={item.path}>
                   <div className="cache-location-details">
@@ -120,12 +122,12 @@ export default function LibraryAndCacheTab({
                     <span className="help-text">{cacheLocationDescription(item)}</span>
                   </div>
                   <div className="cache-location-actions">
-                    <button type="button" onClick={() => void onOpenCache(item.path)} disabled={!item.available} title="Open cache folder"><FolderOpen size={14} /> Open</button>
-                    <button type="button" onClick={() => void onCopyCachePath(item.path)} title="Copy cache path"><Copy size={14} /> Copy path</button>
+                    <button type="button" onClick={() => void onOpenCache(item.path)} disabled={!item.available} title={t('settings.library.openCacheFolderTitle')}><FolderOpen size={14} /> {t('settings.library.openButton')}</button>
+                    <button type="button" onClick={() => void onCopyCachePath(item.path)} title={t('settings.library.copyCachePathTitle')}><Copy size={14} /> {t('settings.library.copyPathButton')}</button>
                   </div>
                 </div>
               )) : (
-                <span className="help-text">Open a folder to resolve its drive cache.</span>
+                <span className="help-text">{t('settings.library.openFolderToResolveDriveCache')}</span>
               )}
               <div className="cache-location-controls">
                 <button
@@ -135,20 +137,20 @@ export default function LibraryAndCacheTab({
                   disabled={!currentDriveKey}
                 >
                   <Database size={14} />
-                  Choose Folder
+                  {t('settings.library.chooseFolder')}
                 </button>
               </div>
               <span className="help-text">
                 {currentDriveKey
-                  ? (localSettings.perDriveCachePaths[currentDriveKey] || `Using the default location for ${currentDriveKey}`)
-                  : 'Open a folder to configure its drive.'}
+                  ? (localSettings.perDriveCachePaths[currentDriveKey] || t('settings.library.usingDefaultForDrive', { drive: currentDriveKey }))
+                  : t('settings.library.openFolderToConfigureDrive')}
               </span>
             </div>
           )}
 
           {localSettings.cacheLocation === 'distributed' && (
             <div className="form-group">
-              <label>Distributed Cache Locations</label>
+              <label>{t('settings.library.distributedCacheLocations')}</label>
               {activeCacheLocations.length ? activeCacheLocations.map((item) => (
                 <div className="cache-location-panel" key={item.path}>
                   <div className="cache-location-details">
@@ -157,20 +159,20 @@ export default function LibraryAndCacheTab({
                     <span className="help-text">{cacheLocationDescription(item)}</span>
                   </div>
                   <div className="cache-location-actions">
-                    <button type="button" onClick={() => void onOpenCache(item.path)} disabled={!item.available} title="Open cache folder"><FolderOpen size={14} /> Open</button>
-                    <button type="button" onClick={() => void onCopyCachePath(item.path)} title="Copy cache path"><Copy size={14} /> Copy path</button>
+                    <button type="button" onClick={() => void onOpenCache(item.path)} disabled={!item.available} title={t('settings.library.openCacheFolderTitle')}><FolderOpen size={14} /> {t('settings.library.openButton')}</button>
+                    <button type="button" onClick={() => void onCopyCachePath(item.path)} title={t('settings.library.copyCachePathTitle')}><Copy size={14} /> {t('settings.library.copyPathButton')}</button>
                   </div>
                 </div>
               )) : (
-                <span className="help-text">Open a folder to resolve its distributed cache.</span>
+                <span className="help-text">{t('settings.library.openFolderToResolveDistributed')}</span>
               )}
             </div>
           )}
 
           {cacheMessage && <span className="help-text cache-location-message">{cacheMessage}</span>}
           <SwitchRow
-            label="Auto-clean stale cache after scans"
-            help="After each scan, removes cached data and thumbnails for files and folders that no longer exist."
+            label={t('settings.library.autoCleanCache')}
+            help={t('settings.library.autoCleanCacheHelp')}
             checked={localSettings.autoPruneMissingSubfolderCache}
             onChange={(checked) => onChange('autoPruneMissingSubfolderCache', checked)}
           />
@@ -178,11 +180,11 @@ export default function LibraryAndCacheTab({
       </section>
 
       <section className="settings-subsection settings-section-divider">
-        <h3 className="settings-subsection-title">After deleting</h3>
+        <h3 className="settings-subsection-title">{t('settings.library.afterDeleting')}</h3>
         <div className="settings-card">
           <SwitchRow
-            label="Remove empty source folders after delete"
-            help={`Removes folders a delete leaves empty. Folders outside the loaded folders, unavailable ones and ${isWindows ? 'links and junctions' : 'symbolic links'} are never removed.`}
+            label={t('settings.library.removeEmptyFolders')}
+            help={t(isWindows ? 'settings.library.removeEmptyFoldersHelpWindows' : 'settings.library.removeEmptyFoldersHelp')}
             checked={localSettings.removeEmptyFoldersAfterDelete}
             onChange={(checked) => onChange('removeEmptyFoldersAfterDelete', checked)}
           />

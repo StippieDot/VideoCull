@@ -8,25 +8,32 @@ import type { PowerState, ProcessingPauseState, QueuedAction, TaskbarProgress } 
 import { describeQueuedAction } from '../actionQueue';
 import videoCullIcon from '../assets/videocull-icon.png';
 import { openAppMenuAt, runAppCommand } from '../appCommands';
-import { formatRecentPath, formatSize, modKeyName, plural } from '../utils';
+import { formatRecentPath, formatSize, modKeyName } from '../utils';
 import AppMenu, { type AppMenuItem } from './AppMenu';
 import { formatTimeLeft, listProcessingJobs, TimeLeftEstimator, type ProcessingJob } from './processingStatus';
 import LocationBar, { type LocationBarAppActions } from './LocationBar';
+import { formatNumber, useT, type MessageKey } from '../i18n';
 import './TitleBar.css';
 
-// Must match the top-level menus in electron/app-menu.js; the main process opens them by label.
+// `label` must match the top-level menus in electron/app-menu.js; the main process opens them by
+// label, so only the displayed text (`labelKey`) is translated.
 const MENUS = [
-  { label: 'File', accessKey: 'f' },
-  { label: 'Actions', accessKey: 'a' },
-  { label: 'View', accessKey: 'v' },
-  { label: 'Video', accessKey: 'd' },
-  { label: 'Help', accessKey: 'h' },
-] as const;
+  { label: 'File', labelKey: 'titleBar.menuFile', accessKey: 'f' },
+  { label: 'Actions', labelKey: 'titleBar.menuActions', accessKey: 'a' },
+  { label: 'View', labelKey: 'titleBar.menuView', accessKey: 'v' },
+  { label: 'Video', labelKey: 'titleBar.menuVideo', accessKey: 'd' },
+  { label: 'Help', labelKey: 'titleBar.menuHelp', accessKey: 'h' },
+] as const satisfies ReadonlyArray<{ label: string; labelKey: MessageKey; accessKey: string }>;
 
 type MenuLabel = typeof MENUS[number]['label'];
 
-// Labels match Actions › When Processing Finishes, whose items the choices run.
-const FINISH_ACTIONS = [['none', 'Do Nothing'], ['sleep', 'Sleep'], ['shutdown', 'Shut Down']] as const;
+// Labels match Actions › When Processing Finishes, whose items the choices run, so only the
+// displayed text (`labelKey`) is translated.
+const FINISH_ACTIONS = [
+  ['none', 'Do Nothing', 'titleBar.finishDoNothing'],
+  ['sleep', 'Sleep', 'titleBar.finishSleep'],
+  ['shutdown', 'Shut Down', 'titleBar.finishShutDown'],
+] as const satisfies ReadonlyArray<readonly [string, string, MessageKey]>;
 
 const FINISH_ACTION_GLYPHS = { none: null, sleep: Moon, shutdown: Power } as const;
 
@@ -72,11 +79,12 @@ function useTaskbarProgress(jobs: ProcessingJob[], paused: boolean) {
 }
 
 function JobRow({ job, timeLeft, paused }: { job: ProcessingJob; timeLeft?: string; paused: boolean }) {
+  const t = useT();
   return (
     <div className="processing-job">
       <div className="processing-job-text">
         <span className="processing-job-label">{job.label}</span>
-        <span className="processing-job-detail">{[job.detail, paused ? 'Paused' : timeLeft].filter(Boolean).join(' · ')}</span>
+        <span className="processing-job-detail">{[job.detail, paused ? t('titleBar.paused') : timeLeft].filter(Boolean).join(' · ')}</span>
       </div>
       <div className="processing-job-track" aria-hidden="true">
         <div
@@ -122,6 +130,7 @@ function MenuLabelText({ label, accessKey, showAccessKey }: { label: string; acc
 
 /** The File / Actions / View / Video / Help buttons; each opens the matching native menu below it. */
 function AppMenuButtons() {
+  const t = useT();
   const [openMenu, setOpenMenu] = useState<MenuLabel | null>(null);
   const [altHeld, setAltHeld] = useState(false);
   const buttonRefs = useRef(new Map<MenuLabel, HTMLButtonElement>());
@@ -169,8 +178,8 @@ function AppMenuButtons() {
   }, []);
 
   return (
-    <nav className="title-bar-menus" aria-label="Application menu">
-      {MENUS.map(({ label, accessKey }) => (
+    <nav className="title-bar-menus" aria-label={t('titleBar.applicationMenu')}>
+      {MENUS.map(({ label, labelKey, accessKey }) => (
         <button
           key={label}
           ref={(element) => {
@@ -184,7 +193,7 @@ function AppMenuButtons() {
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => void open(label)}
         >
-          <MenuLabelText label={label} accessKey={accessKey} showAccessKey={altHeld} />
+          <MenuLabelText label={t(labelKey)} accessKey={accessKey} showAccessKey={altHeld} />
         </button>
       ))}
     </nav>
@@ -204,6 +213,7 @@ interface ProcessingStatusProps {
 
 /** The status button with its pause button, and the panel listing every running job. */
 function ProcessingStatus({ status, jobs, queuedActions, paused, pauseStatus, canPause, power, timeLeft }: ProcessingStatusProps) {
+  const t = useT();
   const pillRef = useRef<HTMLButtonElement>(null);
   const [panelAt, setPanelAt] = useState<{ x: number; y: number } | null>(null);
   const togglePanel = () => {
@@ -219,36 +229,36 @@ function ProcessingStatus({ status, jobs, queuedActions, paused, pauseStatus, ca
   const extraJobs = Math.max(0, jobs.length - 1);
   const extraCount = extraJobs + queuedActions.length;
   const extraAriaLabel = extraJobs > 0 && queuedActions.length > 0
-    ? `and ${extraJobs} more, ${queuedActions.length} queued`
+    ? t('titleBar.extraMoreAndQueued', { extra: extraJobs, queued: queuedActions.length })
     : extraJobs > 0
-      ? `and ${extraJobs} more`
-      : `${queuedActions.length} queued`;
+      ? t('titleBar.extraMore', { extra: extraJobs })
+      : t('titleBar.queuedCount', { count: queuedActions.length });
   const panelItems: AppMenuItem[] = [
     ...(canPause ? [{
       key: 'pause',
-      label: paused ? 'Resume Processing' : 'Pause Processing',
+      label: paused ? t('titleBar.resumeProcessing') : t('titleBar.pauseProcessing'),
       icon: paused ? Play : Pause,
       disabled: pauseStatus === 'pausing',
       onSelect: () => void window.electronAPI?.setProcessingPaused(!paused),
     }] : []),
     ...(queuedActions.length > 0 ? [
       { type: 'separator' as const, key: 'sep-queue' },
-      { type: 'heading' as const, key: 'queued-heading', label: 'Queued next' },
+      { type: 'heading' as const, key: 'queued-heading', label: t('titleBar.queuedNext') },
       ...queuedActions.map((action, index): AppMenuItem => {
         const actionLabel = describeQueuedAction(action);
         return {
           key: `queued-${action.id}`,
           label: `${index + 1}. ${actionLabel}`,
           icon: Clock,
-          detail: 'Remove',
-          title: `Remove ${actionLabel} from queue`,
+          detail: t('titleBar.remove'),
+          title: t('titleBar.removeFromQueue', { action: actionLabel }),
           keepOpen: true,
           onSelect: () => useStore.getState().removeQueuedAction(action.id),
         };
       }),
       ...(queuedActions.length > 1 ? [{
         key: 'clear-queue',
-        label: 'Clear Queue',
+        label: t('titleBar.clearQueue'),
         icon: X,
         tone: 'secondary' as const,
         keepOpen: true,
@@ -257,10 +267,10 @@ function ProcessingStatus({ status, jobs, queuedActions, paused, pauseStatus, ca
     ] : []),
     ...(power.processing ? [
       { type: 'separator' as const, key: 'sep-finish' },
-      { type: 'heading' as const, key: 'finish', label: 'When processing finishes' },
-      ...FINISH_ACTIONS.map(([action, label]): AppMenuItem => ({
+      { type: 'heading' as const, key: 'finish', label: t('titleBar.whenProcessingFinishes') },
+      ...FINISH_ACTIONS.map(([action, label, labelKey]): AppMenuItem => ({
         key: action,
-        label,
+        label: t(labelKey),
         radio: true,
         checked: power.finishAction === action,
         onSelect: () => void runAppCommand(`Actions > When Processing Finishes > ${label}`),
@@ -275,7 +285,7 @@ function ProcessingStatus({ status, jobs, queuedActions, paused, pauseStatus, ca
           ref={pillRef}
           type="button"
           className="title-bar-status-button"
-          title={[status.label, statusDetail, paused ? 'Paused' : '', queuedActions.length > 0 ? `${queuedActions.length} queued` : ''].filter(Boolean).join(' · ')}
+          title={[status.label, statusDetail, paused ? t('titleBar.paused') : '', queuedActions.length > 0 ? t('titleBar.queuedCount', { count: queuedActions.length }) : ''].filter(Boolean).join(' · ')}
           aria-haspopup="menu"
           aria-expanded={panelAt !== null}
           onMouseDown={(event) => event.preventDefault()}
@@ -285,18 +295,18 @@ function ProcessingStatus({ status, jobs, queuedActions, paused, pauseStatus, ca
           <span className="title-bar-status" role="status">
             <span className="title-bar-status-label">{status.label}</span>
             {statusDetail && <span className="title-bar-status-detail">{statusDetail}</span>}
-            {paused && <span className="title-bar-status-paused">Paused</span>}
+            {paused && <span className="title-bar-status-paused">{t('titleBar.paused')}</span>}
           </span>
           {extraCount > 0 && <span className="title-bar-status-more" role="img" aria-label={extraAriaLabel}>+{extraCount}</span>}
           {FinishGlyph && (
-            <FinishGlyph size={12} className="title-bar-status-finish" aria-label={power.finishAction === 'sleep' ? 'Then sleep' : 'Then shut down'} />
+            <FinishGlyph size={12} className="title-bar-status-finish" aria-label={power.finishAction === 'sleep' ? t('titleBar.thenSleep') : t('titleBar.thenShutDown')} />
           )}
         </button>
         {canPause && <button
           type="button"
           className={`title-bar-icon-button${paused ? ' paused' : ''}`}
-          title={pauseStatus === 'running' ? 'Pause processing' : pauseStatus === 'pausing' ? 'Pausing...' : 'Resume processing'}
-          aria-label={pauseStatus === 'running' ? 'Pause processing' : 'Resume processing'}
+          title={pauseStatus === 'running' ? t('titleBar.pauseProcessingTitle') : pauseStatus === 'pausing' ? t('titleBar.pausing') : t('titleBar.resumeProcessingTitle')}
+          aria-label={pauseStatus === 'running' ? t('titleBar.pauseProcessingTitle') : t('titleBar.resumeProcessingTitle')}
           disabled={pauseStatus === 'pausing'}
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => void window.electronAPI?.setProcessingPaused(pauseStatus === 'running')}
@@ -306,7 +316,7 @@ function ProcessingStatus({ status, jobs, queuedActions, paused, pauseStatus, ca
       </div>
       {panelAt && (
         <AppMenu
-          label="Processing"
+          label={t('titleBar.processing')}
           content={jobs.map((job) => <JobRow key={job.id} job={job} timeLeft={timeLeft.get(job.id)} paused={paused} />)}
           items={panelItems}
           className="processing-panel"
@@ -330,6 +340,7 @@ export default function TitleBar({ isPrivate, onOpenCommandPalette, locationActi
   onOpenCommandPalette: () => void;
   locationActions: LocationBarAppActions;
 }) {
+  const t = useT();
   const directories = useStore((s) => s.directories);
   // Compared field by field, so the bar only re-renders when processing progress changes.
   const processingInputs = useStore(useShallow((s) => ({
@@ -357,7 +368,7 @@ export default function TitleBar({ isPrivate, onOpenCommandPalette, locationActi
     ? 'VideoCull'
     : directories.length === 1
       ? formatRecentPath(directories[0])
-      : `${formatRecentPath(directories[0])} + ${directories.length - 1} more`;
+      : t('titleBar.moreFolders', { path: formatRecentPath(directories[0]), count: directories.length - 1 });
 
   return (
     <header className="title-bar">
@@ -389,22 +400,22 @@ export default function TitleBar({ isPrivate, onOpenCommandPalette, locationActi
             type="button"
             className="title-bar-marked"
             disabled={processingInputs.isScanning || isDeleting}
-            title={`Delete ${plural(marked.count, 'marked video')} (${formatSize(marked.size)})… (${modKeyName()}+Backspace)`}
-            aria-label={`Delete ${plural(marked.count, 'marked video')}`}
+            title={t(marked.count === 1 ? 'titleBar.deleteMarkedTitleOne' : 'titleBar.deleteMarkedTitleOther', { count: formatNumber(marked.count), size: formatSize(marked.size), mod: modKeyName() })}
+            aria-label={t(marked.count === 1 ? 'titleBar.deleteMarkedOne' : 'titleBar.deleteMarkedOther', { count: formatNumber(marked.count) })}
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => void runAppCommand('Actions > Delete Marked Videos')}
           >
             <Trash2 size={13} aria-hidden="true" />
-            {marked.count.toLocaleString()}
-            <span className="title-bar-marked-detail"> marked · {formatSize(marked.size)}</span>
+            {formatNumber(marked.count)}
+            <span className="title-bar-marked-detail">{t('titleBar.markedDetail', { size: formatSize(marked.size) })}</span>
           </button>
         )}
         {!isPrivate && (
           <button
             type="button"
             className="title-bar-icon-button"
-            title={`Find a command, folder or video (${modKeyName()}+K)`}
-            aria-label="Quick open"
+            title={t('titleBar.quickOpenTitle', { mod: modKeyName() })}
+            aria-label={t('titleBar.quickOpen')}
             onMouseDown={(event) => event.preventDefault()}
             onClick={onOpenCommandPalette}
           >
