@@ -43,6 +43,7 @@ const { createSettingsStore } = require('./settings-store');
 const { runPowerCommand } = require('./system-power');
 const { buildMenuTemplate, listCommands, normalizeRendererMenuState, EMPTY_RENDERER_MENU_STATE } = require('./app-menu');
 const { runMenuCommand, openMenuAt, applyTaskbarProgress } = require('./menu-commands');
+const { normalizeLanguageSetting, resolveLocale, createTranslator } = require('./i18n');
 const perfMetrics = require('./perf-metrics');
 const log = require('./logger');
 const { getCacheLocationInfo } = require('./cache-location-info');
@@ -591,7 +592,7 @@ app.whenReady().then(async () => {
   if (updatesEnabled) setupAutoUpdater();
 }).catch((error) => {
   log.error('[startup] VideoCull could not finish starting:', error);
-  dialog.showErrorBox('VideoCull could not start', error.message);
+  dialog.showErrorBox(currentTranslator()('dialog.startupFailed.title'), error.message);
   app.exit(1);
 });
 
@@ -607,6 +608,26 @@ function openFolderPath(folderPath) {
     (error) => { if (error) log.warn(`[menu] Could not open ${folderPath}: ${error}`); },
     (err) => log.warn(`[menu] Could not open ${folderPath}:`, err),
   );
+}
+
+/**
+ * The language main-process strings render in: the stored `language` setting, with `auto`
+ * following the system language. Before settings load (or if they could not be read) the
+ * setting is unknown, so `auto` applies.
+ */
+function currentLocale() {
+  let setting = 'auto';
+  try {
+    setting = settingsStore.get().language;
+  } catch {
+    // settingsStore is not initialised yet; the system language decides.
+  }
+  return resolveLocale(setting, app.getLocale());
+}
+
+/** Translator for the current language; fetched per use so a settings change applies at once. */
+function currentTranslator() {
+  return createTranslator(currentLocale());
 }
 
 /** The app menu is rebuilt whenever its state changes; the state changes rarely. */
@@ -635,7 +656,7 @@ function setApplicationMenu() {
     openHelpWebsite: () => openExternalLink(`${product.website}/support/`),
     openSponsors: () => openExternalLink(`https://github.com/sponsors/${product.publisher}`),
     openPayPal: () => openExternalLink('https://paypal.me/stippiedot'),
-  });
+  }, currentLocale());
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
 
@@ -801,7 +822,7 @@ const settingsStore = createSettingsStore({
   writeBackup: (settings) => writeJsonFile(`${CONFIG_FILE}.bak`, settings),
   keepCorrupt: () => fs.copyFile(settingsFilePath(), settingsFilePath(`settings.corrupt-${Date.now()}.json`)),
   keepBackup: () => fs.copyFile(settingsFilePath(`${CONFIG_FILE}.bak`), settingsFilePath(`settings.before-reset-${Date.now()}.json`)),
-  normalize: (settings) => ({ ...settings, theme: normalizeColorTheme(settings.theme) }),
+  normalize: (settings) => ({ ...settings, theme: normalizeColorTheme(settings.theme), language: normalizeLanguageSetting(settings.language) }),
   warn: (message, error) => log.warn(message, error),
 });
 
@@ -813,15 +834,16 @@ async function loadSettingsOrAskToRecover() {
   const result = await settingsStore.load();
   if (result.status === 'ok') return true;
   log.error(`[settings] ${settingsFilePath()} could not be read`);
+  const t = currentTranslator();
   const buttons = result.backupAvailable
-    ? ['Restore last good settings', 'Start with defaults', 'Quit']
-    : ['Start with defaults', 'Quit'];
+    ? [t('dialog.settingsUnreadable.restore'), t('dialog.settingsUnreadable.startWithDefaults'), t('dialog.settingsUnreadable.quit')]
+    : [t('dialog.settingsUnreadable.startWithDefaults'), t('dialog.settingsUnreadable.quit')];
   const quitId = buttons.length - 1;
   const { response } = await dialog.showMessageBox({
     type: 'error',
-    title: 'Settings could not be read',
-    message: 'VideoCull could not read its settings file.',
-    detail: `Your review decisions are stored in the folder caches and are not affected.\n\n${result.backupAvailable ? 'You can restore the settings from the last successful save, or start with default settings.' : 'No earlier copy is available, so VideoCull can only start with default settings.'} The unreadable file${result.backupAvailable ? ', and the last good settings if you do not use them, are' : ' is'} kept in:\n${app.getPath('userData')}`,
+    title: t('dialog.settingsUnreadable.title'),
+    message: t('dialog.settingsUnreadable.message'),
+    detail: t(result.backupAvailable ? 'dialog.settingsUnreadable.detailWithBackup' : 'dialog.settingsUnreadable.detailNoBackup', { path: app.getPath('userData') }),
     buttons,
     defaultId: 0,
     // Closing the window or pressing Esc is no choice, so it must not pick one.
@@ -1024,9 +1046,10 @@ async function quarantineCorruptCacheDb(folderPath, cacheOptions, reason) {
   }
   cacheService.allowFolder(folderPath, cacheOptions);
 
+  const t = currentTranslator();
   sendToRenderer('app-notification', {
-    title: `Cache rebuilt: ${folderDisplayName(folderPath)}`,
-    detail: 'Damaged DB was quarantined; cached decisions there may be missing.',
+    title: t('notification.cacheRebuilt.title', { folder: folderDisplayName(folderPath) }),
+    detail: t('notification.cacheRebuilt.detail'),
     kind: 'warning',
     dedupeKey: `corrupt-cache:${folderPath}`,
     durationMs: 8000,
@@ -1654,8 +1677,10 @@ async function mapWithConcurrency(items, limit, worker) {
 }
 
 function buildReportHtml(videos, dirPaths) {
+  const t = currentTranslator();
+  const locale = t.locale;
   const roots = normalizeReportRoots(dirPaths);
-  const sortedVideos = [...videos].sort((a, b) => a.filename.localeCompare(b.filename));
+  const sortedVideos = [...videos].sort((a, b) => a.filename.localeCompare(b.filename, locale === 'ja' ? 'ja' : undefined));
 
   const getRelativeFolder = (videoPath) => {
     const folder = path.dirname(videoPath);
@@ -1666,7 +1691,7 @@ function buildReportHtml(videos, dirPaths) {
     if (!root) return folder;
     const rel = path.relative(root, folder).replace(/\\/g, '/');
     const rootName = roots.length > 1 ? (path.basename(root) || root) : '';
-    if (!rel || rel === '.') return rootName ? `${rootName} / Root` : 'Root';
+    if (!rel || rel === '.') return rootName ? `${rootName} / ${t('report.rootFolder')}` : t('report.rootFolder');
     return rootName ? `${rootName} / ${rel}` : rel;
   };
 
@@ -1682,7 +1707,7 @@ function buildReportHtml(videos, dirPaths) {
       }
     }
     return Array.from(map.entries())
-      .sort(([a], [b]) => a.localeCompare(b))
+      .sort(([a], [b]) => a.localeCompare(b, locale === 'ja' ? 'ja' : undefined))
       .map(([folder, folderVideos]) => ({ folder, videos: folderVideos }));
   };
 
@@ -1705,7 +1730,7 @@ function buildReportHtml(videos, dirPaths) {
       <td>${escapeHtml(formatBytes(video.sizeBytes || 0))}</td>
       <td>${escapeHtml(formatDuration(video.durationSecs))}</td>
       <td>${escapeHtml(formatDate(video.metadataDate || video.date))}</td>
-      <td><span class="status status-${escapeHtml(video.status)}">${escapeHtml(video.status)}</span></td>
+      <td><span class="status status-${escapeHtml(video.status)}">${escapeHtml(['keep', 'delete', 'skipped', 'pending'].includes(video.status) ? t(`report.status.${video.status}`) : video.status)}</span></td>
     </tr>`;
 
   const folderSectionHtml = (folder, items) => `
@@ -1714,15 +1739,15 @@ function buildReportHtml(videos, dirPaths) {
       <table>
         <thead>
           <tr>
-            <th>Filename</th>
-            <th>Size</th>
-            <th>Duration</th>
-            <th>Date</th>
-            <th>Status</th>
+            <th>${escapeHtml(t('report.filename'))}</th>
+            <th>${escapeHtml(t('report.size'))}</th>
+            <th>${escapeHtml(t('report.duration'))}</th>
+            <th>${escapeHtml(t('report.date'))}</th>
+            <th>${escapeHtml(t('report.status'))}</th>
           </tr>
         </thead>
         <tbody>
-          ${items.length > 0 ? items.map(rowHtml).join('') : '<tr><td colspan="5" class="empty">No videos</td></tr>'}
+          ${items.length > 0 ? items.map(rowHtml).join('') : `<tr><td colspan="5" class="empty">${escapeHtml(t('report.noVideos'))}</td></tr>`}
         </tbody>
       </table>
     </div>`;
@@ -1732,16 +1757,16 @@ function buildReportHtml(videos, dirPaths) {
     return `
     <section class="group">
       <h2>${escapeHtml(title)} <span>(${items.length})</span></h2>
-      ${items.length > 0 ? folders.map((folderGroup) => folderSectionHtml(folderGroup.folder, folderGroup.videos)).join('') : '<p class="empty">No videos</p>'}
+      ${items.length > 0 ? folders.map((folderGroup) => folderSectionHtml(folderGroup.folder, folderGroup.videos)).join('') : `<p class="empty">${escapeHtml(t('report.noVideos'))}</p>`}
     </section>`;
   };
 
   return `<!doctype html>
-  <html lang="en">
+  <html lang="${locale}">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>VideoCull Report</title>
+    <title>${escapeHtml(t('report.title'))}</title>
     <style>
       :root { color-scheme: dark; }
       body { margin: 0; font-family: Arial, sans-serif; background: #0b0b12; color: #f3f4f6; }
@@ -1775,24 +1800,24 @@ function buildReportHtml(videos, dirPaths) {
   <body>
     <div class="wrap">
       <header class="hero">
-        <h1>VideoCull Report</h1>
-        <p>${escapeHtml(roots.length === 1 ? roots[0] : `${roots.length} folders`)}</p>
-        <p>Exported ${escapeHtml(new Date().toLocaleString())}</p>
+        <h1>${escapeHtml(t('report.title'))}</h1>
+        <p>${escapeHtml(roots.length === 1 ? roots[0] : t('report.folderCount', { count: roots.length }))}</p>
+        <p>${escapeHtml(t('report.exported', { date: new Date().toLocaleString(locale === 'ja' ? 'ja-JP' : undefined) }))}</p>
       </header>
 
       <section class="summary">
-        <div class="card"><div class="label">Total videos</div><div class="value">${sortedVideos.length}</div></div>
-        <div class="card"><div class="label">Total size</div><div class="value">${escapeHtml(formatBytes(totalSize))}</div></div>
-        <div class="card"><div class="label">Kept size</div><div class="value">${escapeHtml(formatBytes(keptSize))}</div></div>
-        <div class="card"><div class="label">Delete size</div><div class="value">${escapeHtml(formatBytes(deletedSize))}</div></div>
-        <div class="card"><div class="label">Skipped size</div><div class="value">${escapeHtml(formatBytes(skippedSize))}</div></div>
-        <div class="card"><div class="label">Pending size</div><div class="value">${escapeHtml(formatBytes(pendingSize))}</div></div>
+        <div class="card"><div class="label">${escapeHtml(t('report.totalVideos'))}</div><div class="value">${sortedVideos.length}</div></div>
+        <div class="card"><div class="label">${escapeHtml(t('report.totalSize'))}</div><div class="value">${escapeHtml(formatBytes(totalSize))}</div></div>
+        <div class="card"><div class="label">${escapeHtml(t('report.keptSize'))}</div><div class="value">${escapeHtml(formatBytes(keptSize))}</div></div>
+        <div class="card"><div class="label">${escapeHtml(t('report.deleteSize'))}</div><div class="value">${escapeHtml(formatBytes(deletedSize))}</div></div>
+        <div class="card"><div class="label">${escapeHtml(t('report.skippedSize'))}</div><div class="value">${escapeHtml(formatBytes(skippedSize))}</div></div>
+        <div class="card"><div class="label">${escapeHtml(t('report.pendingSize'))}</div><div class="value">${escapeHtml(formatBytes(pendingSize))}</div></div>
       </section>
 
-      ${sectionHtml('Keep', groups.keep)}
-      ${sectionHtml('Delete', groups.delete)}
-      ${sectionHtml('Skipped', groups.skipped)}
-      ${sectionHtml('Pending', groups.pending)}
+      ${sectionHtml(t('report.keep'), groups.keep)}
+      ${sectionHtml(t('report.delete'), groups.delete)}
+      ${sectionHtml(t('report.skipped'), groups.skipped)}
+      ${sectionHtml(t('report.pending'), groups.pending)}
     </div>
   </body>
   </html>`;
@@ -2641,9 +2666,10 @@ async function generateThumbnailsRun(videos, dirPath, options) {
   }
 
   if (thumbnailPersistenceFailed) {
+    const t = currentTranslator();
     sendToRenderer('app-notification', {
-      title: 'Some thumbnails were not saved',
-      detail: 'Generated thumbnails remain visible, but some may need to be regenerated after restarting.',
+      title: t('notification.thumbnailsNotSaved.title'),
+      detail: t('notification.thumbnailsNotSaved.detail'),
       kind: 'warning',
       dedupeKey: 'thumbnail-persistence-failed',
     });
@@ -2676,7 +2702,7 @@ async function comparableVideos(videos, context = 'find-duplicates') {
 ipcMain.handle('find-duplicates', (_event, videos, options = {}) => powerManager.trackWork(async () => {
   processingRuns.cancelKinds('duplicate');
   if (!Array.isArray(videos) || libraryRegistry.rootCount() === 0) {
-    return { status: 'error', error: 'No loaded videos to compare.' };
+    return { status: 'error', error: currentTranslator()('error.noLoadedVideosToCompare') };
   }
 
   const { videos: safeVideos, inputCount, rejectedCount, counts } = await comparableVideos(videos, 'find-duplicates');
@@ -2750,7 +2776,7 @@ const MAX_SKIPPED_PAIRS = 1_000_000;
 ipcMain.handle('find-partial-clips', (_event, videos, options = {}) => powerManager.trackWork(async () => {
   processingRuns.cancelKinds('duplicate');
   if (!Array.isArray(videos) || libraryRegistry.rootCount() === 0) {
-    return { status: 'error', error: 'No loaded videos to compare.' };
+    return { status: 'error', error: currentTranslator()('error.noLoadedVideosToCompare') };
   }
   const { videos: safeVideos, inputCount, rejectedCount, counts } = await comparableVideos(videos, 'find-partial-clips');
   if (safeVideos.length < 2) {
@@ -3044,10 +3070,11 @@ ipcMain.handle('export-report', async (_event, videos, dirPaths) => {
   if (roots.length === 0 || !Array.isArray(videos) || videos.length === 0) return 'error';
 
   const defaultFileName = `videocull-report-${new Date().toISOString().slice(0, 10)}.html`;
+  const t = currentTranslator();
   const result = await dialog.showSaveDialog(mainWindow, {
-    title: 'Export VideoCull Report',
+    title: t('dialog.export.saveTitle'),
     defaultPath: path.join(app.getPath('documents'), defaultFileName),
-    filters: [{ name: 'HTML', extensions: ['html'] }],
+    filters: [{ name: t('dialog.export.filterHtml'), extensions: ['html'] }],
     properties: ['createDirectory'],
   });
 
@@ -3064,12 +3091,13 @@ ipcMain.handle('export-report', async (_event, videos, dirPaths) => {
 });
 
 ipcMain.handle('choose-report-scope', async () => {
+  const t = currentTranslator();
   const result = await dialog.showMessageBox(mainWindow, {
     type: 'question',
-    title: 'Export Report',
-    message: 'What do you want to export?',
-    detail: 'Choose whether to export all loaded videos or only the current filtered selection.',
-    buttons: ['All videos', 'Filtered selection', 'Cancel'],
+    title: t('dialog.export.scopeTitle'),
+    message: t('dialog.export.scopeMessage'),
+    detail: t('dialog.export.scopeDetail'),
+    buttons: [t('dialog.export.allVideos'), t('dialog.export.filteredSelection'), t('common.cancel')],
     defaultId: 0,
     cancelId: 2,
     noLink: true,
@@ -3082,10 +3110,10 @@ ipcMain.handle('choose-report-scope', async () => {
 
 ipcMain.handle('validate-cache-location', async (_event, dirPath, expectedDriveKey = null) => {
   if (!dirPath || typeof dirPath !== 'string') {
-    return { ok: false, error: 'No folder selected.' };
+    return { ok: false, error: currentTranslator()('error.noFolderSelected') };
   }
   if (expectedDriveKey && getDriveKeyForPath(dirPath) !== String(expectedDriveKey).toUpperCase()) {
-    return { ok: false, error: `Pick a folder on ${expectedDriveKey}.` };
+    return { ok: false, error: currentTranslator()('error.pickFolderOnDrive', { drive: expectedDriveKey }) };
   }
   return testWritableDirectory(dirPath);
 });
@@ -3099,12 +3127,13 @@ ipcMain.handle('get-auto-concurrency', async (_event, settingsOverride) => {
 
 
 ipcMain.handle('confirm-distributed-mode', async () => {
+  const t = currentTranslator();
   const { response } = await dialog.showMessageBox(mainWindow, {
     type: 'warning',
-    title: 'Distributed mode is not recommended',
-    message: 'Are you sure you want to use Distributed cache mode?',
-    detail: 'Cache is stored in a hidden .videocull folder inside each video folder. Switching back to Centralised or Per-drive later may be impossible without losing cache data if the tracking index is missing or a drive is disconnected.',
-    buttons: ['I understand, use Distributed', 'Cancel'],
+    title: t('dialog.distributedMode.title'),
+    message: t('dialog.distributedMode.message'),
+    detail: t('dialog.distributedMode.detail'),
+    buttons: [t('dialog.distributedMode.confirm'), t('common.cancel')],
     defaultId: 1,
     cancelId: 1,
     noLink: true,
@@ -3116,12 +3145,13 @@ ipcMain.handle('confirm-thumbnail-rebuild', async (_event, fromCount, toCount, v
   const from = Number.isFinite(Number(fromCount)) ? Number(fromCount) : 0;
   const to = Number.isFinite(Number(toCount)) ? Number(toCount) : 0;
   const count = Number.isFinite(Number(videoCount)) ? Math.max(0, Number(videoCount)) : 0;
+  const t = currentTranslator();
   const { response } = await dialog.showMessageBox(mainWindow, {
     type: 'warning',
-    title: 'Thumbnail count changed',
-    message: 'Increasing thumbnails per video will rebuild affected thumbnails on the next scan.',
-    detail: `Changed from ${from} to ${to} frames. ${count} loaded video${count === 1 ? '' : 's'} already have thumbnails. Video files are not modified.`,
-    buttons: ['Save preference', 'Cancel'],
+    title: t('dialog.thumbnailRebuild.title'),
+    message: t('dialog.thumbnailRebuild.message'),
+    detail: t(count === 1 ? 'dialog.thumbnailRebuild.detailOne' : 'dialog.thumbnailRebuild.detailMany', { from, to, count }),
+    buttons: [t('dialog.thumbnailRebuild.save'), t('common.cancel')],
     defaultId: 0,
     cancelId: 1,
     noLink: true,
@@ -3157,12 +3187,13 @@ ipcMain.handle('migrate-cache-settings', async (_event, _oldSettings, newSetting
   const toOptions = normalizeCacheSettings(newSettings);
   const targetRoots = new Set(knownFolders.map((folderPath) => cache.resolveCachePaths(folderPath, toOptions).cacheRootDir));
 
+  const t = currentTranslator();
   const { response } = await dialog.showMessageBox(mainWindow, {
     type: 'question',
-    title: 'Cache storage changed',
-    message: 'How should VideoCull handle existing cache data?',
-    detail: `${knownFolders.length} known folder cache${knownFolders.length === 1 ? '' : 's'} can be moved to the new location. Choose Start fresh to discard cache and regenerate thumbnails/metadata next scan.`,
-    buttons: ['Migrate existing cache', 'Start fresh', 'Cancel'],
+    title: t('dialog.cacheStorage.title'),
+    message: t('dialog.cacheStorage.message'),
+    detail: t(knownFolders.length === 1 ? 'dialog.cacheStorage.detailOne' : 'dialog.cacheStorage.detailMany', { count: knownFolders.length }),
+    buttons: [t('dialog.cacheStorage.migrate'), t('dialog.cacheStorage.startFresh'), t('common.cancel')],
     defaultId: 0,
     cancelId: 2,
     noLink: true,
@@ -3184,7 +3215,7 @@ ipcMain.handle('migrate-cache-settings', async (_event, _oldSettings, newSetting
     for (const targetRoot of targetRoots) {
       const writable = await testWritableDirectory(targetRoot);
       if (!writable.ok) {
-        return { status: 'error', migrated: 0, errors: [`Cannot write to ${targetRoot}: ${writable.error}`] };
+        return { status: 'error', migrated: 0, errors: [currentTranslator()('error.cannotWriteTo', { path: targetRoot, error: writable.error })] };
       }
     }
 
@@ -3295,12 +3326,13 @@ ipcMain.handle('dismiss-legacy-install-prompt', async () => {
 ipcMain.handle('uninstall-legacy-install', async () => {
   const status = await getLegacyTransitionStatus();
   if (!status.eligible) return false;
+  const t = currentTranslator();
   const { response } = await dialog.showMessageBox(mainWindow, {
     type: 'warning',
-    title: 'Remove previous VideoCull installation',
-    message: `Uninstall ${status.displayName}?`,
-    detail: 'Your shared VideoCull profile and cache folders will remain. VideoCull does not delete them automatically.',
-    buttons: ['Open uninstaller', 'Cancel'],
+    title: t('dialog.legacyInstall.title'),
+    message: t('dialog.legacyInstall.message', { name: status.displayName }),
+    detail: t('dialog.legacyInstall.detail'),
+    buttons: [t('dialog.legacyInstall.openUninstaller'), t('common.cancel')],
     defaultId: 1,
     cancelId: 1,
     noLink: true,
@@ -3321,9 +3353,12 @@ ipcMain.handle('get-config', async () => {
 // The renderer sends only the keys it changed; main merges them onto its copy (settings-store).
 ipcMain.handle('save-config', async (_event, patch) => {
   if (!patch || typeof patch !== 'object' || Array.isArray(patch)) return false;
+  const previousLanguage = settingsStore.get().language;
   if (!await settingsStore.save(patch)) return false;
   const settings = settingsStore.get();
   applyNativeTheme(settings.theme);
+  // Menu labels are built in the current language, so a language change rebuilds the menu.
+  if (patch.language !== undefined && patch.language !== previousLanguage) setApplicationMenu();
   powerManager.setKeepAwake(settings.keepAwakeWhileProcessing !== false);
   const wantsMica = settings.micaTitleBar !== false;
   if (micaSupported && wantsMica !== useMica) applyWindowMaterial(wantsMica);
