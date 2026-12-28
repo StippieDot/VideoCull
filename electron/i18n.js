@@ -287,7 +287,7 @@ const ja = {
 
   'dialog.distributedMode.title': '分散モードは推奨されません',
   'dialog.distributedMode.message': '分散キャッシュモードを使用してもよろしいですか？',
-  'dialog.distributedMode.detail': 'キャッシュは各動画フォルダ内の隠しフォルダ「.videocull」に保存されます。後で「集中管理」または「ドライブごと」に戻す際、追跡インデックスがない、またはドライブが接続されていないと、キャッシュデータを失わずに戻すことができない場合があります。',
+  'dialog.distributedMode.detail': 'キャッシュは各動画フォルダ内の隠しフォルダ「.videocull」に保存されます。後で「一元化」または「ドライブごと」に戻す際、追跡インデックスがない、またはドライブが接続されていないと、キャッシュデータを失わずに戻すことができない場合があります。',
   'dialog.distributedMode.confirm': '理解しました。分散モードを使用します',
   'dialog.cacheStorage.title': 'キャッシュの保存場所が変更されました',
   'dialog.cacheStorage.message': '既存のキャッシュデータをどう扱いますか？',

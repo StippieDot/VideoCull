@@ -12,7 +12,7 @@ import { formatRecentPath, formatSize, modKeyName } from '../utils';
 import AppMenu, { type AppMenuItem } from './AppMenu';
 import { formatTimeLeft, listProcessingJobs, TimeLeftEstimator, type ProcessingJob } from './processingStatus';
 import LocationBar, { type LocationBarAppActions } from './LocationBar';
-import { formatNumber, useT, type MessageKey } from '../i18n';
+import { formatNumber, useI18n, useT, type MessageKey } from '../i18n';
 import './TitleBar.css';
 
 // `label` must match the top-level menus in electron/app-menu.js; the main process opens them by
@@ -352,7 +352,8 @@ export default function TitleBar({ isPrivate, onOpenCommandPalette, locationActi
     isVerifying: s.isVerifying,
     scanProgress: s.scanProgress,
   })));
-  const jobs = useMemo(() => listProcessingJobs(processingInputs), [processingInputs]);
+  const locale = useI18n((s) => s.locale);
+  const jobs = useMemo(() => listProcessingJobs(processingInputs), [processingInputs, locale]);
   const queuedActions = useStore((s) => s.queuedActions);
   const power = usePowerState();
   const pauseStatus = useProcessingPauseState().status;

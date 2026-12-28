@@ -12,6 +12,8 @@ export const en = {
   'queue.findingPartialClips': 'Finding partial clips',
   'queue.findingDuplicates': 'Finding duplicates',
   'queue.checkingFolders': 'Checking folders for changes',
+  'queue.nearMissesUncheckedOne': '{count} near miss not yet checked',
+  'queue.nearMissesUncheckedOther': '{count} near misses not yet checked',
 
   // Shortcut sections (src/keybinds.ts)
   'shortcuts.section.navigation': 'Navigation',
@@ -113,6 +115,8 @@ export const ja: Partial<Record<keyof typeof en, string>> = {
   'queue.findingPartialClips': '部分一致クリップを検索中',
   'queue.findingDuplicates': '重複を検索中',
   'queue.checkingFolders': 'フォルダの変更を確認中',
+  'queue.nearMissesUncheckedOne': '未確認の近似候補が{count}件',
+  'queue.nearMissesUncheckedOther': '未確認の近似候補が{count}件',
 
   'shortcuts.section.navigation': '移動',
   'shortcuts.section.decisions': '判定',
