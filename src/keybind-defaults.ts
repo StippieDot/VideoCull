@@ -303,6 +303,10 @@ export function migrateSettings(raw: Record<string, unknown>): Partial<AppSettin
     result.loopPlayback = false;
   }
 
+  if (typeof result.alwaysPlayExternally !== 'boolean') {
+    result.alwaysPlayExternally = false;
+  }
+
   if (!['centralised', 'per-drive', 'distributed'].includes(result.cacheLocation as string)) {
     result.cacheLocation = 'centralised';
   }

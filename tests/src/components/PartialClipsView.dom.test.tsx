@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { act, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ComponentType } from 'react';
 import { vi } from 'vitest';
@@ -382,6 +382,22 @@ describe('partial clips list', () => {
     expect(useStore.getState().videos.find((video) => video.id === CLIP)?.status).toBe('keep');
     // The pressed Keep button shows the mark; the name line has no room for it.
     expect(screen.getByRole('button', { name: 'Unmark keep: highlight.mp4' }).getAttribute('aria-pressed')).toBe('true');
+  });
+
+  test('Play opens the external player when that is the default, and Review with Ctrl+click', () => {
+    const openVideo = vi.fn().mockResolvedValue(true);
+    Object.assign(window, { electronAPI: { ...window.electronAPI, openVideo } });
+    useStore.setState((state) => ({ partialClips: [clip()], settings: { ...state.settings, alwaysPlayExternally: true } }));
+    render(<PartialClipsView />);
+    const play = screen.getByRole('button', { name: 'Play highlight.mp4' });
+
+    fireEvent.click(play);
+    expect(openVideo).toHaveBeenCalledTimes(1);
+    expect(useStore.getState().reviewMode).toBe(false);
+
+    fireEvent.click(play, { ctrlKey: true });
+    expect(openVideo).toHaveBeenCalledTimes(1);
+    expect(useStore.getState().reviewMode).toBe(true);
   });
 
   test('cards filter by path and kind, and sort by shared length, score, space to free and size', () => {

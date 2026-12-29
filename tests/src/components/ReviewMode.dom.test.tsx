@@ -180,6 +180,30 @@ describe('ReviewMode behavior', () => {
     });
   });
 
+  test('opens the external player on Play when that is the default, and plays here with Ctrl+click', async () => {
+    const electronAPI = installElectronApiMock();
+    const alpha = makeVideo('alpha', { path: 'D:\\Media\\alpha.mp4' });
+    useStore.setState((state) => ({
+      videos: [alpha],
+      filteredVideos: [alpha],
+      reviewMode: true,
+      reviewIndex: 0,
+      reviewScopeIds: ['alpha'],
+      settings: { ...state.settings, alwaysPlayExternally: true },
+    }));
+    render(<ReviewMode />);
+
+    fireEvent.click(screen.getByRole('button', { name: /^Open External/ }));
+    fireEvent.keyDown(window, { key: ' ', code: 'Space' });
+    await waitFor(() => expect(electronAPI.openVideo).toHaveBeenCalledTimes(2));
+    expect(electronAPI.openVideo).toHaveBeenLastCalledWith('D:\\Media\\alpha.mp4');
+    expect(document.querySelector('video')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: /^Open External/ }), { ctrlKey: true });
+    expect(document.querySelector('video')).not.toBeNull();
+    expect(electronAPI.openVideo).toHaveBeenCalledTimes(2);
+  });
+
   test('marks the current video for deletion and advances to the next review item', async () => {
     const alpha = makeVideo('alpha', { path: 'D:\\Media\\alpha.mp4' });
     const beta = makeVideo('beta', { path: 'D:\\Media\\beta.mp4' });

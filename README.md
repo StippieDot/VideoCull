@@ -110,7 +110,7 @@ Fullscreen, one at a time, keyboard first.
 - Review summary with pending counts and delete totals
 - Next-undecided navigation for skipping videos you've already handled
 - Direct card opening that starts on the chosen video while preserving the filtered navigation scope
-- External player handoff for files the built-in player should not play
+- External player handoff for files the built-in player should not play, or for every video with **Always open videos in external player**
 - Preview and playback layouts adapt to normal, maximized, and high-resolution displays
 - Undo any decision before you commit the final delete
 
@@ -243,6 +243,7 @@ Review shortcuts are customizable in Settings.
 | Default card scale | 0.5x - 2.0x | 1.0x |
 | Default sort | Name / Size / Date / Duration / Rating / Resolution / FPS (plus Status, Codec, Bitrate, Type, Folder in List view) | Name |
 | Group by folder | On / Off | On |
+| Always open videos in external player | On / Off | Off |
 | Keep Review playback controls visible | On / Off | Off |
 | Skip length in Review | 2 / 5 / 10 / 15 / 30 seconds | 5s |
 | Scrub video with mouse wheel | On / Off | On |

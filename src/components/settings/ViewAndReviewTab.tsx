@@ -4,7 +4,7 @@ import {
   WHEEL_SEEK_SENSITIVITY_MAX,
   WHEEL_SEEK_SENSITIVITY_MIN,
 } from '../../keybind-defaults';
-import { altKeyName } from '../../utils';
+import { altKeyName, modKeyName } from '../../utils';
 import { SettingRow, SwitchRow } from '../SettingRow';
 import { FEATURE_TOGGLES } from './shared';
 
@@ -83,6 +83,12 @@ export default function ViewAndReviewTab({
       <section className="settings-subsection settings-section-divider">
         <h3 className="settings-subsection-title">Review mode</h3>
         <div className="settings-card">
+          <SwitchRow
+            label="Always open videos in external player"
+            help={`Play opens the video in your system's default player. ${modKeyName()}+Click Play to use the built-in player. Compare always plays inside VideoCull.`}
+            checked={localSettings.alwaysPlayExternally}
+            onChange={(checked) => onChange('alwaysPlayExternally', checked)}
+          />
           <SwitchRow
             label="Keep playback controls visible in Review"
             help="Stops the timeline and playback controls from hiding while a video plays."

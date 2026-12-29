@@ -7,7 +7,7 @@ import useStore, { chooseSuggestedKeeperId, KEEPER_RESOLUTION_MARGIN_SHARE, part
 import { isPartialClipsRunning, queuedActionKey } from '../actionQueue';
 import type { DuplicateGroup, PartialClip, PartialClipKind, PartialClipSegment, PartialClipSortField, SortOrder, Video } from '../types';
 import { formatDuration, formatFps, formatResolutionLabel, formatSize, resolutionTier } from '../utils';
-import { openVideoExternally, revealInExplorer } from '../appCommands';
+import { openVideoExternally, playButtonTitle, playsExternally, revealInExplorer } from '../appCommands';
 import ContextMenu, { copyTextToClipboard } from './ContextMenu';
 import { buildCopyPathSuccessDetail, buildDuplicateVideoMenu } from './contextMenuBuilders';
 import { bitrateLabel, computeBestFlags, parentPath, type MetricFlags } from './DuplicateGroupsView';
@@ -18,6 +18,11 @@ import './PartialClipsView.css';
 // of the longer one's length, and an excerpt of it otherwise.
 const SAME_LENGTH_SHARE = 0.95;
 const STATE_ORDER: Record<PartialClip['state'], number> = { confirmed: 0, unconfirmed: 1, differentPicture: 2 };
+
+function playVideo(video: Video, scopeIds: string[], event?: React.MouseEvent) {
+  if (playsExternally(event)) openVideoExternally(video.path);
+  else useStore.getState().enterReviewAndPlay(video.id, scopeIds);
+}
 
 /** One entry of the list: the pair shown, and the same finding for other copies of the same videos. */
 export interface PartialClipEntry {
@@ -676,7 +681,7 @@ function ClipVideoRow({ lane, masterSecs, uncovered, splittable, flags, scopeIds
   // An unknown value (no resolution read yet) is left out rather than shown as an empty chip.
   const chip = (key: string, label: string) => label && <span className={`meta-chip ${flags[key] ?? 'equal'}`}>{label}</span>;
   const setVideoStatus = useStore((s) => s.setVideoStatus);
-  const enterReviewAndPlay = useStore((s) => s.enterReviewAndPlay);
+  const alwaysPlayExternally = useStore((s) => s.settings.alwaysPlayExternally);
   const thumbnail = thumbSrc(video);
   const toggle = (status: 'keep' | 'delete') => setVideoStatus(video.id, video.status === status ? 'pending' : status);
   return (
@@ -739,8 +744,8 @@ function ClipVideoRow({ lane, masterSecs, uncovered, splittable, flags, scopeIds
         </button>
         <button
           className="duplicate-play-btn"
-          onClick={() => enterReviewAndPlay(video.id, scopeIds)}
-          title="Play in review mode"
+          onClick={(event) => playVideo(video, scopeIds, event)}
+          title={playButtonTitle(alwaysPlayExternally)}
           aria-label={`Play ${video.filename}`}
         >
           <Play size={14} />
@@ -1040,7 +1045,7 @@ function PartialClipsView({ onFindPartialClips, onOpenDuplicateSettings }: Parti
 
   const menuVideo = menu ? videosById.get(menu.videoId) : undefined;
   const menuItems = menu && menuVideo ? buildDuplicateVideoMenu({
-    onPlay: () => useStore.getState().enterReviewAndPlay(menuVideo.id, menu.scopeIds),
+    onPlay: () => playVideo(menuVideo, menu.scopeIds),
     onOpenExternal: () => openVideoExternally(menuVideo.path),
     onReveal: () => revealInExplorer(menuVideo.path),
     onMarkDelete: () => useStore.getState().setVideoStatus(menuVideo.id, 'delete'),

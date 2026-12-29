@@ -23,7 +23,7 @@ import { buildCopyPathSuccessDetail, buildReviewVideoMenu } from './contextMenuB
 import { tagForKey } from '../tags';
 import TagBar from './TagBar';
 import './ReviewMode.css';
-import { openVideoExternally, revealInExplorer } from '../appCommands';
+import { openVideoExternally, playsExternally, revealInExplorer } from '../appCommands';
 import { startVideoFileDrag } from '../fileDrag';
 
 const REVIEW_MAX_MEDIA_WIDTH = 1950;
@@ -706,23 +706,28 @@ export default function ReviewMode({ keyboardBlocked = false }: { keyboardBlocke
     setReviewIndex(index);
   }, [historyJump, reviewVideos, reviewIndex, setReviewIndex]);
 
-  // A click on a frame of the strip plays from the moment it was taken.
+  const alwaysPlayExternally = useStore((s) => s.settings.alwaysPlayExternally);
+  const playOpensExternally = !canPlayInReview || (alwaysPlayExternally && !isPlaying);
+
+  // A click on a frame of the strip plays from the moment it was taken. The external player cannot be told
+  // where to start, so when that is the default, Ctrl/Cmd+click still plays the moment here, as in the grid.
   const skipIntroDelaySecs = useStore((s) => s.settings.skipIntroDelaySecs);
   const thumbsPerVideo = useStore((s) => s.settings.thumbsPerVideo);
-  const handleFrameClick = useCallback((index: number) => {
+  const handleFrameClick = useCallback((index: number, event: React.MouseEvent) => {
     if (!video) return;
-    if (!canPlayInReview) {
+    if (!canPlayInReview || (alwaysPlayExternally && !event.ctrlKey && !event.metaKey)) {
       if (window.electronAPI) openVideoExternally(video.path);
       return;
     }
     const secs = thumbnailSeekSecs(video, index, skipIntroDelaySecs, thumbsPerVideo);
     if (secs) useStore.setState({ reviewSeekRequest: { requestId: Date.now(), videoId: video.id, secs } });
     setIsPlaying(true);
-  }, [canPlayInReview, skipIntroDelaySecs, thumbsPerVideo, video]);
+  }, [alwaysPlayExternally, canPlayInReview, skipIntroDelaySecs, thumbsPerVideo, video]);
 
-  const handlePlay = useCallback(() => {
+  const handlePlay = useCallback((event?: React.MouseEvent) => {
     if (!video) return;
-    if (!canPlayInReview) {
+    // A video already playing here keeps its pause and resume.
+    if (!canPlayInReview || (!isPlaying && playsExternally(event))) {
       if (window.electronAPI) openVideoExternally(video.path);
       return;
     }
@@ -1218,10 +1223,10 @@ export default function ReviewMode({ keyboardBlocked = false }: { keyboardBlocke
         <button
           className="review-action-btn review-btn-play"
           onClick={handlePlay}
-          title={`${!canPlayInReview ? 'Open in external player' : showPause ? 'Pause' : 'Play'} (${formatKeybind(keyPlay)})`}
+          title={`${playOpensExternally ? 'Open in external player' : showPause ? 'Pause' : 'Play'} (${formatKeybind(keyPlay)})`}
         >
           {showPause ? <Pause size={20} /> : <Play size={20} />}
-          <span>{!canPlayInReview ? 'Open External' : showPause ? 'Pause' : 'Play'}</span>
+          <span>{playOpensExternally ? 'Open External' : showPause ? 'Pause' : 'Play'}</span>
           <kbd>{formatKeybind(keyPlay)}</kbd>
         </button>
 

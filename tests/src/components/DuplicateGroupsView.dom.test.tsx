@@ -161,6 +161,25 @@ describe('DuplicateGroupsView behavior', () => {
     expect(screen.queryByRole('button', { name: /Mark selected as Delete \(/i })).toBeNull();
   });
 
+  test('Play opens the external player when that is the default, and Review with Ctrl+click', async () => {
+    const electronAPI = installElectronApiMock();
+    useStore.setState((state) => ({
+      videos: [makeVideo('a', { path: 'D:\\Media\\a.mp4' }), makeVideo('b', { path: 'D:\\Media\\b.mp4' })],
+      duplicateGroups: [makeDuplicateGroup({ id: 'group-1', videoIds: ['a', 'b'], suggestedKeeperId: 'a' })],
+      settings: { ...state.settings, alwaysPlayExternally: true },
+    }));
+    render(<DuplicateGroupsView />);
+    const [play] = await screen.findAllByTitle(/^Open in external player/);
+
+    fireEvent.click(play!);
+    expect(electronAPI.openVideo).toHaveBeenCalledWith('D:\\Media\\a.mp4');
+    expect(useStore.getState().reviewMode).toBe(false);
+
+    fireEvent.click(play!, { ctrlKey: true });
+    expect(electronAPI.openVideo).toHaveBeenCalledTimes(1);
+    expect(useStore.getState().reviewMode).toBe(true);
+  });
+
   test('selects suggested deletions and marks the non-keeper videos for deletion', async () => {
     const groupId = 'group-1';
     const keeper = makeVideo('a', { duplicateGroupId: groupId, path: 'D:\\Media\\a.mp4' });

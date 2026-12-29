@@ -76,6 +76,7 @@ const STATIC_SEARCH_ITEMS: SettingsSearchItem[] = [
   { tab: 'view', tabLabel: 'Grid & review', section: 'Grid defaults', label: 'Default sorting', keywords: 'name size date duration rating resolution fps' },
   { tab: 'view', tabLabel: 'Grid & review', section: 'Grid defaults', label: 'Selecting several videos', keywords: 'shift drag range select' },
   { tab: 'view', tabLabel: 'Grid & review', section: 'Grid defaults', label: 'Group videos by folder', keywords: 'hierarchy folders' },
+  { tab: 'view', tabLabel: 'Grid & review', section: 'Review mode', label: 'Always open videos in external player', keywords: 'default system vlc play externally' },
   { tab: 'view', tabLabel: 'Grid & review', section: 'Review mode', label: 'Keep playback controls visible in Review', keywords: 'osd bar timeline player' },
   { tab: 'view', tabLabel: 'Grid & review', section: 'Review mode', label: 'Skip length', keywords: 'seek rewind forward jump seconds' },
   { tab: 'view', tabLabel: 'Grid & review', section: 'Review mode', label: 'Scrub video with mouse wheel', keywords: 'scroll wheel seek' },

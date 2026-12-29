@@ -71,7 +71,7 @@ import {
   RESET_EVERYTHING_HINT,
 } from './contextMenuBuilders';
 import './GridMode.css';
-import { openVideoExternally, revealInExplorer } from '../appCommands';
+import { openVideoExternally, playsExternally, revealInExplorer } from '../appCommands';
 
 const BASE_CARD_WIDTH = 450;
 const BASE_CARD_HEIGHT = 360;
@@ -849,7 +849,7 @@ export default function GridMode({ onReviewFolder, onRegenerateThumbnails, onCom
     persistCurrentScroll();
     const canPlayInReview = isWebSupported(video.path) && (!compatibilityCheckEnabled || video.compatible !== false);
     // A start time means a frame was Ctrl/Cmd+clicked: play it here rather than in the external player.
-    if (canPlayInReview && (startAt !== undefined || (!event.ctrlKey && !event.metaKey))) {
+    if (canPlayInReview && (startAt !== undefined || !playsExternally(event))) {
       useStore.getState().enterReviewAndPlay(video.id, undefined, { startAt });
     } else if (window.electronAPI) {
       openVideoExternally(video.path);
@@ -1669,7 +1669,7 @@ export default function GridMode({ onReviewFolder, onRegenerateThumbnails, onCom
     if (!contextMenuVideo) return [];
     return buildLibraryGridVideoMenu({
       onPlay: () => {
-        const syntheticEvent = { ctrlKey: false } as ReactMouseEvent;
+        const syntheticEvent = { ctrlKey: false, metaKey: false } as ReactMouseEvent;
         handleCardPlay(contextMenuVideo, syntheticEvent);
       },
       onOpenExternal: () => {

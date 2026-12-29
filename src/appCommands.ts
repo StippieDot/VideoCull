@@ -1,5 +1,5 @@
 import useStore from './store';
-import { fileManagerName } from './utils';
+import { fileManagerName, modKeyName } from './utils';
 import type { AppMenuButtonArea } from './types';
 
 function reportCommandFailure(what: string, err?: unknown) {
@@ -58,6 +58,19 @@ async function runFileAction(what: string, path: string, action: (() => Promise<
 /** Opens a video in the default player; the main process refuses paths outside the loaded folders. */
 export function openVideoExternally(path: string): Promise<void> {
   return runFileAction('Play externally', path, window.electronAPI && (() => window.electronAPI.openVideo(path)));
+}
+
+/** Whether Play should use the default player: the setting decides, and holding Ctrl/Cmd picks the other player. */
+export function playsExternally(event?: { ctrlKey: boolean; metaKey: boolean }): boolean {
+  const otherPlayer = Boolean(event?.ctrlKey || event?.metaKey);
+  return useStore.getState().settings.alwaysPlayExternally ? !otherPlayer : otherPlayer;
+}
+
+/** Tooltip of a play button that follows playsExternally. */
+export function playButtonTitle(alwaysPlayExternally: boolean): string {
+  return alwaysPlayExternally
+    ? `Open in external player (${modKeyName()}+Click to play in review mode)`
+    : `Play in review mode (${modKeyName()}+Click for external player)`;
 }
 
 /** Shows a video or folder in the file manager. */

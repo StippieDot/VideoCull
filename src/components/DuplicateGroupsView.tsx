@@ -47,7 +47,7 @@ import {
 } from './contextMenuBuilders';
 import { Ban, Check, CheckCircle2, Columns2, CopyCheck, Play, RefreshCw, SkipForward, SlidersHorizontal, Trash2 } from 'lucide-react';
 import './DuplicateGroupsView.css';
-import { openVideoExternally, revealInExplorer } from '../appCommands';
+import { openVideoExternally, playButtonTitle, playsExternally, revealInExplorer } from '../appCommands';
 import { KEEPER_RULE_LABELS } from '../keybind-defaults';
 import { rebuildDuplicateGroups } from '../duplicateGroupRebuild';
 
@@ -100,7 +100,7 @@ type DuplicateRowItemProps = {
   isSelected: boolean;
   isLastInGroup: boolean;
   onToggleSelection: (video: Video) => void;
-  onPlayVideo: (videoId: string, scopeIds: string[]) => void;
+  onPlayVideo: (videoId: string, scopeIds: string[], event?: React.MouseEvent) => void;
   onOpenVideoContextMenu: (event: React.MouseEvent, groupId: string, videoId: string) => void;
 };
 
@@ -110,7 +110,7 @@ type DuplicateGalleryCardProps = {
   groupId: string;
   isSelected: boolean;
   onToggleSelection: (video: Video) => void;
-  onPlayVideo: (videoId: string, scopeIds: string[]) => void;
+  onPlayVideo: (videoId: string, scopeIds: string[], event?: React.MouseEvent) => void;
   onOpenVideoContextMenu: (event: React.MouseEvent, groupId: string, videoId: string) => void;
   pictureSize: { width: number; height: number } | null;
   flags: MetricFlags;
@@ -130,7 +130,7 @@ type DuplicateRowRuntimeData = {
   dismissGroup: (group: DuplicateGroup) => void;
   selectSuggestedDuplicatesForGroup: (groupView: DuplicateGroupView) => void;
   handleToggleSelection: (video: Video) => void;
-  handlePlayVideo: (videoId: string, scopeIds: string[]) => void;
+  handlePlayVideo: (videoId: string, scopeIds: string[], event?: React.MouseEvent) => void;
   handleOpenVideoContextMenu: (event: React.MouseEvent, groupId: string, videoId: string) => void;
   handleOpenGroupContextMenu: (event: React.MouseEvent, groupId: string) => void;
   reportThumbnailAspect: (videoId: string, aspect: number) => void;
@@ -301,6 +301,7 @@ const DuplicateRowItem = memo(function DuplicateRowItem({
   onPlayVideo,
   onOpenVideoContextMenu,
 }: DuplicateRowItemProps) {
+  const alwaysPlayExternally = useStore((s) => s.settings.alwaysPlayExternally);
   const statusBadge = statusBadgeContent(video);
   const thumbnailSrc = thumbSrc(video);
   const chip = (key: string, label: string, title?: string) => {
@@ -355,8 +356,8 @@ const DuplicateRowItem = memo(function DuplicateRowItem({
       )}
       <button
         className="duplicate-play-btn"
-        onClick={() => onPlayVideo(video.id, groupVideoIds)}
-        title="Play in review mode"
+        onClick={(event) => onPlayVideo(video.id, groupVideoIds, event)}
+        title={playButtonTitle(alwaysPlayExternally)}
       >
         <Play size={14} />
       </button>
@@ -407,7 +408,7 @@ const DuplicateGalleryCard = memo(function DuplicateGalleryCard({
         showSelectionControls
         isSelected={isSelected}
         onToggleSelect={() => onToggleSelection(video)}
-        onPlay={() => onPlayVideo(video.id, groupVideoIds)}
+        onPlay={(_video, event) => onPlayVideo(video.id, groupVideoIds, event)}
         resolutionTitle={formatPictureSizeNote(video.width, video.height, pictureSize)}
         metricFlags={flags}
       />
@@ -854,14 +855,19 @@ function DuplicateGroupsView({
     });
   }, []);
 
-  const handlePlayVideo = useCallback((videoId: string, scopeIds: string[]) => {
+  const handlePlayVideo = useCallback((videoId: string, scopeIds: string[], event?: React.MouseEvent) => {
+    const video = videosById.get(videoId);
+    if (video && playsExternally(event)) {
+      openVideoExternally(video.path);
+      return;
+    }
     const currentScrollTop = listRef.current?.element?.scrollTop;
     if (typeof currentScrollTop === 'number' && Number.isFinite(currentScrollTop)) {
       setDuplicateScrollTop(currentScrollTop);
     }
     beginDevInteraction('review.enter');
     enterReviewAndPlay(videoId, scopeIds);
-  }, [enterReviewAndPlay, setDuplicateScrollTop]);
+  }, [enterReviewAndPlay, setDuplicateScrollTop, videosById]);
 
   const selectSuggestedDuplicates = () => {
     const startedAt = performance.now();

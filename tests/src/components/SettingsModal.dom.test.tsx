@@ -201,6 +201,18 @@ describe('SettingsModal integration behavior', () => {
     expect(useStore.getState().settings.keepReviewControlsVisible).toBe(true);
   });
 
+  test('saves opening videos in the external player, which is off by default', async () => {
+    render(<SettingsModal initialTab="view" />);
+
+    const toggle = screen.getByRole('checkbox', { name: /always open videos in external player/i }) as HTMLInputElement;
+    expect(toggle.checked).toBe(false);
+    await userEvent.click(toggle);
+    await userEvent.click(screen.getByRole('button', { name: /save preferences/i }));
+
+    await waitFor(() => expect(electronAPI.saveConfig).toHaveBeenCalled());
+    expect(useStore.getState().settings.alwaysPlayExternally).toBe(true);
+  });
+
   test('saves the skip length', async () => {
     render(<SettingsModal initialTab="view" />);
 

@@ -166,6 +166,9 @@ describe('migrateSettings', () => {
     expect(migrateSettings({ removeEmptyFoldersAfterDelete: false }).removeEmptyFoldersAfterDelete).toBe(false);
     expect(migrateSettings({ rescanAfterDelete: true }).rescanAfterDelete).toBe(true);
     expect(migrateSettings({ rescanAfterDelete: 'yes' }).rescanAfterDelete).toBe(false);
+    expect(migrateSettings({}).alwaysPlayExternally).toBe(false);
+    expect(migrateSettings({ alwaysPlayExternally: 'yes' }).alwaysPlayExternally).toBe(false);
+    expect(migrateSettings({ alwaysPlayExternally: true }).alwaysPlayExternally).toBe(true);
   });
 
   test('switches existing visual duplicate settings to pHash once', () => {

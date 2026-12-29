@@ -594,6 +594,8 @@ export interface AppSettings {
   /** Swaps which way scrolling up and down moves through the video; sideways swipes are unaffected. */
   wheelSeekReversed: boolean;
   loopPlayback: boolean;
+  /** Play opens the system's default player instead of Review; Ctrl/Cmd+click then plays in Review. */
+  alwaysPlayExternally: boolean;
   maxConcurrent: number | 'auto';
   cpuThreadsLimited: boolean;
   /** How to select several cards: Shift-click a range, drag over them, or both. */
