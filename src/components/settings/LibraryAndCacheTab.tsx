@@ -188,6 +188,12 @@ export default function LibraryAndCacheTab({
             checked={localSettings.removeEmptyFoldersAfterDelete}
             onChange={(checked) => onChange('removeEmptyFoldersAfterDelete', checked)}
           />
+          <SwitchRow
+            label={t('settings.library.rescanAfterDelete')}
+            help={t('settings.library.rescanAfterDeleteHelp')}
+            checked={localSettings.rescanAfterDelete}
+            onChange={(checked) => onChange('rescanAfterDelete', checked)}
+          />
         </div>
       </section>
     </div>

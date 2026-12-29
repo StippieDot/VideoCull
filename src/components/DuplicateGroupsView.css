@@ -269,6 +269,9 @@
   height: 100%;
   padding: 0 12px;
   border-bottom: 1px solid var(--border-color);
+  cursor: pointer;
+  /* The whole row is a click target: finishing a text selection would also open the video in Review. */
+  user-select: none;
 }
 
 .duplicate-row:hover {
@@ -310,8 +313,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 24px;
+  /* The full height of the row, so a click just beside the checkbox selects instead of opening Review. */
+  align-self: stretch;
 }
 
 .duplicate-select-cell input {

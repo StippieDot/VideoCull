@@ -1,6 +1,7 @@
 import useStore from './store';
-import { fileManagerName } from './utils';
+import { fileManagerName, isPlayableInReview, modKeyName } from './utils';
 import { currentLocale, t } from './i18n';
+import type { AppMenuButtonArea, AppSettings, Video } from './types';
 
 function reportCommandFailure(what: string, err?: unknown) {
   console.warn(`[app] ${what} failed:`, err ?? 'refused by the main process');
@@ -25,15 +26,18 @@ export async function runAppCommand(id: string): Promise<boolean> {
   return false;
 }
 
-/** Opens a native app menu at a window position; resolves when it closes. */
-export async function openAppMenuAt(id: string, x: number, y: number): Promise<void> {
+/** Opens a native app menu at a window position; resolves when it closes, with the sibling button the pointer moved to, if any. */
+export async function openAppMenuAt(id: string, x: number, y: number, siblings: AppMenuButtonArea[] = []): Promise<string | null> {
   const api = window.electronAPI;
-  if (!api) return;
+  if (!api) return null;
   try {
-    if (!(await api.openAppMenu(id, x, y))) reportCommandFailure(`Menu "${id}"`);
+    const result = await api.openAppMenu(id, x, y, siblings);
+    if (typeof result === 'string') return result;
+    if (!result) reportCommandFailure(`Menu "${id}"`);
   } catch (err) {
     reportCommandFailure(`Menu "${id}"`, err);
   }
+  return null;
 }
 
 async function runFileAction(what: string, failureTitle: string, path: string, action: (() => Promise<boolean>) | undefined) {
@@ -55,6 +59,25 @@ async function runFileAction(what: string, failureTitle: string, path: string, a
 /** Opens a video in the default player; the main process refuses paths outside the loaded folders. */
 export function openVideoExternally(path: string): Promise<void> {
   return runFileAction('Play externally', t('appCommands.couldNotPlayExternallyTitle'), path, window.electronAPI && (() => window.electronAPI.openVideo(path)));
+}
+
+/** Whether Play should use the default player: the setting decides, and holding Ctrl/Cmd picks the other player. */
+export function playsExternally(event?: { ctrlKey: boolean; metaKey: boolean }): boolean {
+  const otherPlayer = Boolean(event?.ctrlKey || event?.metaKey);
+  return useStore.getState().settings.alwaysPlayExternally ? !otherPlayer : otherPlayer;
+}
+
+/** Whether Play opens this video in the default player: by choice, or because Review cannot play it. */
+export function opensExternally(video: Video, event?: { ctrlKey: boolean; metaKey: boolean }): boolean {
+  return !isPlayableInReview(video, useStore.getState().settings.features.compatibilityCheck) || playsExternally(event);
+}
+
+/** Tooltip of a play button that follows playsExternally, for a video Review may not be able to play. */
+export function playButtonTitle(video: Video, settings: AppSettings): string {
+  if (!isPlayableInReview(video, settings.features.compatibilityCheck)) return t('card.openExternalTitle');
+  return settings.alwaysPlayExternally
+    ? t('card.openExternalByDefaultTitle', { mod: modKeyName() })
+    : t('card.playInReviewTitle', { mod: modKeyName() });
 }
 
 /** Shows a video or folder in the file manager. */

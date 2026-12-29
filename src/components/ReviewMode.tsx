@@ -15,7 +15,7 @@ import {
 import '@videojs/react/video/neutral-skin.css';
 import { NeutralVideoSkin, Video, VideoPlayer as VideoJsPlayer } from '@videojs/react/video';
 import { Hotkey, type HotkeyProps } from '@videojs/react';
-import { isWebSupported, thumbnailSeekSecs } from '../utils';
+import { isPlayableInReview, thumbnailSeekSecs } from '../utils';
 import { matchesKeybind, formatKeybind } from '../keybinds';
 import { beginDevInteraction, completeDevInteractionOnNextPaint, recordDevCounter } from '../perf-dev';
 import ContextMenu, { copyTextToClipboard } from './ContextMenu';
@@ -23,7 +23,7 @@ import { buildCopyPathSuccessDetail, buildReviewVideoMenu } from './contextMenuB
 import { tagForKey } from '../tags';
 import TagBar from './TagBar';
 import './ReviewMode.css';
-import { openVideoExternally, revealInExplorer } from '../appCommands';
+import { openVideoExternally, playsExternally, revealInExplorer } from '../appCommands';
 import { startVideoFileDrag } from '../fileDrag';
 import { useI18n, useT } from '../i18n';
 
@@ -41,8 +41,10 @@ const DOM_DELTA_PAGE = 2;
 function wheelDeltaToSeekSeconds(
   event: Pick<WheelEvent, 'deltaX' | 'deltaY' | 'deltaMode'> & Partial<Pick<WheelEvent, 'altKey' | 'shiftKey'>>,
   sensitivity: number,
+  reverseVertical = false,
 ): number {
-  const rawDelta = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
+  const isHorizontal = Math.abs(event.deltaX) > Math.abs(event.deltaY);
+  const rawDelta = isHorizontal ? event.deltaX : event.deltaY;
   if (!Number.isFinite(rawDelta) || rawDelta === 0) return 0;
   const scale = event.deltaMode === DOM_DELTA_LINE
     ? WHEEL_LINE_PX
@@ -54,12 +56,21 @@ function wheelDeltaToSeekSeconds(
     : event.shiftKey && !event.altKey
       ? WHEEL_SEEK_FINE_MULTIPLIER
       : 1;
-  return rawDelta * scale * WHEEL_SEEK_SECS_PER_PX * sensitivity * modifierScale;
+  // A swipe to the right scrolls the content left (negative deltaX) but should move forward. With Shift
+  // held, a plain mouse wheel also arrives as deltaX, so that counts as vertical scrolling.
+  const reversed = isHorizontal && !event.shiftKey ? true : reverseVertical;
+  return (reversed ? -rawDelta : rawDelta) * scale * WHEEL_SEEK_SECS_PER_PX * sensitivity * modifierScale;
 }
 
 function clampSeekTime(targetSecs: number, durationSecs: number): number {
   if (!Number.isFinite(durationSecs) || durationSecs <= 0) return 0;
   return Math.min(durationSecs, Math.max(0, targetSecs));
+}
+
+/** For looping playback: seeking past either end continues from the other end. */
+function wrapSeekTime(targetSecs: number, durationSecs: number): number {
+  if (!Number.isFinite(durationSecs) || durationSecs <= 0) return 0;
+  return ((targetSecs % durationSecs) + durationSecs) % durationSecs;
 }
 type LoopMode = 'off' | 'current' | 'all';
 // The bar (30px) and the largest gap above it.
@@ -236,6 +247,7 @@ export default function ReviewMode({ keyboardBlocked = false }: { keyboardBlocke
   const keepReviewControlsVisible = useStore((s) => s.settings.keepReviewControlsVisible);
   const wheelSeek = useStore((s) => s.settings.wheelSeek);
   const wheelSeekSensitivity = useStore((s) => s.settings.wheelSeekSensitivity);
+  const wheelSeekReversed = useStore((s) => s.settings.wheelSeekReversed);
   const loopPlayback = useStore((s) => s.settings.loopPlayback);
   const keyReset = useStore((s) => s.settings.keyReset);
   const keyUndo = useStore((s) => s.settings.keyUndo);
@@ -282,7 +294,8 @@ export default function ReviewMode({ keyboardBlocked = false }: { keyboardBlocke
   const [isPaused, setIsPaused] = useState(false);
   const [playbackSpeed, setPlaybackSpeed] = useState(1);
   const [currentTime, setCurrentTime] = useState(0);
-  const [audioDecodeError, setAudioDecodeError] = useState(false);
+  /** What Chromium reported when decoding failed; null while there is no such error. */
+  const [decodeError, setDecodeError] = useState<string | null>(null);
   const [viewportSize, setViewportSize] = useState(getViewportSize);
   const [loopCurrentVideoId, setLoopCurrentVideoId] = useState<string | null>(null);
   const [loopSlot, setLoopSlot] = useState<HTMLSpanElement | null>(null);
@@ -300,11 +313,7 @@ export default function ReviewMode({ keyboardBlocked = false }: { keyboardBlocke
     return (cols * 16) / (rows * 9);
   }, [video?.thumbnails?.length]);
 
-  const isSupported = useMemo(() => {
-    if (!video) return false;
-    return isWebSupported(video.path);
-  }, [video]);
-  const canPlayInReview = isSupported && (!features.compatibilityCheck || video?.compatible !== false);
+  const canPlayInReview = video !== null && isPlayableInReview(video, features.compatibilityCheck);
 
   const videoUrl = useMemo(() => (
     video ? `video://local/${encodeURIComponent(video.path)}` : ''
@@ -352,7 +361,7 @@ export default function ReviewMode({ keyboardBlocked = false }: { keyboardBlocke
       setIsPlaying(false);
     }
     setCurrentTime(0);
-    setAudioDecodeError(false);
+    setDecodeError(null);
     setLoopCurrentVideoId(null);
   }, [video?.id]);
 
@@ -448,13 +457,13 @@ export default function ReviewMode({ keyboardBlocked = false }: { keyboardBlocke
       if (event.target instanceof Element && event.target.closest('.video-controls-content, .media-popup, [role="menu"]')) return;
       if (!Number.isFinite(el.duration) || el.duration <= 0) return;
 
-      const deltaSecs = wheelDeltaToSeekSeconds(event, wheelSeekSensitivity);
+      const deltaSecs = wheelDeltaToSeekSeconds(event, wheelSeekSensitivity, wheelSeekReversed);
       if (deltaSecs === 0) return;
       event.preventDefault();
 
       // While a seek is in flight, currentTime already reports its destination.
       const baseTime = el.seeking ? (pendingTarget ?? el.currentTime) : el.currentTime;
-      const target = clampSeekTime(baseTime + deltaSecs, el.duration);
+      const target = (el.loop ? wrapSeekTime : clampSeekTime)(baseTime + deltaSecs, el.duration);
       if (el.seeking) {
         pendingTarget = target;
       } else {
@@ -471,7 +480,7 @@ export default function ReviewMode({ keyboardBlocked = false }: { keyboardBlocke
       el.removeEventListener('seeking', onSeeking);
       el.removeEventListener('seeked', onSeeked);
     };
-  }, [isPlaying, videoUrl, wheelSeek, wheelSeekSensitivity]);
+  }, [isPlaying, videoUrl, wheelSeek, wheelSeekSensitivity, wheelSeekReversed]);
 
   useEffect(() => {
     if (videoRef.current) {
@@ -618,14 +627,17 @@ export default function ReviewMode({ keyboardBlocked = false }: { keyboardBlocke
     };
   }, [isPlaying, videoUrl]);
 
-  // Show an overlay when Chromium can't decode the audio stream (AC3/EAC3/DTS etc.)
-  // Muting doesn't prevent decoding — only an external player can handle these codecs.
+  // Show an overlay when Chromium can't decode the file. The error code does not say whether the picture
+  // or the sound failed (unsupported audio such as AC3/DTS, or a video decoder that gave up), so the
+  // overlay shows Chromium's own message. Muting doesn't prevent decoding.
   useEffect(() => {
     if (!isPlaying) return;
     const el = videoRef.current;
     if (!el) return;
     const onError = () => {
-      if (el.error?.code === MediaError.MEDIA_ERR_DECODE) setAudioDecodeError(true);
+      if (el.error?.code !== MediaError.MEDIA_ERR_DECODE) return;
+      console.warn('[review] Playback could not be decoded:', el.error.message);
+      setDecodeError(el.error.message);
     };
     el.addEventListener('error', onError);
     return () => el.removeEventListener('error', onError);
@@ -696,23 +708,28 @@ export default function ReviewMode({ keyboardBlocked = false }: { keyboardBlocke
     setReviewIndex(index);
   }, [historyJump, reviewVideos, reviewIndex, setReviewIndex]);
 
-  // A click on a frame of the strip plays from the moment it was taken.
+  const alwaysPlayExternally = useStore((s) => s.settings.alwaysPlayExternally);
+  const playOpensExternally = !canPlayInReview || (alwaysPlayExternally && !isPlaying);
+
+  // A click on a frame of the strip plays from the moment it was taken. The external player cannot be told
+  // where to start, so when that is the default, Ctrl/Cmd+click still plays the moment here, as in the grid.
   const skipIntroDelaySecs = useStore((s) => s.settings.skipIntroDelaySecs);
   const thumbsPerVideo = useStore((s) => s.settings.thumbsPerVideo);
-  const handleFrameClick = useCallback((index: number) => {
+  const handleFrameClick = useCallback((index: number, event: React.MouseEvent) => {
     if (!video) return;
-    if (!canPlayInReview) {
+    if (!canPlayInReview || (alwaysPlayExternally && !event.ctrlKey && !event.metaKey)) {
       if (window.electronAPI) openVideoExternally(video.path);
       return;
     }
     const secs = thumbnailSeekSecs(video, index, skipIntroDelaySecs, thumbsPerVideo);
     if (secs) useStore.setState({ reviewSeekRequest: { requestId: Date.now(), videoId: video.id, secs } });
     setIsPlaying(true);
-  }, [canPlayInReview, skipIntroDelaySecs, thumbsPerVideo, video]);
+  }, [alwaysPlayExternally, canPlayInReview, skipIntroDelaySecs, thumbsPerVideo, video]);
 
-  const handlePlay = useCallback(() => {
+  const handlePlay = useCallback((event?: React.MouseEvent) => {
     if (!video) return;
-    if (!canPlayInReview) {
+    // A video already playing here keeps its pause and resume.
+    if (!canPlayInReview || (!isPlaying && playsExternally(event))) {
       if (window.electronAPI) openVideoExternally(video.path);
       return;
     }
@@ -1035,14 +1052,15 @@ export default function ReviewMode({ keyboardBlocked = false }: { keyboardBlocke
                 {playbackSpeed !== 1 && (
                   <div className="review-speed-badge">{playbackSpeed}x</div>
                 )}
-                {audioDecodeError && (
+                {decodeError !== null && (
                   <div className="review-decode-error-overlay">
-                    <p>{t('review.audioCodecUnsupported')}</p>
+                    <p>{t('review.decodeFailed')}</p>
+                    {decodeError && <p className="review-decode-error-detail">{decodeError}</p>}
                     <div className="review-decode-error-actions">
                       <button onClick={() => { openVideoExternally(video.path); }}>
                         {t('review.openExternal')}
                       </button>
-                      <button onClick={() => setAudioDecodeError(false)}>{t('review.dismiss')}</button>
+                      <button onClick={() => setDecodeError(null)}>{t('review.dismiss')}</button>
                     </div>
                   </div>
                 )}
@@ -1207,10 +1225,10 @@ export default function ReviewMode({ keyboardBlocked = false }: { keyboardBlocke
         <button
           className="review-action-btn review-btn-play"
           onClick={handlePlay}
-          title={t(!canPlayInReview ? 'review.openExternalTitle' : showPause ? 'review.pauseTitle' : 'review.playTitle', { shortcut: formatKeybind(keyPlay) })}
+          title={t(playOpensExternally ? 'review.openExternalTitle' : showPause ? 'review.pauseTitle' : 'review.playTitle', { shortcut: formatKeybind(keyPlay) })}
         >
           {showPause ? <Pause size={20} /> : <Play size={20} />}
-          <span>{t(!canPlayInReview ? 'review.openExternalShort' : showPause ? 'review.pause' : 'review.play')}</span>
+          <span>{t(playOpensExternally ? 'review.openExternalShort' : showPause ? 'review.pause' : 'review.play')}</span>
           <kbd>{formatKeybind(keyPlay)}</kbd>
         </button>
 
@@ -1243,4 +1261,5 @@ export const __test__ = {
   getReviewMediaWidth,
   wheelDeltaToSeekSeconds,
   clampSeekTime,
+  wrapSeekTime,
 };

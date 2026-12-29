@@ -2,7 +2,7 @@
 // free of the electron module so the guards can be tested with plain fakes.
 
 /**
- * @typedef {{ id?: string, enabled: boolean, visible: boolean, submenu?: { items: MenuItemLike[], popup: (options: object) => void }, click: (...args: unknown[]) => void }} MenuItemLike
+ * @typedef {{ id?: string, enabled: boolean, visible: boolean, submenu?: { items: MenuItemLike[], popup: (options: object) => void, closePopup: (window: any) => void }, click: (...args: unknown[]) => void }} MenuItemLike
  * @typedef {{ items: MenuItemLike[], getMenuItemById: (id: string) => MenuItemLike | null }} MenuLike
  */
 
@@ -39,12 +39,16 @@ function runMenuCommand(menu, id, window) {
   return true;
 }
 
+const POINTER_CHECK_MS = 50;
+
 /**
- * Pops up a submenu of the application menu at a window position.
+ * Pops up a submenu of the application menu at a window position. While a native menu is open the page
+ * gets no mouse events, so the pointer is followed here to move on to a neighbouring menu button.
  * @param {MenuLike | null | undefined} menu @param {unknown} id @param {any} window @param {unknown} x @param {unknown} y
- * @returns {Promise<boolean>} resolves true when the menu closes, false when it could not open
+ * @param {unknown} [siblings] the other menu buttons, in window coordinates @param {() => { x: number, y: number }} [getPointer]
+ * @returns {Promise<boolean | string>} resolves when the menu closes: true, or the id of the sibling the pointer moved to; false when it could not open
  */
-function openMenuAt(menu, id, window, x, y) {
+function openMenuAt(menu, id, window, x, y, siblings, getPointer) {
   return new Promise((resolve) => {
     const target = liveWindow(window);
     const item = typeof id === 'string' ? menu?.getMenuItemById(id) : null;
@@ -52,7 +56,37 @@ function openMenuAt(menu, id, window, x, y) {
       resolve(false);
       return;
     }
-    item.submenu.popup({ window: target, x: Math.round(Number(x)), y: Math.round(Number(y)), callback: () => resolve(true) });
+    const { submenu } = item;
+    /** @type {true | string} */
+    let result = true;
+    /** @type {NodeJS.Timeout | undefined} */
+    let timer;
+    if (Array.isArray(siblings) && siblings.length > 0 && getPointer) {
+      const start = getPointer();
+      timer = setInterval(() => {
+        if (target.isDestroyed()) return clearInterval(timer);
+        const pointer = getPointer();
+        // A pointer resting on another button must not take over a menu opened with the keyboard.
+        if (pointer.x === start.x && pointer.y === start.y) return;
+        const bounds = target.getContentBounds();
+        const left = pointer.x - bounds.x;
+        const top = pointer.y - bounds.y;
+        const next = siblings.find((area) => left >= area?.x && left < area.x + area.width && top >= area.y && top < area.y + area.height);
+        if (typeof next?.id !== 'string') return;
+        clearInterval(timer);
+        result = next.id;
+        submenu.closePopup(target);
+      }, POINTER_CHECK_MS);
+    }
+    submenu.popup({
+      window: target,
+      x: Math.round(Number(x)),
+      y: Math.round(Number(y)),
+      callback: () => {
+        clearInterval(timer);
+        resolve(result);
+      },
+    });
   });
 }
 

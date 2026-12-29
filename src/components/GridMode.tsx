@@ -35,7 +35,7 @@ import VideoCard from './VideoCard';
 import VideoListRow from './VideoListRow';
 import AppMenu, { type AppMenuItem } from './AppMenu';
 import { getRangeTrackStyle } from './RangeSlider';
-import { formatSize, getFolderLabel, getFolderPath, isFolderInside, isWebSupported } from '../utils';
+import { formatSize, getFolderLabel, getFolderPath, isFolderInside, isPlayableInReview } from '../utils';
 import { resolveGridDragVideos, startVideoFileDrag } from '../fileDrag';
 import { matchesKeybind } from '../keybinds';
 import { tagForKey } from '../tags';
@@ -71,7 +71,7 @@ import {
   RESET_EVERYTHING_HINT,
 } from './contextMenuBuilders';
 import './GridMode.css';
-import { openVideoExternally, revealInExplorer } from '../appCommands';
+import { opensExternally, openVideoExternally, playsExternally, revealInExplorer } from '../appCommands';
 import { formatNumber, useI18n, useT, type Locale, type MessageKey } from '../i18n';
 
 const BASE_CARD_WIDTH = 450;
@@ -852,9 +852,9 @@ export default function GridMode({ onReviewFolder, onRegenerateThumbnails, onCom
   const handleCardPlay = useCallback((video: Video, event: ReactMouseEvent, startAt?: number) => {
     setFocusedVideoId(video.id);
     persistCurrentScroll();
-    const canPlayInReview = isWebSupported(video.path) && (!compatibilityCheckEnabled || video.compatible !== false);
+    const canPlayInReview = isPlayableInReview(video, compatibilityCheckEnabled);
     // A start time means a frame was Ctrl/Cmd+clicked: play it here rather than in the external player.
-    if (canPlayInReview && (startAt !== undefined || (!event.ctrlKey && !event.metaKey))) {
+    if (canPlayInReview && (startAt !== undefined || !playsExternally(event))) {
       useStore.getState().enterReviewAndPlay(video.id, undefined, { startAt });
     } else if (window.electronAPI) {
       openVideoExternally(video.path);
@@ -1675,8 +1675,8 @@ export default function GridMode({ onReviewFolder, onRegenerateThumbnails, onCom
   const videoContextMenuItems = useMemo(() => {
     if (!contextMenuVideo) return [];
     return buildLibraryGridVideoMenu({
-      onPlay: () => {
-        const syntheticEvent = { ctrlKey: false } as ReactMouseEvent;
+      onPlay: opensExternally(contextMenuVideo) ? undefined : () => {
+        const syntheticEvent = { ctrlKey: false, metaKey: false } as ReactMouseEvent;
         handleCardPlay(contextMenuVideo, syntheticEvent);
       },
       onOpenExternal: () => {

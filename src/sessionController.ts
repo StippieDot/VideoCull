@@ -14,6 +14,8 @@ import { describeUncheckedNearMisses } from './duplicateResultsPersistence';
 import { recordDevPerf } from './perf-dev';
 import type {
   DuplicateComparisonMode,
+  DuplicateResult,
+  DuplicateScope,
   MediaProbeVideoInput,
   ScanDirectoryResult,
   ScanSummary,
@@ -92,6 +94,34 @@ export function normalizeScanResult(
   return Array.isArray(result) ? { videos: result } : result;
 }
 
+/** Applies a finished run to the videos whose file is still the one the run started with, and returns what was applied. */
+function applyCurrentDuplicateResult(result: DuplicateResult, scopeVideos: Video[], scope: DuplicateScope): DuplicateResult | null {
+  const { videos, videosById, applyDuplicateResult } = useStore.getState();
+  if (videos.length === 0) return null;
+  const currentVideos = scopeVideos.filter((video) => isUnchanged(video, videosById));
+  const pruned = pruneDuplicateResultToActiveVideos(result, new Set(currentVideos.map((video) => video.id)), new Map(Object.entries(videosById)));
+  applyDuplicateResult(pruned, { videos: currentVideos, scope });
+  return pruned;
+}
+
+/** A file rewritten at the same size keeps its ID, so a folder check during a run shows only in the date. */
+function isUnchanged(video: Video, videosById: Record<string, Video>): boolean {
+  return videosById[video.id]?.date === video.date;
+}
+
+/** Resolves once no thumbnail, metadata, duplicate or partial clip work is running. */
+function waitUntilIdle(): Promise<void> {
+  const isIdle = () => !useStore.getState().isGenerating && !useStore.getState().isFindingDuplicates;
+  if (isIdle()) return Promise.resolve();
+  return new Promise((resolve) => {
+    const unsubscribe = useStore.subscribe(() => {
+      if (!isIdle()) return;
+      unsubscribe();
+      resolve();
+    });
+  });
+}
+
 export interface SessionControllerCallbacks {
   onRequestQueueConfirm: (payload: { action: QueuedActionInput; activeLabel: string; runNow?: () => void }) => void;
   onClearQueueConfirm: () => void;
@@ -99,6 +129,7 @@ export interface SessionControllerCallbacks {
 
 export function createSessionController(callbacks: SessionControllerCallbacks) {
   let scanIdCounter = 0;
+  let rescanIdCounter = 0;
   let duplicateRunIdCounter = 0;
   let genProgressBase = 0;
   let genProgressTotal = 0;
@@ -157,18 +188,8 @@ export function createSessionController(callbacks: SessionControllerCallbacks) {
       if (duplicateRunId !== duplicateRunIdCounter) return;
       const latest = useStore.getState();
       if (result.status === 'ok') {
-        const activeVideos = latest.videos;
-        const activeIds = new Set(activeVideos.map((video) => video.id));
-        if (activeIds.size === 0) return;
-        const pruned = pruneDuplicateResultToActiveVideos(
-          result,
-          activeIds,
-          new Map(activeVideos.map((video) => [video.id, video])),
-        );
-        latest.applyDuplicateResult(pruned, {
-          videos: scopeVideos.filter((video) => activeIds.has(video.id)),
-          scope: duplicateSettings.defaultScope === 'filtered' ? 'filtered' : 'all',
-        });
+        const pruned = applyCurrentDuplicateResult(result, scopeVideos, duplicateSettings.defaultScope === 'filtered' ? 'filtered' : 'all');
+        if (!pruned) return;
         latest.setLastDuplicateMethod(duplicateSettings.comparisonMode);
         const count = pruned.stats?.duplicateVideoCount ?? 0;
         const pending = pruned.stats?.verification?.pending ?? 0;
@@ -255,12 +276,13 @@ export function createSessionController(callbacks: SessionControllerCallbacks) {
       if (runId !== duplicateRunIdCounter) return;
       const latest = useStore.getState();
       if (result.status === 'ok') {
-        const activeIds = new Set(latest.videos.map((video) => video.id));
-        if (activeIds.size === 0) return;
+        if (latest.videos.length === 0) return;
+        const currentVideos = scopeVideos.filter((video) => isUnchanged(video, latest.videosById));
+        const activeIds = new Set(currentVideos.map((video) => video.id));
         const clips = (result.clips ?? []).filter((clip) => activeIds.has(clip.aId) && activeIds.has(clip.bId));
         latest.applyPartialClips(
           clips,
-          { videos: scopeVideos.filter((video) => activeIds.has(video.id)), scope, settingsKey: result.settingsKey },
+          { videos: currentVideos, scope, settingsKey: result.settingsKey },
           result.stats?.commonSoundVideos ?? 0,
         );
         const entries = mergeClipsByDuplicateGroup(clips, useStore.getState().duplicateGroups);
@@ -404,15 +426,18 @@ export function createSessionController(callbacks: SessionControllerCallbacks) {
 
   const scanDirectories = async (
     dirPaths: string[],
-    options: { preserveExisting?: boolean } = {},
+    options: { preserveExisting?: boolean; background?: 'manual' | 'after-delete' } = {},
   ) => {
     if (!window.electronAPI || dirPaths.length === 0) return;
     const preserveExisting = options.preserveExisting === true;
-    await window.electronAPI.cancelGeneration();
-    duplicateRunIdCounter += 1;
-    await window.electronAPI.cancelDuplicateDetection();
+    const { background } = options;
+    if (!background) {
+      await window.electronAPI.cancelGeneration();
+      duplicateRunIdCounter += 1;
+      await window.electronAPI.cancelDuplicateDetection();
+    }
     const initialState = useStore.getState();
-    if (!preserveExisting) {
+    if (!preserveExisting && !background) {
       const clearedCount = initialState.queuedActions.length;
       initialState.clearQueuedActions();
       callbacks.onClearQueueConfirm();
@@ -427,18 +452,24 @@ export function createSessionController(callbacks: SessionControllerCallbacks) {
       await window.electronAPI.resetLoadedDirectories();
     }
 
-    const scanId = ++scanIdCounter;
+    // A background rescan shares the current id: running work goes on, and a full scan still ends both.
+    const scanId = background ? scanIdCounter : ++scanIdCounter;
+    const rescanId = ++rescanIdCounter;
     const storeNow = useStore.getState();
     const { includeSubfolders, settings } = storeNow;
     const thumbsPerVideo = settings.thumbsPerVideo;
     const skipIntroDelaySecs = settings.skipIntroDelaySecs;
     const singleThumbnailBelowSecs = settings.singleThumbnailBelowSecs ?? 10;
 
-    storeNow.setIsScanning(true);
-    storeNow.setIsVerifying(false);
-    storeNow.setIsGenerating(false);
-    storeNow.setIsFindingDuplicates(false);
-    storeNow.setScanProgress({ found: 0, currentFile: '', opening: true });
+    if (background) {
+      storeNow.setIsVerifying(true);
+    } else {
+      storeNow.setIsScanning(true);
+      storeNow.setIsVerifying(false);
+      storeNow.setIsGenerating(false);
+      storeNow.setIsFindingDuplicates(false);
+      storeNow.setScanProgress({ found: 0, currentFile: '', opening: true });
+    }
 
     const folderLabel = dirPaths.length === 1 ? formatRecentPath(dirPaths[0]) : t('session.folderCount', { count: dirPaths.length });
     const expectedThumbCount = (v: Video) => expectedThumbnailCountForDuration(
@@ -560,7 +591,8 @@ export function createSessionController(callbacks: SessionControllerCallbacks) {
       const incompleteFolders: string[] = [];
       let cachedProcessing = Promise.resolve();
       const cachedGroups = [];
-      for (const dirPath of dirPaths) {
+      // In the background the videos on screen take the place of the cached ones.
+      for (const dirPath of background ? [] : dirPaths) {
         const cached: { videos: Video[]; reachable?: boolean } = await window.electronAPI
           .loadCachedFolder(dirPath, includeSubfolders)
           .catch(() => ({ videos: [] }));
@@ -602,6 +634,9 @@ export function createSessionController(callbacks: SessionControllerCallbacks) {
         });
       }
 
+      if (background) cachedCount = storeNow.videos.length;
+      const idsBeforeWalk = new Set(useStore.getState().videos.map((video) => video.id));
+
       const scannedGroups = [];
       const scanSummaries: ScanSummary[] = [];
       for (const dirPath of dirPaths) {
@@ -636,9 +671,20 @@ export function createSessionController(callbacks: SessionControllerCallbacks) {
       const normalizedVideos = normalizedGroups.flatMap((group) => group.videos);
       let groupsToProcess: Array<{ dirPath: string; videos: Video[] }> = normalizedGroups;
       let offlineCount = 0;
+      let hasNewVideos = true;
       if (cachedCount > 0) {
-        const verified = mergeVerifiedScan(useStore.getState().videos, normalizedVideos, dirPaths, offlineFolders, incompleteFolders);
-        useStore.getState().setVideos(verified.videos, { keepView: true });
+        const current = useStore.getState().videos;
+        const currentIds = new Set(current.map((video) => video.id));
+        // The walk may have listed a video just before it was deleted here; it must not come back.
+        const stillLoaded = normalizedVideos.filter((video) => !idsBeforeWalk.has(video.id) || currentIds.has(video.id));
+        const verified = mergeVerifiedScan(
+          background ? current.map((video) => ((video.thumbnails?.length ?? 0) > thumbsPerVideo ? normalizeVideoThumbs(video) : video)) : current,
+          stillLoaded, dirPaths, offlineFolders, incompleteFolders,
+        );
+        useStore.getState().setVideos(verified.videos, {
+          keepView: true,
+          keepDuplicates: Boolean(background),
+        });
         const freshIds = new Set(verified.fresh.map((video) => video.id));
         groupsToProcess = normalizedGroups.map((group) => ({ ...group, videos: group.videos.filter((video) => freshIds.has(video.id)) }));
         if (verified.fresh.length > 0 || verified.removedCount > 0) {
@@ -648,7 +694,10 @@ export function createSessionController(callbacks: SessionControllerCallbacks) {
             kind: 'info',
             dedupeKey: `scan-verified:${dirPaths.join('|')}`,
           });
+        } else if (background === 'manual') {
+          useStore.getState().pushToast({ title: t('session.foldersCheckedTitle'), detail: t('session.foldersUnchangedDetail'), kind: 'info', dedupeKey: `scan-unchanged:${dirPaths.join('|')}` });
         }
+        hasNewVideos = verified.fresh.length > 0;
         offlineCount = verified.offlineCount;
         if (offlineCount > 0) {
           useStore.getState().pushToast({
@@ -721,6 +770,18 @@ export function createSessionController(callbacks: SessionControllerCallbacks) {
       await cachedProcessing;
       if (scanId !== scanIdCounter) return;
       if (cachedCount > 0) useStore.getState().setIsVerifying(false);
+      if (background) {
+        // Starting now would cancel a running thumbnail or metadata job of the same kind.
+        await waitUntilIdle();
+        if (scanId !== scanIdCounter || rescanId !== rescanIdCounter) return;
+        // That job may have finished these videos, so what they still need is read from the store. After a
+        // delete only new videos are processed; a manual rescan also retries what is still missing.
+        const { videosById } = useStore.getState();
+        groupsToProcess = (background === 'manual' ? normalizedGroups : groupsToProcess).map((group) => ({
+          ...group,
+          videos: group.videos.flatMap((video) => videosById[video.id] ?? []),
+        }));
+      }
       await processLoadedVideos(groupsToProcess);
 
       if (scanId === scanIdCounter) {
@@ -729,7 +790,7 @@ export function createSessionController(callbacks: SessionControllerCallbacks) {
         const hasQueuedDuplicateRun = latest.queuedActions.some((action) => (
           action.kind === 'find-duplicates' || action.kind === 'switch-duplicate-method'
         ));
-        if (duplicateConfig.enabled && duplicateConfig.runAfterScan && window.electronAPI && offlineFolders.length === 0 && !latest.isFindingDuplicates && !hasQueuedDuplicateRun) {
+        if ((!background || hasNewVideos) && duplicateConfig.enabled && duplicateConfig.runAfterScan && window.electronAPI && offlineFolders.length === 0 && !latest.isFindingDuplicates && !hasQueuedDuplicateRun) {
           const scope = duplicateConfig.defaultScope === 'filtered' ? 'filtered' : 'all';
           const scopeVideos = scope === 'filtered' ? latest.filteredVideos : latest.videos;
           if (scopeVideos.length >= 2) {
@@ -741,7 +802,7 @@ export function createSessionController(callbacks: SessionControllerCallbacks) {
               if (scanId === scanIdCounter && duplicateRunId === duplicateRunIdCounter) {
                 const afterDup = useStore.getState();
                 if (result.status === 'ok') {
-                  afterDup.applyDuplicateResult(result, { videos: scopeVideos, scope });
+                  applyCurrentDuplicateResult(result, scopeVideos, scope);
                   afterDup.setLastDuplicateMethod(duplicateConfig.comparisonMode);
                 } else if (result.status !== 'cancelled') {
                   afterDup.pushToast({
@@ -771,16 +832,29 @@ export function createSessionController(callbacks: SessionControllerCallbacks) {
       if (scanId !== scanIdCounter) return;
       console.error('Scan failed:', err);
       const latest = useStore.getState();
-      latest.setIsScanning(false);
       latest.setIsVerifying(false);
-      latest.setIsGenerating(false);
-      latest.setIsFindingDuplicates(false);
+      if (!background) {
+        latest.setIsScanning(false);
+        latest.setIsGenerating(false);
+        latest.setIsFindingDuplicates(false);
+      }
       latest.pushToast({
         title: t('session.scanFailedTitle'),
         detail: dirPaths.length === 1 ? formatRecentPath(dirPaths[0]) : t('session.folderCount', { count: dirPaths.length }),
         kind: 'error',
       });
     }
+  };
+
+  /** Checks the loaded folders for changes while the videos stay on screen and running work goes on. */
+  const rescan = async (reason: 'manual' | 'after-delete') => {
+    const { directories, videos, isScanning, isVerifying } = useStore.getState();
+    if (directories.length === 0) return;
+    // Nothing on screen to keep, or a first scan the user wants to restart.
+    if (isScanning || videos.length === 0) return scanDirectories(directories);
+    // A check is already running; the title bar shows it.
+    if (isVerifying) return;
+    await scanDirectories(directories, { background: reason });
   };
 
   const runRegenerateThumbnails = async (selectedVideos: Video[]) => {
@@ -1022,6 +1096,7 @@ export function createSessionController(callbacks: SessionControllerCallbacks) {
     getGenProgressMeta,
     applyMediaBatch,
     scanDirectories,
+    rescan,
     findDuplicates,
     runFindDuplicates,
     findPartialClips,

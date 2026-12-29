@@ -43,7 +43,8 @@ export function buildTagMenu(video: Video, vocabulary: TagDefinition[], actions:
 }
 
 export function buildLibraryGridVideoMenu(actions: {
-  onPlay: Action;
+  /** Left out when Play would open the external player, which has its own item. */
+  onPlay?: Action;
   onOpenExternal: Action;
   onReveal: Action;
   onResetPending: Action;
@@ -54,7 +55,7 @@ export function buildLibraryGridVideoMenu(actions: {
   tagMenu?: ContextMenuItem[];
 }): ContextMenuItem[] {
   return [
-    { key: 'play', label: t('menu.play'), onSelect: actions.onPlay },
+    ...(actions.onPlay ? [{ key: 'play', label: t('menu.play'), onSelect: actions.onPlay }] : []),
     { key: 'external', label: t('menu.openExternalPlayer'), onSelect: actions.onOpenExternal },
     { key: 'reveal', label: t('location.revealIn', { fileManager: fileManagerName() }), onSelect: actions.onReveal },
     separator('sep-top'),
@@ -68,7 +69,9 @@ export function buildLibraryGridVideoMenu(actions: {
 }
 
 export function buildDuplicateVideoMenu(actions: {
-  onPlay: Action;
+  /** Left out when Play would open the external player, which has its own item. */
+  onPlay?: Action;
+  onOpenInReview: Action;
   onOpenExternal: Action;
   onReveal: Action;
   onMarkDelete: Action;
@@ -80,7 +83,8 @@ export function buildDuplicateVideoMenu(actions: {
   onCopyPath: Action;
 }): ContextMenuItem[] {
   const items: ContextMenuItem[] = [
-    { key: 'play', label: t('menu.play'), onSelect: actions.onPlay },
+    ...(actions.onPlay ? [{ key: 'play', label: t('menu.play'), onSelect: actions.onPlay }] : []),
+    { key: 'review', label: t('menu.openInReview'), onSelect: actions.onOpenInReview },
     { key: 'external', label: t('menu.openExternalPlayer'), onSelect: actions.onOpenExternal },
     { key: 'reveal', label: t('location.revealIn', { fileManager: fileManagerName() }), onSelect: actions.onReveal },
     separator('sep-top'),

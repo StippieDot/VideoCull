@@ -201,6 +201,18 @@ describe('SettingsModal integration behavior', () => {
     expect(useStore.getState().settings.keepReviewControlsVisible).toBe(true);
   });
 
+  test('saves opening videos in the external player, which is off by default', async () => {
+    render(<SettingsModal initialTab="view" />);
+
+    const toggle = screen.getByRole('checkbox', { name: /always open videos in external player/i }) as HTMLInputElement;
+    expect(toggle.checked).toBe(false);
+    await userEvent.click(toggle);
+    await userEvent.click(screen.getByRole('button', { name: /save preferences/i }));
+
+    await waitFor(() => expect(electronAPI.saveConfig).toHaveBeenCalled());
+    expect(useStore.getState().settings.alwaysPlayExternally).toBe(true);
+  });
+
   test('saves the skip length', async () => {
     render(<SettingsModal initialTab="view" />);
 
@@ -229,7 +241,12 @@ describe('SettingsModal integration behavior', () => {
     fireEvent.change(sensitivitySlider, { target: { value: '2.5' } });
     expect(screen.getByText('2.50x')).toBeTruthy();
 
+    const reverseToggle = screen.getByRole('checkbox', { name: /reverse wheel scrubbing direction/i }) as HTMLInputElement;
+    expect(reverseToggle.checked).toBe(false);
+    await userEvent.click(reverseToggle);
+
     await userEvent.click(wheelToggle);
+    expect(reverseToggle.disabled).toBe(true);
     expect(wheelToggle.checked).toBe(false);
     expect(sensitivitySlider.disabled).toBe(true);
 
@@ -238,6 +255,7 @@ describe('SettingsModal integration behavior', () => {
     await waitFor(() => expect(electronAPI.saveConfig).toHaveBeenCalled());
     expect(useStore.getState().settings.wheelSeek).toBe(false);
     expect(useStore.getState().settings.wheelSeekSensitivity).toBe(2.5);
+    expect(useStore.getState().settings.wheelSeekReversed).toBe(true);
   });
 
   test('warns when Codec is ranked below bitrate, and one click moves it above them', async () => {

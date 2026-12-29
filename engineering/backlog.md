@@ -82,6 +82,33 @@ Proposed direction:
 - Proposed direction: sign and notarize in `release.yml` once an Apple Developer account exists, then enable the updater for the macOS build. Keep the manual-download note in the README until it does.
 - The macOS beta should not be called stable before this lands or the first-launch step is judged acceptable by testers.
 
+### 33. Drives are only told apart by Windows drive letters
+
+Found by reading the code; the cost below was measured with synthetic paths on Windows, and nothing was run on macOS or Linux.
+
+- **Playback holds work on every drive.** `getDriveKeyForPath` (`electron/main-helpers.js`) returns an empty key for every macOS and Linux path. Playing any video therefore holds new processing and folder checks, including the background rescan, on all drives instead of only the played one.
+- **The hold is expensive.** `takeRunnable` (`electron/processing-scheduler.js`) skips the rest of a held drive's queue only for paths with a drive letter, and checks every other path one by one every 250 ms. With 34,000 held items that took about 50 ms per check, against 2.5 ms with drive letters. Network paths (`\\server\share`) on Windows take the slow route too.
+- **A custom per-drive cache folder cannot be chosen.** `currentDriveKey` in `src/components/SettingsModal.tsx` matches a drive letter only, so on macOS, Linux and Windows network paths the button stays disabled and asks to open a folder that is already open. `validate-cache-location` in `electron/main.js` uses the same empty key.
+- **Deleted folders stay in recent sessions.** `folderVolume` (`src/sessions.ts`) returns null on macOS and Linux, so a deleted folder is never told apart from a disconnected drive and stays listed as unavailable.
+- Proposed direction: use the mount-aware `getDriveKey` from `electron/cache.js` for all of these and let the scheduler skip by that key. Add macOS and Linux paths to the existing Windows-only drive key test.
+
+### 34. Scanning a whole drive lists videos in the trash
+
+- `IGNORED_DIRECTORIES` in `electron/scanner.js` has no trash folders (`$RECYCLE.BIN`, `.Trash`, `.Trashes`, `.Trash-<uid>`) and the scanner does not skip macOS `._*` companion files. Found by reading the code, not reproduced.
+- Opening a whole drive can list deleted videos again. **Rescan in the background after delete** makes this more likely, because the check runs right after files move to the trash.
+- Proposed direction: skip those folders and files in the scanner, with a test, but still allow a trash folder the person opens on purpose.
+
+### 35. Trash failures on macOS and Linux are not told apart
+
+- `classifyDeleteError` (`electron/file-ops-delete.js`) matches English text. macOS returns a localized message, so on a Mac in another language a drive without a trash probably ends as an unknown error and permanent delete is not offered. No files are lost.
+- On Linux, Electron returns the same message for every cause. A permission problem or a missing `gio` or `kioclient` is therefore also reported as an unavailable trash, and permanent delete is offered after confirmation.
+- Needs the real messages from a USB drive and a network folder on both systems before changing the classification.
+
+### 36. No check launches the app on macOS or Linux
+
+- `test.yml` runs the unit and native cache tests on all three systems, but the Playwright tests run on none of them. `release.yml` builds the packages without starting one, so a package that does not start would go unnoticed.
+- Proposed direction: start each package once in the release workflow and wait for its window, then consider running the Playwright tests on Linux under a virtual display.
+
 ### 22. Photo support (images next to videos)
 
 - Issue #42. A contributor asked for photo culling in the same app, for folders that mix photos and videos, and built a working proof of concept: https://github.com/Daveja-Vu/VideoCull/tree/feat/photo-support-and-enhancements (based on 2.5.0, about 35 files, one branch). Offered credit if parts are adopted.
@@ -225,6 +252,25 @@ Small gaps left after stored duplicate results and partial clips shipped:
 - Rare in practice: the realistic case is the same file copied back with its date kept, where keeping the decision is correct.
 - Fix: store a stronger identity in the cache (creation time and file ID on disk) and reset review state when it changes. That is a cache schema change affecting every scan; check first whether cloud-mounted drives report these fields reliably.
 
+### 37. Two running copies can share one profile on macOS and Linux
+
+- `electron/edition-guard.js` only guards the packaged Windows app, and there is no single-instance lock. Starting VideoCull twice on Linux, or with `open -n` on macOS, runs two processes on the same settings and cache. They could overwrite each other's changes; this was not tested.
+- Proposed direction: use Electron's `requestSingleInstanceLock` and bring the running window to the front.
+
+### 38. macOS menu, shortcut and shutdown gaps
+
+None of these were tried on a Mac.
+
+- `electron/app-menu.js` has no Window menu, so `Cmd+W` and `Cmd+M` probably do nothing.
+- The shortcut list shows `Alt` where the documentation says Option, and `F11` for fullscreen (`src/keybinds.ts`). Check which fullscreen shortcut macOS really uses.
+- **Shut down after processing** controls System Events through `osascript` (`electron/system-power.js`), but the app declares neither `NSAppleEventsUsageDescription` nor the Apple Events entitlement. macOS probably refuses it, and the error only reaches the log while VideoCull closes. Sleep is not affected.
+
+### 39. Linux and network folder behaviour to verify
+
+- Electron does not report the pointer position on Wayland, so opening a neighbouring title bar menu by pointing at it is not expected to work there. Clicking works. X11 is untested.
+- HEVC is treated as playable on every system (`src/utils.ts`), while on Linux it depends on the graphics driver, so Review may show a playback error more often there.
+- The identity check before a delete compares file number and creation time. Network mounts on macOS and Linux that do not keep these stable may refuse a delete with "File changed since it was scanned".
+
 ## Recommended order
 
 1. Diagnose and fix the silent duplicate and partial-clip pre-check exits on large mounted sessions (item 31).
@@ -233,6 +279,7 @@ Small gaps left after stored duplicate results and partial clips shipped:
 4. Narrow high-volume IPC and cache payloads where measurements justify the contract work (item 6).
 4a. Decide the photo-support scope question (item 22) before anyone adopts code from the contributor's branch.
 4b. Items 29 and 30 together, after the import prototype measures open time and file size.
+4c. Fix the drive keys and the trash folder scan (items 33 and 34); both are small and affect the background rescan.
 5. Address lower-priority resource bounds, duplicate matching, keeper, and maintenance improvements as demand justifies them. Items 12 and 28 are small and independent.
 
 ## Resolved issues

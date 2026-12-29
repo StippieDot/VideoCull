@@ -110,7 +110,7 @@ Fullscreen, one at a time, keyboard first.
 - Review summary with pending counts and delete totals
 - Next-undecided navigation for skipping videos you've already handled
 - Direct card opening that starts on the chosen video while preserving the filtered navigation scope
-- External player handoff for files the built-in player should not play
+- External player handoff for files the built-in player should not play, or for every video with **Always open videos in external player**
 - Preview and playback layouts adapt to normal, maximized, and high-resolution displays
 - Undo any decision before you commit the final delete
 
@@ -243,10 +243,12 @@ Review shortcuts are customizable in Settings.
 | Default card scale | 0.5x - 2.0x | 1.0x |
 | Default sort | Name / Size / Date / Duration / Rating / Resolution / FPS (plus Status, Codec, Bitrate, Type, Folder in List view) | Name |
 | Group by folder | On / Off | On |
+| Always open videos in external player | On / Off | Off |
 | Keep Review playback controls visible | On / Off | Off |
 | Skip length in Review | 2 / 5 / 10 / 15 / 30 seconds | 5s |
 | Scrub video with mouse wheel | On / Off | On |
 | Wheel scrubbing sensitivity | 0.25x - 4.00x | 1.00x |
+| Reverse wheel scrubbing direction | On / Off | Off |
 | Reopen the last session at startup | On / Off | Off |
 | Follow symbolic links (experimental) | On / Off | Off |
 | Parallel FFmpeg processes | Auto (RAM + CPU aware) / 1 / 2 / 3 / 4 / 6 / 8 / 12 / 16 / 24 / 32 | Auto |
@@ -256,6 +258,7 @@ Review shortcuts are customizable in Settings.
 | Keep the PC awake while processing | On / Off | On |
 | Auto-clean stale cache after scan | On / Off | Off |
 | Remove empty folders after deleting videos | On / Off | Off |
+| Rescan in the background after delete | On / Off | Off |
 | Auto updates | On / Off | On |
 | Feature toggles | Ratings, favorites, tags | On |
 | Keyboard shortcuts | Any key or combination | K / D / S / Z / Space |

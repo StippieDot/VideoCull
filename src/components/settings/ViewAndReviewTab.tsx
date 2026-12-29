@@ -4,7 +4,7 @@ import {
   WHEEL_SEEK_SENSITIVITY_MAX,
   WHEEL_SEEK_SENSITIVITY_MIN,
 } from '../../keybind-defaults';
-import { altKeyName } from '../../utils';
+import { altKeyName, modKeyName } from '../../utils';
 import { useT } from '../../i18n';
 import { SettingRow, SwitchRow } from '../SettingRow';
 import { FEATURE_TOGGLES } from './shared';
@@ -86,6 +86,12 @@ export default function ViewAndReviewTab({
         <h3 className="settings-subsection-title">{t('settings.view.reviewMode')}</h3>
         <div className="settings-card">
           <SwitchRow
+            label={t('settings.view.alwaysPlayExternally')}
+            help={t('settings.view.alwaysPlayExternallyHelp', { mod: modKeyName() })}
+            checked={localSettings.alwaysPlayExternally}
+            onChange={(checked) => onChange('alwaysPlayExternally', checked)}
+          />
+          <SwitchRow
             label={t('settings.view.keepControlsVisible')}
             help={t('settings.view.keepControlsVisibleHelp')}
             checked={localSettings.keepReviewControlsVisible}
@@ -121,6 +127,13 @@ export default function ViewAndReviewTab({
               </div>
             )}
           </SettingRow>
+          <SwitchRow
+            label={t('settings.view.wheelReverse')}
+            help={t('settings.view.wheelReverseHelp')}
+            checked={localSettings.wheelSeekReversed}
+            disabled={!localSettings.wheelSeek}
+            onChange={(checked) => onChange('wheelSeekReversed', checked)}
+          />
         </div>
       </section>
 

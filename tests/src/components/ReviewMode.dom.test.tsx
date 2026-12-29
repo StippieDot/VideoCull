@@ -180,6 +180,30 @@ describe('ReviewMode behavior', () => {
     });
   });
 
+  test('opens the external player on Play when that is the default, and plays here with Ctrl+click', async () => {
+    const electronAPI = installElectronApiMock();
+    const alpha = makeVideo('alpha', { path: 'D:\\Media\\alpha.mp4' });
+    useStore.setState((state) => ({
+      videos: [alpha],
+      filteredVideos: [alpha],
+      reviewMode: true,
+      reviewIndex: 0,
+      reviewScopeIds: ['alpha'],
+      settings: { ...state.settings, alwaysPlayExternally: true },
+    }));
+    render(<ReviewMode />);
+
+    fireEvent.click(screen.getByRole('button', { name: /^Open External/ }));
+    fireEvent.keyDown(window, { key: ' ', code: 'Space' });
+    await waitFor(() => expect(electronAPI.openVideo).toHaveBeenCalledTimes(2));
+    expect(electronAPI.openVideo).toHaveBeenLastCalledWith('D:\\Media\\alpha.mp4');
+    expect(document.querySelector('video')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: /^Open External/ }), { ctrlKey: true });
+    expect(document.querySelector('video')).not.toBeNull();
+    expect(electronAPI.openVideo).toHaveBeenCalledTimes(2);
+  });
+
   test('marks the current video for deletion and advances to the next review item', async () => {
     const alpha = makeVideo('alpha', { path: 'D:\\Media\\alpha.mp4' });
     const beta = makeVideo('beta', { path: 'D:\\Media\\beta.mp4' });
@@ -558,6 +582,14 @@ describe('ReviewMode behavior', () => {
     skin.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: -10000 }));
     expect(video.currentTime).toBe(0);
 
+    // While looping, scrolling past an end continues from the other end
+    video.loop = true;
+    skin.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: -200 }));
+    expect(video.currentTime).toBe(115);
+    skin.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: 400 }));
+    expect(video.currentTime).toBe(5);
+    video.loop = false;
+
     // Sensitivity scaling
     act(() => {
       const current = useStore.getState();
@@ -640,6 +672,24 @@ describe('ReviewMode behavior', () => {
     skin.dispatchEvent(disabledWheel);
     expect(disabledWheel.defaultPrevented).toBe(false);
     expect(video.currentTime).toBe(45);
+  });
+
+  test('a decode error shows what the player reported without blaming the audio codec', async () => {
+    const alpha = makeVideo('alpha', { path: 'D:\\Media\\alpha.mp4' });
+    useStore.setState({ videos: [alpha], filteredVideos: [alpha], reviewMode: true, reviewIndex: 0, reviewScopeIds: ['alpha'] });
+    vi.stubGlobal('MediaError', { MEDIA_ERR_DECODE: 3 });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { container } = render(<ReviewMode />);
+    await userEvent.click(screen.getByRole('button', { name: /^Play/ }));
+    const video = container.querySelector('video')!;
+    Object.defineProperty(video, 'error', { value: { code: 3, message: 'PIPELINE_ERROR_DECODE: video decoder' }, configurable: true });
+    fireEvent(video, new Event('error'));
+    expect(screen.getByText('The built-in player could not decode this video')).toBeTruthy();
+    expect(screen.getByText('PIPELINE_ERROR_DECODE: video decoder')).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+    expect(screen.queryByText('The built-in player could not decode this video')).toBeNull();
+    warn.mockRestore();
+    vi.unstubAllGlobals();
   });
 
   test('syncs video.loop on loopPlayback changes without rerendering the active player', async () => {

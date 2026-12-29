@@ -5,13 +5,23 @@ All notable changes to VideoCull will be documented here.
 ## [Unreleased]
 
 ### Changed
+- **Duplicates and Clips open videos like the Library**: clicking a row or gallery card opens the video in Review on its thumbnails, with only the videos of that group or entry to step through. **Play** opens videos the built-in player cannot play in your external player, and **Open in Review** is in the right-click menu.
+- **No double menu items**: the right-click menu of a video leaves out **Play** when that would open the external player, as **Open in external player** already does.
+- **Trackpad scrubbing follows your fingers**: swiping right over the playing video in Review now moves forward and swiping left moves back.
+- **Scrubbing wraps around while looping**: with **Loop** on, scrolling past the end of a video continues from the start, and scrolling back past the start continues from the end.
+- **Menus open as you point at them**: once a menu in the Windows and Linux menu bar is open, moving to another one opens it without a second click.
+- **Rescanning keeps your videos on screen**: **F5** now checks the loaded folders in the background instead of clearing the view, and running jobs and the queue continue. Duplicate results stay on screen; videos that were removed or changed leave them.
 - **Processing shares one limit and respects your drives**: thumbnails, file details, duplicate fingerprints, exact-match hashing and partial clip sound reading now share the **Parallel FFmpeg processes** limit instead of each using it separately. On Windows, each hard disk is read by at most two jobs at once while solid state drives keep the full limit, work waiting for a busy hard disk no longer holds up other drives, and playing a video pauses new work on that drive until playback stops reading.
 
 ### Added
+- **Always open videos in external player**: an optional setting under **Settings > Grid & review** that makes Play open your system's default player in the Library, Review, Duplicates and Clips. `Ctrl`+click Play uses the built-in player instead. With the setting off, `Ctrl`+click on Play now opens the external player in Review, Duplicates and Clips too, as it already did in the Library.
+- **Rescan in the background after delete**: an optional setting under **Settings > Library & cache** that checks all loaded folders after a delete, so files moved or removed outside VideoCull disappear and new ones appear.
+- **Reverse wheel scrubbing direction**: a setting under **Settings > Grid & review** that swaps which way scrolling up and down moves through the video.
 - **Fewer black thumbnails**: when a thumbnail frame comes out almost black, VideoCull tries a few other moments in the same part of the video and keeps a clearly brighter one, falling back to the original frame. Applies to new and regenerated thumbnails.
 - **Tags**: label videos with your own coloured tags. Click a tag in the bar under the video in Review, in the selection bar or in a card's right-click menu, press `Shift+1` to `Shift+9` for your first nine tags, or press `T` to find or create one. Tagging a whole selection is one undoable step. The sidebar shows each tag with its number of videos, filters the Library to videos carrying every chosen tag or to untagged videos, and opens **Manage tags**, where you create, rename, recolour, reorder, merge and delete tags. Tags are stored with each folder's cache, so they survive rescans, and tags found in a folder from another profile or computer are offered back instead of being added silently. Tags can be turned off under Optional features.
 
 ### Fixed
+- **Clearer playback errors**: when the built-in player cannot decode a video, it shows the reason it was given instead of always blaming the audio codec.
 - **Settings are saved reliably**: overlapping settings changes can no longer overwrite each other, a change made while VideoCull starts can no longer replace your saved settings with defaults, a failed save shows **Settings not saved** instead of being lost silently, and a damaged settings file is kept and reported at startup with a choice to **Restore last good settings** or **Start with defaults**, instead of being replaced by defaults. Settings you choose not to restore are kept in a separate file.
 
 ## [2.8.1] - 2026-12-17

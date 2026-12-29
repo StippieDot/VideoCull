@@ -587,10 +587,23 @@ function uniqueVideoIds(ids: string[]): string[] {
   return Array.from(new Set(ids.filter(Boolean)));
 }
 
-function sameVideoIdentitySet(a: Video[], b: Video[]): boolean {
-  if (a.length !== b.length) return false;
-  const ids = new Set(a.map((video) => video.id));
-  return b.every((video) => ids.has(video.id));
+/**
+ * Rebuilds duplicate groups from their remaining pairs: a removed member also takes away the matches
+ * that only it linked, and groups left with fewer than two members disappear.
+ */
+function groupsWithoutVideos(
+  groups: DuplicateGroup[],
+  removedVideoIds: Set<string>,
+  videos: Video[],
+  settings: AppSettings['duplicates'],
+): DuplicateGroup[] {
+  if (removedVideoIds.size === 0) return groups;
+  return applyKeeperOrderToGroups(
+    rebuildDuplicateGroups(groups, { removedVideoIds }, new Map(videos.map((video) => [video.id, video]))),
+    videos,
+    settings.keeperOrder,
+    settings.codecOrder,
+  );
 }
 
 function getReviewScopeIdsForVideo(videoId: string, scopeIds: string[] | undefined, videos: Video[], filteredVideos: Video[]): string[] {
@@ -973,6 +986,7 @@ const useStore = create<VideoStore>((set, get) => ({
     perDriveCachePaths: {},
     autoPruneMissingSubfolderCache: false,
     removeEmptyFoldersAfterDelete: false,
+    rescanAfterDelete: false,
     followLinks: false,
     thumbsPerVideo: 6,
     defaultCardScale: 1,
@@ -983,7 +997,9 @@ const useStore = create<VideoStore>((set, get) => ({
     seekStepSecs: 5,
     wheelSeek: true,
     wheelSeekSensitivity: DEFAULT_WHEEL_SEEK_SENSITIVITY,
+    wheelSeekReversed: false,
     loopPlayback: false,
+    alwaysPlayExternally: false,
     maxConcurrent: 'auto',
     cpuThreadsLimited: true,
     selectionGesture: 'both',
@@ -1226,20 +1242,28 @@ const useStore = create<VideoStore>((set, get) => ({
     saveSettingsQuietly();
   },
 
-  setVideos: (videos: Video[], options: { keepView?: boolean } = {}) => {
+  setVideos: (videos: Video[], options: { keepView?: boolean; keepDuplicates?: boolean } = {}) => {
     const previousVideos = get().videos;
-    const shouldClearDuplicates = !sameVideoIdentitySet(previousVideos, videos);
+    const keptDates = new Map(videos.map((video) => [video.id, video.date]));
+    // A file rewritten at the same size keeps its ID, so the date decides whether results still describe it.
+    const removedIds = new Set(previousVideos.filter((video) => keptDates.get(video.id) !== video.date).map((video) => video.id));
+    const videosChanged = removedIds.size > 0 || previousVideos.length !== videos.length;
+    const shouldClearDuplicates = videosChanged && !options.keepDuplicates;
+    const duplicateGroups = shouldClearDuplicates
+      ? []
+      : groupsWithoutVideos(get().duplicateGroups, removedIds, videos, get().settings.duplicates);
     const orderedVideos = videos.map((video) => {
       const thumbnails = orderedThumbnails(video.thumbnails);
       return thumbnails === video.thumbnails ? video : { ...video, thumbnails };
     });
-    const nextVideos = shouldClearDuplicates
-      ? applyDuplicateGroupsToVideos(orderedVideos, [])
+    const nextVideos = videosChanged
+      ? applyDuplicateGroupsToVideos(orderedVideos, duplicateGroups)
       : orderedVideos;
+    const { partialClips, partialClipsMode } = get();
     const state = {
       ...get(),
       videos: nextVideos,
-      duplicateGroups: shouldClearDuplicates ? [] : get().duplicateGroups,
+      duplicateGroups,
       duplicateGroupsMode: shouldClearDuplicates ? false : get().duplicateGroupsMode,
       duplicateFilter: shouldClearDuplicates ? false : get().duplicateFilter,
     };
@@ -1263,6 +1287,13 @@ const useStore = create<VideoStore>((set, get) => ({
       } : {
         compareSession: null,
       }),
+      ...(videosChanged && !shouldClearDuplicates ? {
+        duplicateGroups,
+        ...(get().duplicateGroups.length > 0 && duplicateGroups.length === 0 && !partialClipsMode ? { duplicateGroupsMode: false } : {}),
+        // A partial clip needs both of its videos.
+        partialClips: partialClips && partialClips.filter((clip) => !removedIds.has(clip.aId) && !removedIds.has(clip.bId)),
+        gridSelectionIds: new Set([...get().gridSelectionIds].filter((id) => keptDates.has(id))),
+      } : {}),
       ...(shouldClearDuplicates ? {
         duplicateGroups: [],
         duplicateRun: null,
@@ -1959,7 +1990,7 @@ const useStore = create<VideoStore>((set, get) => ({
   })),
   setGridSelectionAnchorId: (gridSelectionAnchorId: string | null) => set({ gridSelectionAnchorId }),
   clearGridSelection: () => set({ gridSelectionIds: new Set(), gridSelectionAnchorId: null }),
-  enterReviewAndPlay: (videoId: string, scopeIds?: string[], options?: { startAt?: number }) => {
+  enterReviewAndPlay: (videoId: string, scopeIds?: string[], options?: { startAt?: number; autoPlay?: boolean }) => {
     const state = get();
     const reviewScopeIds = getReviewScopeIdsForVideo(videoId, scopeIds, state.videos, state.filteredVideos);
     const idx = reviewScopeIds.indexOf(videoId);
@@ -1969,7 +2000,7 @@ const useStore = create<VideoStore>((set, get) => ({
       reviewMode: true,
       reviewScopeIds,
       reviewIndex: idx,
-      reviewAutoPlay: true,
+      reviewAutoPlay: options?.autoPlay ?? true,
       reviewSeekRequest: options?.startAt != null && options.startAt > 0
         ? { requestId: ++reviewSeekRequestCounter, videoId, secs: options.startAt }
         : null,
@@ -2012,24 +2043,11 @@ const useStore = create<VideoStore>((set, get) => ({
         ? nextReviewScopeIds.indexOf(activeReviewVideoId)
         : Math.min(stateBefore.reviewIndex, Math.max(0, videos.length - 1)));
 
-    // Rebuild duplicate groups from their remaining pairs: a deleted member also takes away the
-    // matches that only it linked, and groups left with fewer than two members disappear.
     const deletedVideoIds = new Set(
       stateBefore.videos.filter((v) => pathSet.has(v.path)).map((v) => v.id)
     );
     const prevGroups = stateBefore.duplicateGroups;
-    const prunedGroups = deletedVideoIds.size > 0
-      ? applyKeeperOrderToGroups(
-        rebuildDuplicateGroups(
-          prevGroups,
-          { removedVideoIds: deletedVideoIds },
-          new Map(videos.map((video) => [video.id, video])),
-        ),
-        videos,
-        stateBefore.settings.duplicates.keeperOrder,
-        stateBefore.settings.duplicates.codecOrder
-      )
-      : prevGroups;
+    const prunedGroups = groupsWithoutVideos(prevGroups, deletedVideoIds, videos, stateBefore.settings.duplicates);
     const groupsChanged = prunedGroups !== prevGroups;
 
     const state = { ...stateBefore, videos, duplicateGroups: prunedGroups };

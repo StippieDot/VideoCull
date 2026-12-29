@@ -43,6 +43,7 @@ test('duplicate video menu contains only approved items in order', () => {
   const items = buildDuplicateVideoMenu({
     onPlay: noop,
     onOpenExternal: noop,
+    onOpenInReview: noop,
     onReveal: noop,
     onMarkDelete: noop,
     onMarkKeep: noop,
@@ -54,6 +55,7 @@ test('duplicate video menu contains only approved items in order', () => {
 
   expect(labels(items)).toEqual([
     { label: 'Play', disabled: false },
+    { label: 'Open in Review', disabled: false },
     { label: 'Open in external player', disabled: false },
     { label: 'Reveal in Explorer', disabled: false },
     { label: 'Mark Delete', disabled: false },

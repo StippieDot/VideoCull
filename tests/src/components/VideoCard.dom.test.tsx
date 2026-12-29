@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 
-import { fireEvent, render } from '@testing-library/react';
+import { act, fireEvent, render } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest';
 import VideoCard from '../../../src/components/VideoCard';
+import useStore from '../../../src/store';
 import { finishOutboundFileDrag } from '../../../src/fileDrag';
 import { makeVideo } from '../../helpers/videoFactory';
 
@@ -21,6 +22,32 @@ describe('VideoCard offline state', () => {
     finishOutboundFileDrag();
     delete (window as { electronAPI?: unknown }).electronAPI;
     vi.restoreAllMocks();
+  });
+
+  test('Play follows the external player setting, and Ctrl+click picks the other player', () => {
+    const openVideo = vi.fn().mockResolvedValue(true);
+    Object.assign(window, { electronAPI: { openVideo } });
+    const enterReviewAndPlay = vi.fn();
+    const before = useStore.getState();
+    useStore.setState({ enterReviewAndPlay });
+    const video = makeVideo('clip');
+    const { container } = render(<VideoCard video={video} />);
+    const play = container.querySelector('.card-play-btn')!;
+
+    fireEvent.click(play);
+    expect(enterReviewAndPlay).toHaveBeenCalledTimes(1);
+    fireEvent.click(play, { ctrlKey: true });
+    expect(openVideo).toHaveBeenCalledTimes(1);
+
+    act(() => useStore.setState({ settings: { ...before.settings, alwaysPlayExternally: true } }));
+    expect(play.getAttribute('title')).toMatch(/^Open in external player/);
+    fireEvent.click(play);
+    expect(openVideo).toHaveBeenCalledTimes(2);
+    expect(openVideo).toHaveBeenLastCalledWith(video.path);
+    fireEvent.click(play, { ctrlKey: true });
+    expect(enterReviewAndPlay).toHaveBeenCalledTimes(2);
+
+    useStore.setState(before, true);
   });
 
   test('dims offline cards and labels their filename tooltip as offline', () => {

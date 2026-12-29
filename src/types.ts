@@ -582,6 +582,8 @@ export interface AppSettings {
   perDriveCachePaths: Record<string, string>;
   autoPruneMissingSubfolderCache: boolean;
   removeEmptyFoldersAfterDelete: boolean;
+  /** Checks every loaded folder for outside changes after a delete, without hiding the videos. */
+  rescanAfterDelete: boolean;
   /** Experimental, off by default: scan through symbolic links and directory junctions; read by the main process at scan time. */
   followLinks: boolean;
   thumbsPerVideo: 1 | 2 | 4 | 6 | 9;
@@ -593,7 +595,11 @@ export interface AppSettings {
   seekStepSecs: number;
   wheelSeek: boolean;
   wheelSeekSensitivity: number;
+  /** Swaps which way scrolling up and down moves through the video; sideways swipes are unaffected. */
+  wheelSeekReversed: boolean;
   loopPlayback: boolean;
+  /** Play opens the system's default player instead of Review; Ctrl/Cmd+click then plays in Review. */
+  alwaysPlayExternally: boolean;
   maxConcurrent: number | 'auto';
   cpuThreadsLimited: boolean;
   /** How to select several cards: Shift-click a range, drag over them, or both. */
@@ -794,8 +800,9 @@ export interface VideoStore {
   /** Records which folders could and could not be reached, for the recent-session lists. */
   markFolderReachability: (reachable: string[], missing: string[]) => void;
   setIncludeSubfolders: (val: boolean) => void;
-  /** keepView: keep Review and the selection (a background check's result), instead of starting over. */
-  setVideos: (videos: Video[], options?: { keepView?: boolean }) => void;
+  /** keepView: keep Review and the selection (a background check's result), instead of starting over.
+   *  keepDuplicates: keep duplicate results and take only removed or changed videos out of them. */
+  setVideos: (videos: Video[], options?: { keepView?: boolean; keepDuplicates?: boolean }) => void;
   updateVideoThumbnailsBatch: (batch: ThumbReadyEvent[]) => void;
   setVideoStatus: (videoId: string, status: VideoStatus) => void;
   applyStatusEdits: (label: string, edits: Array<{ videoId: string; status: VideoStatus }>) => void;
@@ -902,7 +909,7 @@ export interface VideoStore {
   setGridSelectionIds: (ids: Set<string> | ((prev: Set<string>) => Set<string>)) => void;
   setGridSelectionAnchorId: (videoId: string | null) => void;
   clearGridSelection: () => void;
-  enterReviewAndPlay: (videoId: string, scopeIds?: string[], options?: { startAt?: number }) => void;
+  enterReviewAndPlay: (videoId: string, scopeIds?: string[], options?: { startAt?: number; /** False opens Review on the thumbnails. */ autoPlay?: boolean }) => void;
   setCardScale: (scale: number) => void;
   advanceReview: () => void;
   removeDeletedVideos: (deletedPaths: string[]) => void;
@@ -1075,6 +1082,15 @@ export interface StartFileDragPayload {
 /** Bundled legal documents the About panel can open. */
 export type LegalFileName = 'license' | 'notices';
 
+/** A title bar menu button, in window coordinates. */
+export interface AppMenuButtonArea {
+  id: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 // ── Electron API (exposed via preload) ─────────────────────────────
 export interface ElectronAPI {
   initialTheme: ColorTheme;
@@ -1131,8 +1147,11 @@ export interface ElectronAPI {
   chooseReportScope: () => Promise<'all' | 'filtered' | null>;
   setMenuState: (state: AppMenuState) => void;
   setTaskbarProgress: (progress: TaskbarProgress) => void;
-  /** Opens the app menu or submenu with this command id, such as "File" or "Actions > When Processing Finishes". */
-  openAppMenu: (id: string, x: number, y: number) => Promise<boolean>;
+  /**
+   * Opens the app menu or submenu with this command id, such as "File" or "Actions > When Processing Finishes".
+   * Resolves when it closes: true, false when it could not open, or the id of the sibling the pointer moved to.
+   */
+  openAppMenu: (id: string, x: number, y: number, siblings?: AppMenuButtonArea[]) => Promise<boolean | string>;
   getCommands: () => Promise<AppCommand[]>;
   runCommand: (id: string) => Promise<boolean>;
   /** Resolves false when the path was refused or the system could not open it. */

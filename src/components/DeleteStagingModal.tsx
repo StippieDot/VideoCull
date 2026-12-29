@@ -30,7 +30,7 @@ interface FolderGroup {
   totalBytes: number;
 }
 
-export default function DeleteStagingModal() {
+export default function DeleteStagingModal({ onDeleted }: { onDeleted?: () => void }) {
   const t = useT();
   const open = useStore((s) => s.deleteStagingOpen);
   const setOpen = useStore((s) => s.setDeleteStagingOpen);
@@ -232,6 +232,7 @@ export default function DeleteStagingModal() {
       removeDeletedVideos([...succeededSet]);
       pushToast(summarizeDeleteResults(results, { freedBytes: freed }));
       setOpen(false);
+      onDeleted?.();
     } catch (err) {
       executionFailed = true;
       console.error('Delete staging execution failed:', err);
