@@ -127,12 +127,22 @@ function AppMenuButtons() {
   const buttonRefs = useRef(new Map<MenuLabel, HTMLButtonElement>());
 
   const open = async (label: MenuLabel) => {
-    const button = buttonRefs.current.get(label);
-    if (!button || !window.electronAPI) return;
-    const rect = button.getBoundingClientRect();
-    setOpenMenu(label);
+    if (!window.electronAPI) return;
+    let next: string | null = label;
     try {
-      await openAppMenuAt(label, rect.left, rect.bottom);
+      // With a menu open, pointing at another button opens that one, as in a native menu bar.
+      while (next) {
+        const current = MENUS.find((menu) => menu.label === next)?.label;
+        const button = current && buttonRefs.current.get(current);
+        if (!button) return;
+        const siblings = [...buttonRefs.current].filter(([id]) => id !== current).map(([id, element]) => {
+          const { x, y, width, height } = element.getBoundingClientRect();
+          return { id, x, y, width, height };
+        });
+        const rect = button.getBoundingClientRect();
+        setOpenMenu(current);
+        next = await openAppMenuAt(current, rect.left, rect.bottom, siblings);
+      }
     } finally {
       setOpenMenu(null);
     }

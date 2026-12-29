@@ -65,6 +65,144 @@ describe('sessionController regression tests', () => {
     expect(useStore.getState().isGenerating).toBe(false);
   });
 
+  describe('background rescan', () => {
+    const thumbnails = Array.from({ length: 6 }, (_, index) => `t${index}.jpg`);
+    const ready = (id: string, overrides = {}) => makeVideo(id, { path: `D:\\Media\\${id}.mp4`, metadataVersion: 2, thumbnails, ...overrides });
+
+    function setup(scanDirectory: () => Promise<unknown>) {
+      const api = {
+        cancelGeneration: vi.fn(), cancelDuplicateDetection: vi.fn(), resetLoadedDirectories: vi.fn(), loadCachedFolder: vi.fn(),
+        scanDirectory: vi.fn(scanDirectory),
+        saveCacheAtomic: vi.fn().mockResolvedValue(true),
+        processMetadata: vi.fn().mockResolvedValue(true),
+        generateThumbnails: vi.fn().mockResolvedValue(true),
+      };
+      Object.assign(window, { electronAPI: api });
+      const controller = createSessionController({ onRequestQueueConfirm: vi.fn(), onClearQueueConfirm: vi.fn() });
+      return { api, controller };
+    }
+
+    test('keeps the videos and running work while it adds new files and drops moved ones', async () => {
+      const [kept, moved, added] = [ready('kept'), ready('moved'), ready('added', { thumbnails: [] })];
+      let finish!: (value: unknown) => void;
+      const { api, controller } = setup(() => new Promise((resolve) => { finish = resolve; }));
+      useStore.setState({ directory: 'D:\\Media', directories: ['D:\\Media'] });
+      useStore.getState().setVideos([kept, moved]);
+      useStore.setState({ isGenerating: true });
+
+      const rescan = controller.rescan('after-delete');
+      expect(useStore.getState()).toMatchObject({ isScanning: false, isVerifying: true, isGenerating: true });
+      expect(useStore.getState().videos).toHaveLength(2);
+
+      await vi.waitFor(() => expect(api.scanDirectory).toHaveBeenCalledTimes(1));
+      finish({ videos: [kept, added] });
+      await vi.waitFor(() => expect(useStore.getState().videos.map((video) => video.id)).toEqual(['kept', 'added']));
+      expect(useStore.getState().isGenerating).toBe(true);
+      expect(api.generateThumbnails).not.toHaveBeenCalled();
+
+      useStore.setState({ isGenerating: false });
+      await rescan;
+      expect(api.generateThumbnails).toHaveBeenCalledTimes(1);
+      expect(api.cancelGeneration).not.toHaveBeenCalled();
+      expect(api.cancelDuplicateDetection).not.toHaveBeenCalled();
+      expect(api.resetLoadedDirectories).not.toHaveBeenCalled();
+    });
+
+    test('a video deleted during the check does not come back', async () => {
+      const [kept, deleted] = [ready('kept'), ready('deleted')];
+      let finish!: (value: unknown) => void;
+      const { api, controller } = setup(() => new Promise((resolve) => { finish = resolve; }));
+      useStore.setState({ directory: 'D:\\Media', directories: ['D:\\Media'] });
+      useStore.getState().setVideos([kept, deleted]);
+
+      const rescan = controller.rescan('manual');
+      await vi.waitFor(() => expect(api.scanDirectory).toHaveBeenCalled());
+      useStore.getState().removeDeletedVideos([deleted.path]);
+      finish({ videos: [kept, deleted] });
+      await rescan;
+      expect(useStore.getState().videos.map((video) => video.id)).toEqual(['kept']);
+    });
+
+    // The ID covers path and size only, so a file rewritten at the same size keeps its ID and gets a new date.
+    const group = (...videoIds: string[]) => ({
+      id: videoIds.join('-'), videoIds, similarity: 100, suggestedKeeperId: videoIds[0], reason: '', matchType: 'exact' as const,
+      pairs: videoIds.slice(1).map((bId) => ({ aId: videoIds[0], bId, similarity: 100, matchType: 'exact' as const })),
+    });
+    const clip = (aId: string, bId: string) => ({ aId, bId });
+
+    test('a file rewritten at the same size leaves the results on screen, the others stay', async () => {
+      const videos = ['a', 'b', 'c', 'changed'].map((id) => ready(id, { date: 1 }));
+      const { controller } = setup(() => Promise.resolve({ videos: [...videos.slice(0, 3), { ...videos[3], date: 2 }] }));
+      useStore.setState({ directory: 'D:\\Media', directories: ['D:\\Media'] });
+      useStore.getState().setVideos(videos);
+      useStore.setState({
+        duplicateGroups: [group('a', 'b', 'changed')] as never,
+        partialClips: [clip('a', 'c'), clip('c', 'changed')] as never,
+      });
+
+      await controller.rescan('manual');
+      expect(useStore.getState().videos).toHaveLength(4);
+      expect(useStore.getState().duplicateGroups.map((entry) => entry.videoIds)).toEqual([['a', 'b']]);
+      expect(useStore.getState().partialClips).toEqual([clip('a', 'c')]);
+    });
+
+    test.each(['findDuplicates', 'findPartialClips'] as const)('%s leaves out a file that was rewritten while it ran', async (kind) => {
+      const videos = ['a', 'b', 'changed'].map((id) => ready(id, { date: 1 }));
+      const { api, controller } = setup(() => Promise.resolve({ videos: [videos[0], videos[1], { ...videos[2], date: 2 }] }));
+      let finish!: (value: unknown) => void;
+      Object.assign(api, { [kind]: vi.fn(() => new Promise((resolve) => { finish = resolve; })) });
+      useStore.setState({ directory: 'D:\\Media', directories: ['D:\\Media'] });
+      useStore.getState().setVideos(videos);
+
+      const { settings } = useStore.getState();
+      useStore.setState({ settings: { ...settings, duplicates: { ...settings.duplicates, partialClips: 'sound' } } });
+
+      const run = controller[kind]();
+      const rescan = controller.rescan('manual');
+      await vi.waitFor(() => expect(useStore.getState().videosById.changed.date).toBe(2));
+      finish({ status: 'ok', settingsKey: 'key', groups: [group('a', 'b', 'changed')], clips: [clip('a', 'b'), clip('a', 'changed')] });
+      await Promise.all([run, rescan]);
+
+      const state = useStore.getState();
+      if (kind === 'findDuplicates') expect(state.duplicateGroups.map((entry) => entry.videoIds)).toEqual([['a', 'b']]);
+      else expect(state.partialClips).toEqual([clip('a', 'b')]);
+      expect(state.duplicateRun?.videos.map((video) => video.id)).toEqual(['a', 'b']);
+    });
+
+    test('duplicate detection after a scan leaves out a file that was rewritten while it ran', async () => {
+      const videos = ['a', 'b', 'changed'].map((id) => ready(id, { date: 1 }));
+      const { api, controller } = setup(() => Promise.resolve({ videos }));
+      let finish!: (value: unknown) => void;
+      Object.assign(api, {
+        loadCachedFolder: vi.fn().mockResolvedValue({ videos: [] }),
+        findDuplicates: vi.fn(() => new Promise((resolve) => { finish = resolve; })),
+      });
+      const { settings } = useStore.getState();
+      useStore.setState({
+        directory: 'D:\\Media', directories: ['D:\\Media'],
+        settings: { ...settings, duplicates: { ...settings.duplicates, enabled: true, runAfterScan: true } },
+      });
+
+      const scan = controller.scanDirectories(['D:\\Media']);
+      await vi.waitFor(() => expect(useStore.getState().isFindingDuplicates).toBe(true));
+      useStore.getState().setVideos([videos[0], videos[1], { ...videos[2], date: 2 }], { keepView: true, keepDuplicates: true });
+      finish({ status: 'ok', settingsKey: 'key', groups: [group('a', 'b', 'changed')] });
+      await scan;
+      expect(useStore.getState().duplicateGroups.map((entry) => entry.videoIds)).toEqual([['a', 'b']]);
+    });
+
+    test('a failed check leaves running work and the videos alone', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      const { controller } = setup(() => Promise.reject(new Error('disk error')));
+      useStore.setState({ directory: 'D:\\Media', directories: ['D:\\Media'] });
+      useStore.getState().setVideos([ready('kept')]);
+      useStore.setState({ isFindingDuplicates: true });
+      await controller.rescan('manual');
+      expect(useStore.getState()).toMatchObject({ isVerifying: false, isFindingDuplicates: true });
+      expect(useStore.getState().videos).toHaveLength(1);
+    });
+  });
+
   test('continues regenerating remaining folders when one folder fails', async () => {
     const a = makeVideo('a', { path: 'D:\\RootA\\a.mp4', thumbnails: [] });
     const b = makeVideo('b', { path: 'D:\\RootB\\b.mp4', thumbnails: [] });

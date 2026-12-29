@@ -247,6 +247,7 @@ Review shortcuts are customizable in Settings.
 | Skip length in Review | 2 / 5 / 10 / 15 / 30 seconds | 5s |
 | Scrub video with mouse wheel | On / Off | On |
 | Wheel scrubbing sensitivity | 0.25x - 4.00x | 1.00x |
+| Reverse wheel scrubbing direction | On / Off | Off |
 | Reopen the last session at startup | On / Off | Off |
 | Follow symbolic links (experimental) | On / Off | Off |
 | Parallel FFmpeg processes | Auto (RAM + CPU aware) / 1 / 2 / 3 / 4 / 6 / 8 / 12 / 16 / 24 / 32 | Auto |
@@ -256,6 +257,7 @@ Review shortcuts are customizable in Settings.
 | Keep the PC awake while processing | On / Off | On |
 | Auto-clean stale cache after scan | On / Off | Off |
 | Remove empty folders after deleting videos | On / Off | Off |
+| Rescan in the background after delete | On / Off | Off |
 | Auto updates | On / Off | On |
 | Feature toggles | Ratings, favorites, tags | On |
 | Keyboard shortcuts | Any key or combination | K / D / S / Z / Space |

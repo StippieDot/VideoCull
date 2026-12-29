@@ -1125,7 +1125,7 @@ describe('App renderer behavior', () => {
     await waitFor(() => expect(electron.api.generateThumbnails).toHaveBeenCalledTimes(1));
   });
 
-  test('preserves queued actions when adding a folder and clears them with a toast on full rescan', async () => {
+  test('preserves queued actions when adding a folder and on a rescan', async () => {
     const store = getStoreApi();
     const initialState = store.getInitialState();
     const readyThumbs = Array.from({ length: 6 }, (_, idx) => `thumb_${idx + 1}.jpg`);
@@ -1181,9 +1181,12 @@ describe('App renderer behavior', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Queue after' }));
     expect(store.getState().queuedActions).toHaveLength(1);
 
+    electron.api.cancelDuplicateDetection.mockClear();
     await electron.emitMenuAction('rescan-directory');
-    expect(store.getState().queuedActions).toEqual([]);
-    expect(store.getState().toasts).toContainEqual(expect.objectContaining({ title: 'Queue cleared' }));
+    expect(store.getState().isScanning).toBe(false);
+    expect(store.getState().videos).toHaveLength(3);
+    expect(store.getState().queuedActions).toHaveLength(1);
+    expect(electron.api.cancelDuplicateDetection).not.toHaveBeenCalled();
   });
 
   test('prunes removed videos from duplicate results instead of discarding the whole run', async () => {

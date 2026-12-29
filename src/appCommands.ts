@@ -1,5 +1,6 @@
 import useStore from './store';
 import { fileManagerName } from './utils';
+import type { AppMenuButtonArea } from './types';
 
 function reportCommandFailure(what: string, err?: unknown) {
   console.warn(`[app] ${what} failed:`, err ?? 'refused by the main process');
@@ -24,15 +25,18 @@ export async function runAppCommand(id: string): Promise<boolean> {
   return false;
 }
 
-/** Opens a native app menu at a window position; resolves when it closes. */
-export async function openAppMenuAt(id: string, x: number, y: number): Promise<void> {
+/** Opens a native app menu at a window position; resolves when it closes, with the sibling button the pointer moved to, if any. */
+export async function openAppMenuAt(id: string, x: number, y: number, siblings: AppMenuButtonArea[] = []): Promise<string | null> {
   const api = window.electronAPI;
-  if (!api) return;
+  if (!api) return null;
   try {
-    if (!(await api.openAppMenu(id, x, y))) reportCommandFailure(`Menu "${id}"`);
+    const result = await api.openAppMenu(id, x, y, siblings);
+    if (typeof result === 'string') return result;
+    if (!result) reportCommandFailure(`Menu "${id}"`);
   } catch (err) {
     reportCommandFailure(`Menu "${id}"`, err);
   }
+  return null;
 }
 
 async function runFileAction(what: string, path: string, action: (() => Promise<boolean>) | undefined) {
