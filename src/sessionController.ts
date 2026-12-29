@@ -14,6 +14,8 @@ import { describeUncheckedNearMisses } from './duplicateResultsPersistence';
 import { recordDevPerf } from './perf-dev';
 import type {
   DuplicateComparisonMode,
+  DuplicateResult,
+  DuplicateScope,
   MediaProbeVideoInput,
   ScanDirectoryResult,
   ScanSummary,
@@ -89,6 +91,21 @@ export function normalizeScanResult(
   result: ScanDirectoryResult,
 ): { videos: Video[]; summary?: ScanSummary; offlineFolders?: string[]; incompleteFolders?: string[] } {
   return Array.isArray(result) ? { videos: result } : result;
+}
+
+/** Applies a finished run to the videos whose file is still the one the run started with, and returns what was applied. */
+function applyCurrentDuplicateResult(result: DuplicateResult, scopeVideos: Video[], scope: DuplicateScope): DuplicateResult | null {
+  const { videos, videosById, applyDuplicateResult } = useStore.getState();
+  if (videos.length === 0) return null;
+  const currentVideos = scopeVideos.filter((video) => isUnchanged(video, videosById));
+  const pruned = pruneDuplicateResultToActiveVideos(result, new Set(currentVideos.map((video) => video.id)), new Map(Object.entries(videosById)));
+  applyDuplicateResult(pruned, { videos: currentVideos, scope });
+  return pruned;
+}
+
+/** A file rewritten at the same size keeps its ID, so a folder check during a run shows only in the date. */
+function isUnchanged(video: Video, videosById: Record<string, Video>): boolean {
+  return videosById[video.id]?.date === video.date;
 }
 
 /** Resolves once no thumbnail, metadata, duplicate or partial clip work is running. */
@@ -170,18 +187,8 @@ export function createSessionController(callbacks: SessionControllerCallbacks) {
       if (duplicateRunId !== duplicateRunIdCounter) return;
       const latest = useStore.getState();
       if (result.status === 'ok') {
-        const activeVideos = latest.videos;
-        const activeIds = new Set(activeVideos.map((video) => video.id));
-        if (activeIds.size === 0) return;
-        const pruned = pruneDuplicateResultToActiveVideos(
-          result,
-          activeIds,
-          new Map(activeVideos.map((video) => [video.id, video])),
-        );
-        latest.applyDuplicateResult(pruned, {
-          videos: scopeVideos.filter((video) => activeIds.has(video.id)),
-          scope: duplicateSettings.defaultScope === 'filtered' ? 'filtered' : 'all',
-        });
+        const pruned = applyCurrentDuplicateResult(result, scopeVideos, duplicateSettings.defaultScope === 'filtered' ? 'filtered' : 'all');
+        if (!pruned) return;
         latest.setLastDuplicateMethod(duplicateSettings.comparisonMode);
         const count = pruned.stats?.duplicateVideoCount ?? 0;
         const pending = pruned.stats?.verification?.pending ?? 0;
@@ -268,12 +275,13 @@ export function createSessionController(callbacks: SessionControllerCallbacks) {
       if (runId !== duplicateRunIdCounter) return;
       const latest = useStore.getState();
       if (result.status === 'ok') {
-        const activeIds = new Set(latest.videos.map((video) => video.id));
-        if (activeIds.size === 0) return;
+        if (latest.videos.length === 0) return;
+        const currentVideos = scopeVideos.filter((video) => isUnchanged(video, latest.videosById));
+        const activeIds = new Set(currentVideos.map((video) => video.id));
         const clips = (result.clips ?? []).filter((clip) => activeIds.has(clip.aId) && activeIds.has(clip.bId));
         latest.applyPartialClips(
           clips,
-          { videos: scopeVideos.filter((video) => activeIds.has(video.id)), scope, settingsKey: result.settingsKey },
+          { videos: currentVideos, scope, settingsKey: result.settingsKey },
           result.stats?.commonSoundVideos ?? 0,
         );
         const entries = mergeClipsByDuplicateGroup(clips, useStore.getState().duplicateGroups);
@@ -669,8 +677,7 @@ export function createSessionController(callbacks: SessionControllerCallbacks) {
         );
         useStore.getState().setVideos(verified.videos, {
           keepView: true,
-          // Results stay valid when videos only come or go; a changed file needs a new run.
-          keepDuplicates: Boolean(background) && !verified.fresh.some((video) => currentIds.has(video.id)),
+          keepDuplicates: Boolean(background),
         });
         const freshIds = new Set(verified.fresh.map((video) => video.id));
         groupsToProcess = normalizedGroups.map((group) => ({ ...group, videos: group.videos.filter((video) => freshIds.has(video.id)) }));
@@ -789,7 +796,7 @@ export function createSessionController(callbacks: SessionControllerCallbacks) {
               if (scanId === scanIdCounter && duplicateRunId === duplicateRunIdCounter) {
                 const afterDup = useStore.getState();
                 if (result.status === 'ok') {
-                  afterDup.applyDuplicateResult(result, { videos: scopeVideos, scope });
+                  applyCurrentDuplicateResult(result, scopeVideos, scope);
                   afterDup.setLastDuplicateMethod(duplicateConfig.comparisonMode);
                 } else if (result.status !== 'cancelled') {
                   afterDup.pushToast({

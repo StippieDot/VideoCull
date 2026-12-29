@@ -794,7 +794,8 @@ export interface VideoStore {
   /** Records which folders could and could not be reached, for the recent-session lists. */
   markFolderReachability: (reachable: string[], missing: string[]) => void;
   setIncludeSubfolders: (val: boolean) => void;
-  /** keepView: keep Review and the selection (a background check's result), instead of starting over. */
+  /** keepView: keep Review and the selection (a background check's result), instead of starting over.
+   *  keepDuplicates: keep duplicate results and take only removed or changed videos out of them. */
   setVideos: (videos: Video[], options?: { keepView?: boolean; keepDuplicates?: boolean }) => void;
   updateVideoThumbnailsBatch: (batch: ThumbReadyEvent[]) => void;
   setVideoStatus: (videoId: string, status: VideoStatus) => void;

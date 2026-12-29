@@ -601,12 +601,6 @@ function groupsWithoutVideos(
   );
 }
 
-function sameVideoIdentitySet(a: Video[], b: Video[]): boolean {
-  if (a.length !== b.length) return false;
-  const ids = new Set(a.map((video) => video.id));
-  return b.every((video) => ids.has(video.id));
-}
-
 function getReviewScopeIdsForVideo(videoId: string, scopeIds: string[] | undefined, videos: Video[], filteredVideos: Video[]): string[] {
   const explicitScope = uniqueVideoIds(scopeIds ?? []);
   if (explicitScope.includes(videoId)) return explicitScope;
@@ -1243,10 +1237,11 @@ const useStore = create<VideoStore>((set, get) => ({
 
   setVideos: (videos: Video[], options: { keepView?: boolean; keepDuplicates?: boolean } = {}) => {
     const previousVideos = get().videos;
-    const videosChanged = !sameVideoIdentitySet(previousVideos, videos);
+    const keptDates = new Map(videos.map((video) => [video.id, video.date]));
+    // A file rewritten at the same size keeps its ID, so the date decides whether results still describe it.
+    const removedIds = new Set(previousVideos.filter((video) => keptDates.get(video.id) !== video.date).map((video) => video.id));
+    const videosChanged = removedIds.size > 0 || previousVideos.length !== videos.length;
     const shouldClearDuplicates = videosChanged && !options.keepDuplicates;
-    const keptIds = new Set(videos.map((video) => video.id));
-    const removedIds = new Set(previousVideos.filter((video) => !keptIds.has(video.id)).map((video) => video.id));
     const duplicateGroups = shouldClearDuplicates
       ? []
       : groupsWithoutVideos(get().duplicateGroups, removedIds, videos, get().settings.duplicates);
@@ -1290,7 +1285,7 @@ const useStore = create<VideoStore>((set, get) => ({
         ...(get().duplicateGroups.length > 0 && duplicateGroups.length === 0 && !partialClipsMode ? { duplicateGroupsMode: false } : {}),
         // A partial clip needs both of its videos.
         partialClips: partialClips && partialClips.filter((clip) => !removedIds.has(clip.aId) && !removedIds.has(clip.bId)),
-        gridSelectionIds: new Set([...get().gridSelectionIds].filter((id) => keptIds.has(id))),
+        gridSelectionIds: new Set([...get().gridSelectionIds].filter((id) => keptDates.has(id))),
       } : {}),
       ...(shouldClearDuplicates ? {
         duplicateGroups: [],
