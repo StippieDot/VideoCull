@@ -57,7 +57,7 @@ const ja: Partial<Record<keyof typeof en, string>> = {
 export type MessageKey = keyof typeof en;
 export type MessageParams = Record<string, string | number>;
 
-const dictionaries: Record<Locale, Partial<Record<MessageKey, string>>> = { en, ja };
+export const dictionaries: Record<Locale, Partial<Record<MessageKey, string>>> = { en, ja };
 
 export function normalizeLanguageSetting(value: unknown): LanguageSetting {
   return value === 'en' || value === 'ja' ? value : 'auto';
@@ -125,9 +125,9 @@ export function useT(): typeof t {
   return t;
 }
 
-/** BCP 47 tag for Intl formatting in the current locale. */
-export function intlLocale(): string {
-  return currentLocale() === 'ja' ? 'ja-JP' : 'en-US';
+/** Tag for Intl formatting; English follows the system's regional format, as many people use English with another region. */
+export function intlLocale(): string | undefined {
+  return currentLocale() === 'ja' ? 'ja-JP' : undefined;
 }
 
 export function formatNumber(value: number): string {

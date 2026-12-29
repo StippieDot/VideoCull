@@ -35,9 +35,10 @@ export function translateKeeperReason(reason: string): string {
   if (key) return t(key);
   const unreadable = /^could not be read at (.+)$/.exec(reason);
   if (unreadable) {
-    const positions = unreadable[1].replace(/sample (\d+)/g, (_match, index: string) =>
-      t('reason.keeper.sample', { index }),
-    );
+    const positions = unreadable[1]
+      .replace(/sample (\d+)/g, (_match, index: string) => t('reason.keeper.sample', { index }))
+      .replace(/, /g, t('reason.keeper.positionSeparator'))
+      .replace(' and ', t('reason.keeper.lastPositionSeparator'));
     return t('reason.keeper.unreadableAt', { positions });
   }
   const shorter = /^shorter by ([\d.]+) s$/.exec(reason);

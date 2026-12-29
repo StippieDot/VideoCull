@@ -160,6 +160,8 @@ interface CachedGridRows extends GridRowsResult {
   columnCount: number;
   directoriesKey: string;
   groupByFolder: boolean;
+  /** Rows hold the folder label, whose "Root" is translated. */
+  locale: Locale;
 }
 
 interface GridScrollAnchor {
@@ -666,6 +668,7 @@ export default function GridMode({ onReviewFolder, onRegenerateThumbnails, onCom
       cached.columnCount === effectiveColumnCount &&
       cached.groupByFolder === groupByFolder &&
       cached.directoriesKey === directoriesKey &&
+      cached.locale === locale &&
       sameVideoIdOrder(activeFilteredVideos, cached.filteredVideoIds)
     ) {
       return cached;
@@ -678,10 +681,11 @@ export default function GridMode({ onReviewFolder, onRegenerateThumbnails, onCom
       columnCount: effectiveColumnCount,
       directoriesKey,
       groupByFolder,
+      locale,
     };
     rowStructureCacheRef.current = nextCache;
     return nextCache;
-  }, [activeFilteredVideos, directories, directoriesKey, effectiveColumnCount, gridViewMode, groupByFolder]);
+  }, [activeFilteredVideos, directories, directoriesKey, effectiveColumnCount, gridViewMode, groupByFolder, locale]);
 
   const getPaintOrder = useCallback(() => filteredVideoIds, [filteredVideoIds]);
   useGridPaint(containerRef, getListScroller, getPaintOrder, gridViewMode === 'grid' && selectionGesture !== 'shift');

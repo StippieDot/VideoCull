@@ -2,10 +2,14 @@ import { afterEach, describe, expect, test } from 'vitest';
 import {
   applyLanguageSetting,
   currentLocale,
+  dictionaries,
   normalizeLanguageSetting,
   resolveLocale,
   t,
 } from '../../src/i18n';
+import electronI18n from '../../electron/i18n.js';
+
+const placeholders = (text: string) => [...new Set(text.match(/\{\w+\}/g))].sort();
 
 describe('i18n', () => {
   afterEach(() => {
@@ -42,9 +46,16 @@ describe('i18n', () => {
 
   test('interpolates named placeholders and leaves unknown ones alone', () => {
     applyLanguageSetting('en');
-    // A key with placeholders, whichever fragment it lives in, must round-trip
-    // its parameters; unknown placeholders stay visible rather than vanishing.
-    const withParams = t('settings.languageAuto');
-    expect(withParams).not.toContain('{');
+    expect(t('session.foldersCheckedDetail', { fresh: 2, removed: 0 })).toBe('2 new or changed, 0 no longer there.');
+    expect(t('session.foldersCheckedDetail', { fresh: 2 })).toBe('2 new or changed, {removed} no longer there.');
+  });
+
+  // A missing translation is allowed: it falls back to English.
+  test.each([
+    ['renderer', dictionaries.en, dictionaries.ja],
+    ['main process', electronI18n.en, electronI18n.ja],
+  ] as Array<[string, Record<string, string>, Record<string, string>]>)('%s translations match an English text and its placeholders', (_name, en, ja) => {
+    expect(Object.keys(ja).filter((key) => !(key in en))).toEqual([]);
+    expect(Object.keys(ja).filter((key) => key in en && placeholders(ja[key]).join() !== placeholders(en[key]).join())).toEqual([]);
   });
 });

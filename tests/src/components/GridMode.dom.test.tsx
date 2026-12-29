@@ -10,6 +10,7 @@ import CommandPalette from '../../../src/components/CommandPalette';
 import { finishOutboundFileDrag } from '../../../src/fileDrag';
 import { LIST_COLUMNS_STORAGE_KEY } from '../../../src/listColumns';
 import useStore from '../../../src/store';
+import { applyLanguageSetting } from '../../../src/i18n';
 import { makeVideo } from '../../helpers/videoFactory';
 
 const virtualListState = vi.hoisted(() => ({
@@ -132,6 +133,23 @@ describe('GridMode search', () => {
   afterEach(() => {
     finishOutboundFileDrag();
     vi.restoreAllMocks();
+  });
+
+  test('retitles the root folder header when the language changes', () => {
+    useStore.getState().setVideos([
+      makeVideo('root', { path: 'D:\\Media\\Root.mp4' }),
+      makeVideo('nested', { path: 'D:\\Media\\Trips\\Nested.mp4' }),
+    ]);
+    useStore.setState({ groupByFolder: true });
+    applyLanguageSetting('en');
+    try {
+      renderGrid();
+      expect(screen.getByText('Root')).toBeTruthy();
+      act(() => applyLanguageSetting('ja'));
+      expect(screen.getByText('ルート')).toBeTruthy();
+    } finally {
+      act(() => applyLanguageSetting('auto'));
+    }
   });
 
   test('keeps search outside the virtual list and reports matching videos', async () => {

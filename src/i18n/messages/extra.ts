@@ -100,6 +100,8 @@ export const en = {
   'reason.keeper.lessPreferredCodec': 'less preferred codec',
   'reason.keeper.noDifference': 'no difference found; chosen by file name',
   'reason.keeper.sample': 'sample {index}',
+  'reason.keeper.positionSeparator': ', ',
+  'reason.keeper.lastPositionSeparator': ' and ',
 } as const;
 
 export const ja: Partial<Record<keyof typeof en, string>> = {
@@ -197,4 +199,6 @@ export const ja: Partial<Record<keyof typeof en, string>> = {
   'reason.keeper.lessPreferredCodec': '優先度の低いコーデック',
   'reason.keeper.noDifference': '差が見つからず、ファイル名で選択',
   'reason.keeper.sample': 'サンプル{index}',
+  'reason.keeper.positionSeparator': '、',
+  'reason.keeper.lastPositionSeparator': '、',
 };
