@@ -6,11 +6,11 @@ import { DUPLICATE_GROUP_GAP, DUPLICATE_GROUP_HEADER_HEIGHT, DUPLICATE_VIDEO_ROW
 import useStore, { chooseSuggestedKeeperId, KEEPER_RESOLUTION_MARGIN_SHARE, partialClipCopyKey } from '../store';
 import { isPartialClipsRunning, queuedActionKey } from '../actionQueue';
 import type { DuplicateGroup, PartialClip, PartialClipKind, PartialClipSegment, PartialClipSortField, SortOrder, Video } from '../types';
-import { formatDuration, formatFps, formatResolutionLabel, formatSize, resolutionTier } from '../utils';
+import { formatDuration, formatFps, formatResolutionLabel, formatSize, isPlayableInReview, resolutionTier } from '../utils';
 import { openVideoExternally, playButtonTitle, playsExternally, revealInExplorer } from '../appCommands';
 import ContextMenu, { copyTextToClipboard } from './ContextMenu';
 import { buildCopyPathSuccessDetail, buildDuplicateVideoMenu } from './contextMenuBuilders';
-import { bitrateLabel, computeBestFlags, parentPath, type MetricFlags } from './DuplicateGroupsView';
+import { bitrateLabel, computeBestFlags, isRowControl, parentPath, type MetricFlags } from './DuplicateGroupsView';
 import './DuplicateGroupsView.css';
 import './PartialClipsView.css';
 
@@ -20,8 +20,13 @@ const SAME_LENGTH_SHARE = 0.95;
 const STATE_ORDER: Record<PartialClip['state'], number> = { confirmed: 0, unconfirmed: 1, differentPicture: 2 };
 
 function playVideo(video: Video, scopeIds: string[], event?: React.MouseEvent) {
-  if (playsExternally(event)) openVideoExternally(video.path);
-  else useStore.getState().enterReviewAndPlay(video.id, scopeIds);
+  const { settings, enterReviewAndPlay } = useStore.getState();
+  if (!isPlayableInReview(video, settings.features.compatibilityCheck) || playsExternally(event)) openVideoExternally(video.path);
+  else enterReviewAndPlay(video.id, scopeIds);
+}
+
+function openInReview(video: Video, scopeIds: string[]) {
+  useStore.getState().enterReviewAndPlay(video.id, scopeIds, { autoPlay: false });
 }
 
 /** One entry of the list: the pair shown, and the same finding for other copies of the same videos. */
@@ -681,12 +686,15 @@ function ClipVideoRow({ lane, masterSecs, uncovered, splittable, flags, scopeIds
   // An unknown value (no resolution read yet) is left out rather than shown as an empty chip.
   const chip = (key: string, label: string) => label && <span className={`meta-chip ${flags[key] ?? 'equal'}`}>{label}</span>;
   const setVideoStatus = useStore((s) => s.setVideoStatus);
-  const alwaysPlayExternally = useStore((s) => s.settings.alwaysPlayExternally);
+  const playTitle = useStore((s) => playButtonTitle(video, s.settings));
   const thumbnail = thumbSrc(video);
   const toggle = (status: 'keep' | 'delete') => setVideoStatus(video.id, video.status === status ? 'pending' : status);
   return (
     <div
       className={`duplicate-row partial-clip-video ${video.status !== 'pending' ? `status-${video.status}` : ''}`}
+      onClick={(event) => {
+        if (!isRowControl(event.target)) openInReview(video, scopeIds);
+      }}
       onContextMenu={(event) => onContextMenu(event, video.id, scopeIds, onSetKeeper)}
     >
       <label className="duplicate-select-cell" title="Select video">
@@ -745,7 +753,7 @@ function ClipVideoRow({ lane, masterSecs, uncovered, splittable, flags, scopeIds
         <button
           className="duplicate-play-btn"
           onClick={(event) => playVideo(video, scopeIds, event)}
-          title={playButtonTitle(alwaysPlayExternally)}
+          title={playTitle}
           aria-label={`Play ${video.filename}`}
         >
           <Play size={14} />
@@ -1046,6 +1054,7 @@ function PartialClipsView({ onFindPartialClips, onOpenDuplicateSettings }: Parti
   const menuVideo = menu ? videosById.get(menu.videoId) : undefined;
   const menuItems = menu && menuVideo ? buildDuplicateVideoMenu({
     onPlay: () => playVideo(menuVideo, menu.scopeIds),
+    onOpenInReview: () => openInReview(menuVideo, menu.scopeIds),
     onOpenExternal: () => openVideoExternally(menuVideo.path),
     onReveal: () => revealInExplorer(menuVideo.path),
     onMarkDelete: () => useStore.getState().setVideoStatus(menuVideo.id, 'delete'),

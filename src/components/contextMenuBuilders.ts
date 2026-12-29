@@ -56,6 +56,7 @@ export function buildLibraryGridVideoMenu(actions: {
 
 export function buildDuplicateVideoMenu(actions: {
   onPlay: Action;
+  onOpenInReview: Action;
   onOpenExternal: Action;
   onReveal: Action;
   onMarkDelete: Action;
@@ -68,6 +69,7 @@ export function buildDuplicateVideoMenu(actions: {
 }): ContextMenuItem[] {
   const items: ContextMenuItem[] = [
     { key: 'play', label: 'Play', onSelect: actions.onPlay },
+    { key: 'review', label: 'Open in Review', onSelect: actions.onOpenInReview },
     { key: 'external', label: 'Open in external player', onSelect: actions.onOpenExternal },
     { key: 'reveal', label: `Reveal in ${fileManagerName()}`, onSelect: actions.onReveal },
     separator('sep-top'),

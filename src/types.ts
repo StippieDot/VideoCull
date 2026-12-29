@@ -905,7 +905,7 @@ export interface VideoStore {
   setGridSelectionIds: (ids: Set<string> | ((prev: Set<string>) => Set<string>)) => void;
   setGridSelectionAnchorId: (videoId: string | null) => void;
   clearGridSelection: () => void;
-  enterReviewAndPlay: (videoId: string, scopeIds?: string[], options?: { startAt?: number }) => void;
+  enterReviewAndPlay: (videoId: string, scopeIds?: string[], options?: { startAt?: number; /** False opens Review on the thumbnails. */ autoPlay?: boolean }) => void;
   setCardScale: (scale: number) => void;
   advanceReview: () => void;
   removeDeletedVideos: (deletedPaths: string[]) => void;

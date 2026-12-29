@@ -187,6 +187,11 @@ export function isWebSupported(path: string): boolean {
   return WEB_SUPPORTED_EXTS.some((ext) => path.toLowerCase().endsWith(ext));
 }
 
+/** Whether the built-in player can play the video; `compatibilityCheck` is that feature's setting. */
+export function isPlayableInReview(video: Pick<Video, 'path' | 'compatible'>, compatibilityCheck: boolean): boolean {
+  return isWebSupported(video.path) && (!compatibilityCheck || video.compatible !== false);
+}
+
 function extensionFromPath(path: string | null | undefined): string {
   const match = (path ?? '').toLowerCase().match(/\.[^.\\/]+$/);
   return match?.[0] ?? '';

@@ -1,6 +1,6 @@
 import useStore from './store';
-import { fileManagerName, modKeyName } from './utils';
-import type { AppMenuButtonArea } from './types';
+import { fileManagerName, isPlayableInReview, modKeyName } from './utils';
+import type { AppMenuButtonArea, AppSettings, Video } from './types';
 
 function reportCommandFailure(what: string, err?: unknown) {
   console.warn(`[app] ${what} failed:`, err ?? 'refused by the main process');
@@ -66,9 +66,10 @@ export function playsExternally(event?: { ctrlKey: boolean; metaKey: boolean }):
   return useStore.getState().settings.alwaysPlayExternally ? !otherPlayer : otherPlayer;
 }
 
-/** Tooltip of a play button that follows playsExternally. */
-export function playButtonTitle(alwaysPlayExternally: boolean): string {
-  return alwaysPlayExternally
+/** Tooltip of a play button that follows playsExternally, for a video Review may not be able to play. */
+export function playButtonTitle(video: Video, settings: AppSettings): string {
+  if (!isPlayableInReview(video, settings.features.compatibilityCheck)) return 'Open in external player';
+  return settings.alwaysPlayExternally
     ? `Open in external player (${modKeyName()}+Click to play in review mode)`
     : `Play in review mode (${modKeyName()}+Click for external player)`;
 }

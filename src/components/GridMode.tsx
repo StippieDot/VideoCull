@@ -35,7 +35,7 @@ import VideoCard from './VideoCard';
 import VideoListRow from './VideoListRow';
 import AppMenu, { type AppMenuItem } from './AppMenu';
 import { getRangeTrackStyle } from './RangeSlider';
-import { formatSize, getFolderLabel, getFolderPath, isFolderInside, isWebSupported } from '../utils';
+import { formatSize, getFolderLabel, getFolderPath, isFolderInside, isPlayableInReview } from '../utils';
 import { resolveGridDragVideos, startVideoFileDrag } from '../fileDrag';
 import { matchesKeybind } from '../keybinds';
 import { tagForKey } from '../tags';
@@ -847,7 +847,7 @@ export default function GridMode({ onReviewFolder, onRegenerateThumbnails, onCom
   const handleCardPlay = useCallback((video: Video, event: ReactMouseEvent, startAt?: number) => {
     setFocusedVideoId(video.id);
     persistCurrentScroll();
-    const canPlayInReview = isWebSupported(video.path) && (!compatibilityCheckEnabled || video.compatible !== false);
+    const canPlayInReview = isPlayableInReview(video, compatibilityCheckEnabled);
     // A start time means a frame was Ctrl/Cmd+clicked: play it here rather than in the external player.
     if (canPlayInReview && (startAt !== undefined || !playsExternally(event))) {
       useStore.getState().enterReviewAndPlay(video.id, undefined, { startAt });

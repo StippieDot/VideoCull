@@ -5,6 +5,7 @@ All notable changes to VideoCull will be documented here.
 ## [Unreleased]
 
 ### Changed
+- **Duplicates and Clips open videos like the Library**: clicking a row or gallery card opens the video in Review on its thumbnails, with only the videos of that group or entry to step through. **Play** opens videos the built-in player cannot play in your external player, and **Open in Review** is in the right-click menu.
 - **Trackpad scrubbing follows your fingers**: swiping right over the playing video in Review now moves forward and swiping left moves back.
 - **Scrubbing wraps around while looping**: with **Loop** on, scrolling past the end of a video continues from the start, and scrolling back past the start continues from the end.
 - **Menus open as you point at them**: once a menu in the Windows and Linux menu bar is open, moving to another one opens it without a second click.

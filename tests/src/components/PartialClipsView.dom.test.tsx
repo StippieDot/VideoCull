@@ -376,7 +376,7 @@ describe('partial clips list', () => {
     render(<PartialClipsView />);
     await userEvent.pointer({ keys: '[MouseRight]', target: screen.getByText('highlight.mp4') });
     const labels = screen.getAllByRole('menuitem').map((item) => item.textContent);
-    expect(labels).toEqual(expect.arrayContaining(['Play', 'Mark Delete', 'Mark Keep', 'Copy full path']));
+    expect(labels).toEqual(expect.arrayContaining(['Play', 'Open in Review', 'Mark Delete', 'Mark Keep', 'Copy full path']));
     expect(labels).not.toContain('Exclude from this group');
     await userEvent.click(screen.getByRole('menuitem', { name: 'Mark Keep' }));
     expect(useStore.getState().videos.find((video) => video.id === CLIP)?.status).toBe('keep');
@@ -398,6 +398,28 @@ describe('partial clips list', () => {
     fireEvent.click(play, { ctrlKey: true });
     expect(openVideo).toHaveBeenCalledTimes(1);
     expect(useStore.getState().reviewMode).toBe(true);
+  });
+
+  test('Play sends a video Review cannot play to the external player, and clicking its row opens Review on the thumbnails', () => {
+    const openVideo = vi.fn().mockResolvedValue(true);
+    Object.assign(window, { electronAPI: { ...window.electronAPI, openVideo } });
+    useStore.setState((state) => ({
+      reviewMode: false,
+      partialClips: [clip()],
+      videos: state.videos.map((video) => (video.id === CLIP ? { ...video, compatible: false } : video)),
+    }));
+    render(<PartialClipsView />);
+    const row = screen.getByText('highlight.mp4').closest('.duplicate-row')!;
+
+    fireEvent.click(screen.getByRole('button', { name: 'Play highlight.mp4' }));
+    expect(openVideo).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Mark keep: highlight.mp4' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select highlight.mp4' }));
+    expect(useStore.getState().reviewMode).toBe(false);
+
+    fireEvent.click(row.querySelector('.partial-lane')!);
+    expect(useStore.getState()).toMatchObject({ reviewMode: true, reviewAutoPlay: false });
+    expect(useStore.getState().reviewScopeIds).toContain(CLIP);
   });
 
   test('cards filter by path and kind, and sort by shared length, score, space to free and size', () => {

@@ -1984,7 +1984,7 @@ const useStore = create<VideoStore>((set, get) => ({
   })),
   setGridSelectionAnchorId: (gridSelectionAnchorId: string | null) => set({ gridSelectionAnchorId }),
   clearGridSelection: () => set({ gridSelectionIds: new Set(), gridSelectionAnchorId: null }),
-  enterReviewAndPlay: (videoId: string, scopeIds?: string[], options?: { startAt?: number }) => {
+  enterReviewAndPlay: (videoId: string, scopeIds?: string[], options?: { startAt?: number; autoPlay?: boolean }) => {
     const state = get();
     const reviewScopeIds = getReviewScopeIdsForVideo(videoId, scopeIds, state.videos, state.filteredVideos);
     const idx = reviewScopeIds.indexOf(videoId);
@@ -1994,7 +1994,7 @@ const useStore = create<VideoStore>((set, get) => ({
       reviewMode: true,
       reviewScopeIds,
       reviewIndex: idx,
-      reviewAutoPlay: true,
+      reviewAutoPlay: options?.autoPlay ?? true,
       reviewSeekRequest: options?.startAt != null && options.startAt > 0
         ? { requestId: ++reviewSeekRequestCounter, videoId, secs: options.startAt }
         : null,

@@ -15,7 +15,7 @@ import {
 import '@videojs/react/video/neutral-skin.css';
 import { NeutralVideoSkin, Video, VideoPlayer as VideoJsPlayer } from '@videojs/react/video';
 import { Hotkey, type HotkeyProps } from '@videojs/react';
-import { isWebSupported, thumbnailSeekSecs } from '../utils';
+import { isPlayableInReview, thumbnailSeekSecs } from '../utils';
 import { matchesKeybind, formatKeybind } from '../keybinds';
 import { beginDevInteraction, completeDevInteractionOnNextPaint, recordDevCounter } from '../perf-dev';
 import ContextMenu, { copyTextToClipboard } from './ContextMenu';
@@ -307,11 +307,7 @@ export default function ReviewMode({ keyboardBlocked = false }: { keyboardBlocke
     return (cols * 16) / (rows * 9);
   }, [video?.thumbnails?.length]);
 
-  const isSupported = useMemo(() => {
-    if (!video) return false;
-    return isWebSupported(video.path);
-  }, [video]);
-  const canPlayInReview = isSupported && (!features.compatibilityCheck || video?.compatible !== false);
+  const canPlayInReview = video !== null && isPlayableInReview(video, features.compatibilityCheck);
 
   const videoUrl = useMemo(() => (
     video ? `video://local/${encodeURIComponent(video.path)}` : ''

@@ -19,6 +19,7 @@ import {
   formatPictureSizeNote,
   formatResolutionLabel,
   formatSize,
+  isPlayableInReview,
   resolutionTier,
 } from '../utils';
 import {
@@ -101,6 +102,7 @@ type DuplicateRowItemProps = {
   isLastInGroup: boolean;
   onToggleSelection: (video: Video) => void;
   onPlayVideo: (videoId: string, scopeIds: string[], event?: React.MouseEvent) => void;
+  onOpenInReview: (videoId: string, scopeIds: string[]) => void;
   onOpenVideoContextMenu: (event: React.MouseEvent, groupId: string, videoId: string) => void;
 };
 
@@ -111,6 +113,7 @@ type DuplicateGalleryCardProps = {
   isSelected: boolean;
   onToggleSelection: (video: Video) => void;
   onPlayVideo: (videoId: string, scopeIds: string[], event?: React.MouseEvent) => void;
+  onOpenInReview: (videoId: string, scopeIds: string[]) => void;
   onOpenVideoContextMenu: (event: React.MouseEvent, groupId: string, videoId: string) => void;
   pictureSize: { width: number; height: number } | null;
   flags: MetricFlags;
@@ -131,6 +134,7 @@ type DuplicateRowRuntimeData = {
   selectSuggestedDuplicatesForGroup: (groupView: DuplicateGroupView) => void;
   handleToggleSelection: (video: Video) => void;
   handlePlayVideo: (videoId: string, scopeIds: string[], event?: React.MouseEvent) => void;
+  handleOpenInReview: (videoId: string, scopeIds: string[]) => void;
   handleOpenVideoContextMenu: (event: React.MouseEvent, groupId: string, videoId: string) => void;
   handleOpenGroupContextMenu: (event: React.MouseEvent, groupId: string) => void;
   reportThumbnailAspect: (videoId: string, aspect: number) => void;
@@ -285,6 +289,11 @@ export function statusBadgeContent(video: Video) {
   return null;
 }
 
+/** Whether a click landed on a button or the checkbox of a row, which must not also open the row in Review. */
+export function isRowControl(target: EventTarget): boolean {
+  return target instanceof Element && target.closest('button, label') !== null;
+}
+
 const DuplicateRowItem = memo(function DuplicateRowItem({
   video,
   groupVideoIds,
@@ -299,9 +308,10 @@ const DuplicateRowItem = memo(function DuplicateRowItem({
   isLastInGroup,
   onToggleSelection,
   onPlayVideo,
+  onOpenInReview,
   onOpenVideoContextMenu,
 }: DuplicateRowItemProps) {
-  const alwaysPlayExternally = useStore((s) => s.settings.alwaysPlayExternally);
+  const playTitle = useStore((s) => playButtonTitle(video, s.settings));
   const statusBadge = statusBadgeContent(video);
   const thumbnailSrc = thumbSrc(video);
   const chip = (key: string, label: string, title?: string) => {
@@ -316,6 +326,9 @@ const DuplicateRowItem = memo(function DuplicateRowItem({
   return (
     <div
       className={`duplicate-row ${suggestedKeeperId === video.id ? 'keeper' : ''} ${video.status !== 'pending' ? `status-${video.status}` : ''} ${video.offline ? 'offline' : ''} ${isSelected ? 'selected' : ''} ${isLastInGroup ? 'last-in-group' : ''}`}
+      onClick={(event) => {
+        if (!isRowControl(event.target)) onOpenInReview(video.id, groupVideoIds);
+      }}
       onContextMenu={(event) => onOpenVideoContextMenu(event, groupId, video.id)}
     >
       <label className="duplicate-select-cell" title="Select video">
@@ -357,7 +370,7 @@ const DuplicateRowItem = memo(function DuplicateRowItem({
       <button
         className="duplicate-play-btn"
         onClick={(event) => onPlayVideo(video.id, groupVideoIds, event)}
-        title={playButtonTitle(alwaysPlayExternally)}
+        title={playTitle}
       >
         <Play size={14} />
       </button>
@@ -376,6 +389,7 @@ const DuplicateGalleryCard = memo(function DuplicateGalleryCard({
   isSelected,
   onToggleSelection,
   onPlayVideo,
+  onOpenInReview,
   onOpenVideoContextMenu,
   pictureSize,
   flags,
@@ -408,6 +422,7 @@ const DuplicateGalleryCard = memo(function DuplicateGalleryCard({
         showSelectionControls
         isSelected={isSelected}
         onToggleSelect={() => onToggleSelection(video)}
+        onClick={() => onOpenInReview(video.id, groupVideoIds)}
         onPlay={(_video, event) => onPlayVideo(video.id, groupVideoIds, event)}
         resolutionTitle={formatPictureSizeNote(video.width, video.height, pictureSize)}
         metricFlags={flags}
@@ -592,6 +607,7 @@ function DuplicateVirtualRowRenderer({
             isLastInGroup={row.isLastInGroup}
             onToggleSelection={runtime.handleToggleSelection}
             onPlayVideo={runtime.handlePlayVideo}
+            onOpenInReview={runtime.handleOpenInReview}
             onOpenVideoContextMenu={runtime.handleOpenVideoContextMenu}
           />
         </div>
@@ -625,6 +641,7 @@ function DuplicateVirtualRowRenderer({
                   isSelected={runtime.selectedIds.has(video.id)}
                   onToggleSelection={runtime.handleToggleSelection}
                   onPlayVideo={runtime.handlePlayVideo}
+                  onOpenInReview={runtime.handleOpenInReview}
                   onOpenVideoContextMenu={runtime.handleOpenVideoContextMenu}
                   pictureSize={groupView.group.pictureSizes?.[video.id] ?? null}
                   flags={groupView.bestFlags.get(video.id) ?? {}}
@@ -663,6 +680,7 @@ function DuplicateGroupsView({
   const reviewMode = useStore((s) => s.reviewMode);
   const setVideoStatusesBatch = useStore((s) => s.setVideoStatusesBatch);
   const enterReviewAndPlay = useStore((s) => s.enterReviewAndPlay);
+  const compatibilityCheck = useStore((s) => s.settings.features.compatibilityCheck);
   const protectKeep = useStore((s) => s.settings.duplicates.protectKeep);
   const protectSkipped = useStore((s) => s.settings.duplicates.protectSkipped);
   const duplicatePathFilter = useStore((s) => s.duplicatePathFilter);
@@ -855,19 +873,24 @@ function DuplicateGroupsView({
     });
   }, []);
 
-  const handlePlayVideo = useCallback((videoId: string, scopeIds: string[], event?: React.MouseEvent) => {
-    const video = videosById.get(videoId);
-    if (video && playsExternally(event)) {
-      openVideoExternally(video.path);
-      return;
-    }
+  const openReview = useCallback((videoId: string, scopeIds: string[], autoPlay: boolean) => {
     const currentScrollTop = listRef.current?.element?.scrollTop;
     if (typeof currentScrollTop === 'number' && Number.isFinite(currentScrollTop)) {
       setDuplicateScrollTop(currentScrollTop);
     }
     beginDevInteraction('review.enter');
-    enterReviewAndPlay(videoId, scopeIds);
-  }, [enterReviewAndPlay, setDuplicateScrollTop, videosById]);
+    enterReviewAndPlay(videoId, scopeIds, { autoPlay });
+  }, [enterReviewAndPlay, setDuplicateScrollTop]);
+
+  const handleOpenInReview = useCallback((videoId: string, scopeIds: string[]) => {
+    openReview(videoId, scopeIds, false);
+  }, [openReview]);
+
+  const handlePlayVideo = useCallback((videoId: string, scopeIds: string[], event?: React.MouseEvent) => {
+    const video = videosById.get(videoId);
+    if (video && (!isPlayableInReview(video, compatibilityCheck) || playsExternally(event))) openVideoExternally(video.path);
+    else openReview(videoId, scopeIds, true);
+  }, [compatibilityCheck, openReview, videosById]);
 
   const selectSuggestedDuplicates = () => {
     const startedAt = performance.now();
@@ -1170,6 +1193,7 @@ function DuplicateGroupsView({
     selectSuggestedDuplicatesForGroup,
     handleToggleSelection: toggleVideoSelection,
     handlePlayVideo,
+    handleOpenInReview,
     handleOpenVideoContextMenu: openVideoContextMenu,
     handleOpenGroupContextMenu: openGroupContextMenu,
     reportThumbnailAspect,
@@ -1179,6 +1203,7 @@ function DuplicateGroupsView({
     groupViewsById,
     openGroupContextMenu,
     openVideoContextMenu,
+    handleOpenInReview,
     handlePlayVideo,
     reportThumbnailAspect,
     selectSuggestedDuplicatesForGroup,
@@ -1315,6 +1340,7 @@ function DuplicateGroupsView({
     if (!contextMenuVideo) return [];
     return buildDuplicateVideoMenu({
       onPlay: () => handlePlayVideo(contextMenuVideo.id, contextMenuGroup.group.videoIds),
+      onOpenInReview: () => handleOpenInReview(contextMenuVideo.id, contextMenuGroup.group.videoIds),
       onOpenExternal: () => {
         openVideoExternally(contextMenuVideo.path);
       },
@@ -1337,6 +1363,7 @@ function DuplicateGroupsView({
     dismissGroup,
     excludeVideoFromGroup,
     handleCopyPath,
+    handleOpenInReview,
     handlePlayVideo,
     handleSetSelectedKeeper,
     selectSuggestedDuplicatesForGroup,

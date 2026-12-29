@@ -2,7 +2,7 @@ import { useState, useRef, useEffect } from 'react';
 import type { Video } from '../types';
 import useStore from '../store';
 import ThumbnailStrip from './ThumbnailStrip';
-import { formatSize, formatDuration, formatCodecLabel, formatFps, formatResolutionLabel, isWebSupported, modKeyName, thumbnailSeekSecs } from '../utils';
+import { formatSize, formatDuration, formatCodecLabel, formatFps, formatResolutionLabel, isPlayableInReview, modKeyName, thumbnailSeekSecs } from '../utils';
 import { Check, SkipForward, Square, CheckSquare, Trash2, Play, Heart, Star } from 'lucide-react';
 import './VideoCard.css';
 import { openVideoExternally, playButtonTitle, playsExternally } from '../appCommands';
@@ -58,7 +58,7 @@ export default function VideoCard({ video, style, isSelected = false, isFocused 
   const setVideoRating = useStore((s) => s.setVideoRating);
   const toggleFavorite = useStore((s) => s.toggleFavorite);
   const features = useStore((s) => s.settings.features);
-  const alwaysPlayExternally = useStore((s) => s.settings.alwaysPlayExternally);
+  const playTitle = useStore((s) => playButtonTitle(video, s.settings));
   const skipIntroDelaySecs = useStore((s) => s.settings.skipIntroDelaySecs);
   const thumbsPerVideo = useStore((s) => s.settings.thumbsPerVideo);
   const tags = useVideoTags(video);
@@ -78,8 +78,7 @@ export default function VideoCard({ video, style, isSelected = false, isFocused 
     setVideoStatus(video.id, video.status === 'delete' ? 'pending' : 'delete');
   };
 
-  const isWeb = isWebSupported(video.path);
-  const canPlayInReview = isWeb && (!features.compatibilityCheck || video.compatible !== false);
+  const canPlayInReview = isPlayableInReview(video, features.compatibilityCheck);
   const resolutionLabel = formatResolutionLabel(video.width, video.height);
   const codecLabel = formatCodecLabel(video.videoCodec);
   const fpsLabel = formatFps(video.fps);
@@ -200,7 +199,7 @@ export default function VideoCard({ video, style, isSelected = false, isFocused 
           <button 
             className="card-action-btn card-play-btn" 
             onClick={handlePlay} 
-            title={canPlayInReview ? playButtonTitle(alwaysPlayExternally) : "Open in external player"}
+            title={playTitle}
           >
             <Play size={20} />
           </button>

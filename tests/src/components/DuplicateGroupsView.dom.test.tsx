@@ -43,8 +43,8 @@ vi.mock('react-window', () => ({
 }));
 
 vi.mock('../../../src/components/VideoCard', () => ({
-  default: ({ video, metricFlags }: { video: { filename: string }; metricFlags?: Record<string, string> }) => (
-    <div data-size-flag={metricFlags?.size}>{video.filename}</div>
+  default: ({ video, metricFlags, onClick }: { video: { filename: string }; metricFlags?: Record<string, string>; onClick?: () => void }) => (
+    <div data-size-flag={metricFlags?.size} onClick={onClick}>{video.filename}</div>
   ),
 }));
 
@@ -178,6 +178,39 @@ describe('DuplicateGroupsView behavior', () => {
     fireEvent.click(play!, { ctrlKey: true });
     expect(electronAPI.openVideo).toHaveBeenCalledTimes(1);
     expect(useStore.getState().reviewMode).toBe(true);
+  });
+
+  test('Play sends a video Review cannot play to the external player, and clicking its row opens Review on the thumbnails', async () => {
+    const electronAPI = installElectronApiMock();
+    useStore.setState({
+      videos: [makeVideo('a', { path: 'D:\\Media\\a.avi' }), makeVideo('b', { path: 'D:\\Media\\b.mp4' })],
+      duplicateGroups: [makeDuplicateGroup({ id: 'group-1', videoIds: ['a', 'b'], suggestedKeeperId: 'b' })],
+      duplicateViewMode: 'rows',
+    });
+    render(<DuplicateGroupsView />);
+
+    fireEvent.click(await screen.findByTitle('Open in external player'));
+    expect(electronAPI.openVideo).toHaveBeenCalledWith('D:\\Media\\a.avi');
+    const row = screen.getByText('a.mp4').closest('.duplicate-row')!;
+    await userEvent.click(row.querySelector('input')!);
+    await userEvent.click(row.querySelector('label')!);
+    expect(useStore.getState().reviewMode).toBe(false);
+
+    await userEvent.click(row);
+    expect(useStore.getState()).toMatchObject({
+      reviewMode: true, reviewAutoPlay: false, reviewScopeIds: ['a', 'b'], activeReviewVideoPath: 'D:\\Media\\a.avi',
+    });
+  });
+
+  test('clicking a gallery card opens Review on the thumbnails', async () => {
+    useStore.setState({
+      videos: [makeVideo('a'), makeVideo('b')],
+      duplicateGroups: [makeDuplicateGroup({ id: 'group-1', videoIds: ['a', 'b'], suggestedKeeperId: 'a' })],
+      duplicateViewMode: 'gallery',
+    });
+    render(<DuplicateGroupsView />);
+    await userEvent.click(await screen.findByText('b.mp4'));
+    expect(useStore.getState()).toMatchObject({ reviewMode: true, reviewAutoPlay: false, reviewScopeIds: ['a', 'b'], reviewIndex: 1 });
   });
 
   test('selects suggested deletions and marks the non-keeper videos for deletion', async () => {
