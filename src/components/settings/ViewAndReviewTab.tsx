@@ -5,6 +5,7 @@ import {
   WHEEL_SEEK_SENSITIVITY_MIN,
 } from '../../keybind-defaults';
 import { altKeyName, modKeyName } from '../../utils';
+import { useT } from '../../i18n';
 import { SettingRow, SwitchRow } from '../SettingRow';
 import { FEATURE_TOGGLES } from './shared';
 
@@ -19,12 +20,13 @@ export default function ViewAndReviewTab({
   onChange,
   onFeatureChange,
 }: ViewAndReviewTabProps) {
+  const t = useT();
   return (
     <div className="settings-form">
       <section className="settings-subsection">
-        <h3 className="settings-subsection-title">Grid defaults</h3>
+        <h3 className="settings-subsection-title">{t('settings.view.gridDefaults')}</h3>
         <div className="settings-card settings-card-grid">
-          <SettingRow label="Default card scale">
+          <SettingRow label={t('settings.view.defaultCardScale')}>
             {(id) => (
               <div className="flex-row">
                 <input
@@ -40,40 +42,40 @@ export default function ViewAndReviewTab({
               </div>
             )}
           </SettingRow>
-          <SettingRow label="Default sorting">
+          <SettingRow label={t('settings.view.defaultSorting')}>
             {(id) => (
               <div className="flex-row">
                 <select id={id} value={localSettings.defaultSortBy} onChange={(e) => onChange('defaultSortBy', e.target.value)}>
-                  <option value="name">Name</option>
-                  <option value="size">Size</option>
-                  <option value="date">Date</option>
-                  <option value="duration">Duration</option>
-                  {localSettings.features.ratings && <option value="rating">Rating</option>}
-                  {localSettings.features.codecBadges && <option value="resolution">Resolution</option>}
-                  {localSettings.features.codecBadges && <option value="fps">FPS</option>}
+                  <option value="name">{t('settings.view.sortName')}</option>
+                  <option value="size">{t('settings.view.sortSize')}</option>
+                  <option value="date">{t('settings.view.sortDate')}</option>
+                  <option value="duration">{t('settings.view.sortDuration')}</option>
+                  {localSettings.features.ratings && <option value="rating">{t('settings.view.sortRating')}</option>}
+                  {localSettings.features.codecBadges && <option value="resolution">{t('settings.view.sortResolution')}</option>}
+                  {localSettings.features.codecBadges && <option value="fps">{t('settings.view.sortFps')}</option>}
                 </select>
-                <select aria-label="Sort order" value={localSettings.defaultSortOrder} onChange={(e) => onChange('defaultSortOrder', e.target.value)}>
-                  <option value="asc">Ascending</option>
-                  <option value="desc">Descending</option>
+                <select aria-label={t('settings.view.sortOrder')} value={localSettings.defaultSortOrder} onChange={(e) => onChange('defaultSortOrder', e.target.value)}>
+                  <option value="asc">{t('settings.view.sortAscending')}</option>
+                  <option value="desc">{t('settings.view.sortDescending')}</option>
                 </select>
               </div>
             )}
           </SettingRow>
           <SettingRow
-            label="Selecting several videos"
-            help="Shift-click selects a range. Drag selects every card you pass over, starting from a thumbnail; starting on a selected card unselects instead, and Escape undoes the drag."
+            label={t('settings.view.selectingSeveral')}
+            help={t('settings.view.selectingSeveralHelp')}
           >
             {(id) => (
               <select id={id} value={localSettings.selectionGesture ?? 'shift'} onChange={(e) => onChange('selectionGesture', e.target.value)}>
-                <option value="shift">Shift-click range</option>
-                <option value="drag">Drag to select</option>
-                <option value="both">Both</option>
+                <option value="shift">{t('settings.view.selectionShift')}</option>
+                <option value="drag">{t('settings.view.selectionDrag')}</option>
+                <option value="both">{t('settings.view.selectionBoth')}</option>
               </select>
             )}
           </SettingRow>
           <SwitchRow
             wide
-            label="Group videos by folder"
+            label={t('settings.view.groupByFolder')}
             checked={localSettings.defaultGroupByFolder}
             onChange={(checked) => onChange('defaultGroupByFolder', checked)}
           />
@@ -81,34 +83,34 @@ export default function ViewAndReviewTab({
       </section>
 
       <section className="settings-subsection settings-section-divider">
-        <h3 className="settings-subsection-title">Review mode</h3>
+        <h3 className="settings-subsection-title">{t('settings.view.reviewMode')}</h3>
         <div className="settings-card">
           <SwitchRow
-            label="Always open videos in external player"
-            help={`Play opens the video in your system's default player. ${modKeyName()}+Click Play to use the built-in player. Compare always plays inside VideoCull.`}
+            label={t('settings.view.alwaysPlayExternally')}
+            help={t('settings.view.alwaysPlayExternallyHelp', { mod: modKeyName() })}
             checked={localSettings.alwaysPlayExternally}
             onChange={(checked) => onChange('alwaysPlayExternally', checked)}
           />
           <SwitchRow
-            label="Keep playback controls visible in Review"
-            help="Stops the timeline and playback controls from hiding while a video plays."
+            label={t('settings.view.keepControlsVisible')}
+            help={t('settings.view.keepControlsVisibleHelp')}
             checked={localSettings.keepReviewControlsVisible}
             onChange={(checked) => onChange('keepReviewControlsVisible', checked)}
           />
-          <SettingRow label="Skip length" help="How far the rewind and forward keys jump while a video plays, including the player's J and L keys.">
+          <SettingRow label={t('settings.view.skipLength')} help={t('settings.view.skipLengthHelp')}>
             {(id) => (
               <select id={id} value={localSettings.seekStepSecs} onChange={(e) => onChange('seekStepSecs', Number(e.target.value))}>
-                {SEEK_STEP_PRESETS.map((secs) => <option key={secs} value={secs}>{secs} seconds</option>)}
+                {SEEK_STEP_PRESETS.map((secs) => <option key={secs} value={secs}>{t('settings.view.secondsOption', { count: secs })}</option>)}
               </select>
             )}
           </SettingRow>
           <SwitchRow
-            label="Scrub video with mouse wheel"
-            help={`Scroll over the playing video in Review with a mouse wheel or trackpad to move through the timeline. Hold ${altKeyName()} to scrub 4x faster, or Shift for 0.1x fine scrubbing.`}
+            label={t('settings.view.wheelScrub')}
+            help={t('settings.view.wheelScrubHelp', { altKey: altKeyName() })}
             checked={localSettings.wheelSeek}
             onChange={(checked) => onChange('wheelSeek', checked)}
           />
-          <SettingRow label="Wheel scrubbing sensitivity" help="How far scrolling over the video moves through the timeline. Default is about 1 minute per full wheel turn; modifier speeds scale from this setting.">
+          <SettingRow label={t('settings.view.wheelSensitivity')} help={t('settings.view.wheelSensitivityHelp')}>
             {(id) => (
               <div className="flex-row">
                 <input
@@ -126,8 +128,8 @@ export default function ViewAndReviewTab({
             )}
           </SettingRow>
           <SwitchRow
-            label="Reverse wheel scrubbing direction"
-            help="Swap which way scrolling up and down moves through the video. Swiping left and right on a trackpad stays the same."
+            label={t('settings.view.wheelReverse')}
+            help={t('settings.view.wheelReverseHelp')}
             checked={localSettings.wheelSeekReversed}
             disabled={!localSettings.wheelSeek}
             onChange={(checked) => onChange('wheelSeekReversed', checked)}
@@ -136,13 +138,13 @@ export default function ViewAndReviewTab({
       </section>
 
       <section className="settings-subsection settings-section-divider">
-        <h3 className="settings-subsection-title">Optional features</h3>
+        <h3 className="settings-subsection-title">{t('settings.view.optionalFeatures')}</h3>
         <div className="settings-card">
           {FEATURE_TOGGLES.map((feature) => (
             <SwitchRow
               key={feature.key}
-              label={feature.label}
-              help={feature.description}
+              label={t(feature.labelKey)}
+              help={t(feature.descriptionKey)}
               checked={localSettings.features[feature.key]}
               onChange={(checked) => onFeatureChange(feature.key, checked)}
             />

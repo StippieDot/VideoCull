@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import useStore from '../store';
+import { formatNumber, useT } from '../i18n';
 
 /** "Group 3 of 40" (or "Entry 3 of 12" for partial clips) beside the duplicates part of the title bar. */
 export default function DuplicateStepper() {
+  const t = useT();
   const position = useStore((s) => s.duplicatePosition);
-  const unit = useStore((s) => (s.partialClipsMode ? 'Entry' : 'Group'));
+  const partialClipsMode = useStore((s) => s.partialClipsMode);
   const [draft, setDraft] = useState<string | null>(null);
   if (!position || position.total === 0) return null;
   const { group, total } = position;
@@ -21,8 +23,8 @@ export default function DuplicateStepper() {
       <button
         type="button"
         className="location-bar-chevron"
-        title={`Previous ${unit.toLowerCase()}`}
-        aria-label={`Previous ${unit.toLowerCase()}`}
+        title={t(partialClipsMode ? 'duplicateStepper.previousEntry' : 'duplicateStepper.previousGroup')}
+        aria-label={t(partialClipsMode ? 'duplicateStepper.previousEntry' : 'duplicateStepper.previousGroup')}
         disabled={group === 0}
         onMouseDown={(event) => event.preventDefault()}
         onClick={() => go(group - 1)}
@@ -30,10 +32,10 @@ export default function DuplicateStepper() {
         <ChevronUp size={12} aria-hidden="true" />
       </button>
       <span className="duplicate-stepper-text">
-        {unit}
+        {t(partialClipsMode ? 'duplicateStepper.entry' : 'duplicateStepper.group')}
         <input
           className="duplicate-stepper-input"
-          aria-label={`Go to ${unit.toLowerCase()}, 1 to ${total}`}
+          aria-label={t(partialClipsMode ? 'duplicateStepper.goToEntry' : 'duplicateStepper.goToGroup', { total })}
           inputMode="numeric"
           value={draft ?? String(group + 1)}
           style={{ width: `calc(${String(total).length}ch + 8px)` }}
@@ -54,13 +56,13 @@ export default function DuplicateStepper() {
             }
           }}
         />
-        of {total.toLocaleString()}
+        {t('duplicateStepper.ofTotal', { total: formatNumber(total) })}
       </span>
       <button
         type="button"
         className="location-bar-chevron"
-        title={`Next ${unit.toLowerCase()}`}
-        aria-label={`Next ${unit.toLowerCase()}`}
+        title={t(partialClipsMode ? 'duplicateStepper.nextEntry' : 'duplicateStepper.nextGroup')}
+        aria-label={t(partialClipsMode ? 'duplicateStepper.nextEntry' : 'duplicateStepper.nextGroup')}
         disabled={group >= total - 1}
         onMouseDown={(event) => event.preventDefault()}
         onClick={() => go(group + 1)}

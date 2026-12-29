@@ -25,6 +25,7 @@ import {
   formatSize,
 } from '../utils';
 import './VideoListRow.css';
+import { useT, type MessageKey } from '../i18n';
 
 interface VideoListRowProps {
   video: Video;
@@ -42,11 +43,11 @@ interface VideoListRowProps {
   onDragStart: (video: Video, event: React.DragEvent<HTMLDivElement>) => void;
 }
 
-const STATUS_LABELS: Record<Video['status'], string> = {
-  keep: 'Keep',
-  delete: 'Delete',
-  skipped: 'Skipped',
-  pending: 'Pending',
+const STATUS_LABEL_KEYS: Record<Video['status'], MessageKey> = {
+  keep: 'list.statusKeep',
+  delete: 'list.statusDelete',
+  skipped: 'list.statusSkipped',
+  pending: 'list.statusPending',
 };
 
 function VideoListRow({
@@ -64,6 +65,7 @@ function VideoListRow({
   onContextMenu,
   onDragStart,
 }: VideoListRowProps) {
+  const t = useT();
   const setVideoStatus = useStore((s) => s.setVideoStatus);
   const toggleFavorite = useStore((s) => s.toggleFavorite);
   const features = useStore((s) => s.settings.features);
@@ -75,8 +77,8 @@ function VideoListRow({
 
   const notes: string[] = [];
   const tags = useVideoTags(video);
-  if (video.offline) notes.push('Offline');
-  if (incompatible) notes.push('Incompatible');
+  if (video.offline) notes.push(t('list.offline'));
+  if (incompatible) notes.push(t('list.incompatible'));
 
   const statusClass =
     video.status === 'keep'
@@ -106,8 +108,8 @@ function VideoListRow({
                 event.stopPropagation();
                 onToggleSelect(video, event);
               }}
-              title={isSelected ? 'Unselect' : 'Select'}
-              aria-label={isSelected ? 'Unselect video' : 'Select video'}
+              title={t(isSelected ? 'list.unselect' : 'list.select')}
+              aria-label={t(isSelected ? 'list.unselectVideo' : 'list.selectVideo')}
             >
               {isSelected ? <CheckSquare size={14} /> : <Square size={14} />}
             </button>
@@ -119,8 +121,8 @@ function VideoListRow({
                 event.stopPropagation();
                 onPlay(video, event);
               }}
-              title="Play video"
-              aria-label={`Play ${video.filename}`}
+              title={t('list.playVideo')}
+              aria-label={t('list.playFilename', { filename: video.filename })}
             >
               {thumbSrc ? (
                 <img src={thumbSrc} alt="" draggable={false} decoding="async" />
@@ -162,7 +164,7 @@ function VideoListRow({
         return (
           <div key={col.id} className="list-cell" style={cellStyle}>
             <span className={`list-row-status-pill status-${video.status}`}>
-              {STATUS_LABELS[video.status]}
+              {t(STATUS_LABEL_KEYS[video.status])}
             </span>
           </div>
         );
@@ -265,8 +267,8 @@ function VideoListRow({
                 event.stopPropagation();
                 toggleFavorite(video.id);
               }}
-              aria-label={video.favorite ? 'Remove favorite' : 'Favorite video'}
-              title={video.favorite ? 'Remove favorite' : 'Favorite'}
+              aria-label={t(video.favorite ? 'list.removeFavorite' : 'list.favoriteVideo')}
+              title={t(video.favorite ? 'list.removeFavorite' : 'list.favorite')}
             >
               <Heart size={13} fill={video.favorite ? 'currentColor' : 'none'} />
             </button>
@@ -277,7 +279,7 @@ function VideoListRow({
         return (
           <div key={col.id} className={`list-cell list-cell-rating${alignClass}`} style={cellStyle}>
             {video.rating > 0 ? (
-              <span className="list-row-rating" title={`Rated ${video.rating}/5`}>
+              <span className="list-row-rating" title={t('list.ratedTitle', { rating: video.rating })}>
                 <Star size={11} fill="currentColor" />
                 {video.rating}
               </span>
@@ -297,9 +299,9 @@ function VideoListRow({
                 event.stopPropagation();
                 setVideoStatus(video.id, video.status === 'keep' ? 'pending' : 'keep');
               }}
-              aria-label="Mark as Keep"
+              aria-label={t('list.markAsKeep')}
               aria-pressed={video.status === 'keep'}
-              title="Keep"
+              title={t('list.keep')}
             >
               <Check size={13} />
             </button>
@@ -310,9 +312,9 @@ function VideoListRow({
                 event.stopPropagation();
                 setVideoStatus(video.id, video.status === 'skipped' ? 'pending' : 'skipped');
               }}
-              aria-label="Mark as Skip"
+              aria-label={t('list.markAsSkip')}
               aria-pressed={video.status === 'skipped'}
-              title="Skip"
+              title={t('list.skip')}
             >
               <SkipForward size={13} />
             </button>
@@ -323,9 +325,9 @@ function VideoListRow({
                 event.stopPropagation();
                 setVideoStatus(video.id, video.status === 'delete' ? 'pending' : 'delete');
               }}
-              aria-label="Mark as Delete"
+              aria-label={t('list.markAsDelete')}
               aria-pressed={video.status === 'delete'}
-              title="Delete"
+              title={t('list.delete')}
             >
               <Trash2 size={13} />
             </button>

@@ -5,6 +5,7 @@ import { copyTextToClipboard } from '../components/ContextMenu';
 import { buildCopyPathSuccessDetail, buildRecentFolderMenu } from '../components/contextMenuBuilders';
 import { revealInExplorer } from '../appCommands';
 import type { RecentSession, ToastInput, ToastKind } from '../types';
+import { t } from '../i18n';
 
 type Notify = (toast: ToastInput | string, kind?: ToastKind) => void;
 
@@ -36,7 +37,7 @@ export default function useRecentSessions(onNotify: Notify, onOpened?: () => voi
     useStore.getState().markFolderReachability(reachable, missing);
     if (missing.length > 0) {
       onNotify({
-        title: reachable.length === 0 ? 'Folder unavailable' : `${missing.length} ${missing.length === 1 ? 'folder' : 'folders'} not added`,
+        title: reachable.length === 0 ? t('common.folderUnavailable') : t(missing.length === 1 ? 'recent.foldersNotAddedOne' : 'recent.foldersNotAddedOther', { count: missing.length }),
         detail: missing.map(formatRecentPath).join('\n'),
         kind: 'warning',
         dedupeKey: `recent-unavailable:${sessionKey(recent.folders)}`,
@@ -48,14 +49,14 @@ export default function useRecentSessions(onNotify: Notify, onOpened?: () => voi
     const changed = !sameStrings(before, useStore.getState().directories);
     const detail = sessionLabel(reachable.map(formatRecentPath));
     onNotify(changed
-      ? { title: reachable.length === 1 ? 'Folder added' : 'Folders added', detail, kind: 'success', dedupeKey: `recent-added:${sessionKey(reachable)}` }
-      : { title: 'Folder already covered', detail, kind: 'info', dedupeKey: `recent-covered:${sessionKey(reachable)}` });
+      ? { title: reachable.length === 1 ? t('recent.folderAddedTitle') : t('recent.foldersAddedTitle'), detail, kind: 'success', dedupeKey: `recent-added:${sessionKey(reachable)}` }
+      : { title: t('recent.folderAlreadyCoveredTitle'), detail, kind: 'info', dedupeKey: `recent-covered:${sessionKey(reachable)}` });
   };
 
   const remove = (recent: RecentSession) => {
     useStore.getState().removeRecentSession(recent.folders);
     onNotify({
-      title: 'Recent removed',
+      title: t('recent.recentRemovedTitle'),
       detail: name(recent),
       kind: 'info',
       dedupeKey: `recent-removed:${sessionKey(recent.folders)}`,
@@ -66,8 +67,8 @@ export default function useRecentSessions(onNotify: Notify, onOpened?: () => voi
     const removedCount = recentSessions.length;
     useStore.getState().clearRecentSessions();
     onNotify({
-      title: 'Recents cleared',
-      detail: `${removedCount} ${removedCount === 1 ? 'entry' : 'entries'} removed.`,
+      title: t('recent.recentsClearedTitle'),
+      detail: t(removedCount === 1 ? 'recent.recentsClearedDetailOne' : 'recent.recentsClearedDetailOther', { count: removedCount }),
       kind: 'info',
     });
   };
@@ -76,20 +77,20 @@ export default function useRecentSessions(onNotify: Notify, onOpened?: () => voi
     const text = recent.folders.join('\n');
     try {
       await copyTextToClipboard(text);
-      onNotify({ title: 'Path copied', detail: buildCopyPathSuccessDetail(text), kind: 'success' });
+      onNotify({ title: t('recent.pathCopiedTitle'), detail: buildCopyPathSuccessDetail(text), kind: 'success' });
     } catch (error) {
       console.error('Failed to copy path:', error);
-      onNotify({ title: 'Copy failed', detail: 'The path could not be copied to the clipboard.', kind: 'error' });
+      onNotify({ title: t('recent.copyFailedTitle'), detail: t('recent.copyFailedDetail'), kind: 'error' });
     }
   };
 
   /** "Unavailable", or when the session was last opened. */
-  const meta = (recent: RecentSession) => (isUnavailable(recent) ? 'Unavailable' : formatRelativeTime(recent.openedAt));
+  const meta = (recent: RecentSession) => (isUnavailable(recent) ? t('recent.unavailable') : formatRelativeTime(recent.openedAt));
 
   /** Every folder of the session, unreachable ones marked, then when it was opened. */
   const tooltip = (recent: RecentSession) => {
-    const folders = recent.folders.map((folder) => (isMissing(folder) ? `${folder} (unavailable)` : folder));
-    return `${folders.join('\n')} • ${isUnavailable(recent) ? 'unavailable' : `opened ${formatRelativeTime(recent.openedAt)}`}`;
+    const folders = recent.folders.map((folder) => (isMissing(folder) ? t('recent.folderUnavailableSuffix', { folder }) : folder));
+    return `${folders.join('\n')} • ${isUnavailable(recent) ? t('recent.unavailableLower') : t('recent.openedAgo', { time: formatRelativeTime(recent.openedAt) })}`;
   };
 
   const menuItems = (recent: RecentSession, withRemove: boolean) => buildRecentFolderMenu({

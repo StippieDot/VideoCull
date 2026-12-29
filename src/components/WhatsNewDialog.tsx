@@ -29,6 +29,7 @@ import type { AppSettings, ColorTheme } from '../types';
 import type { SettingsTab } from './SettingsModal';
 import type { WhatsNewIcon, WhatsNewMedia, WhatsNewRelease, WhatsNewSetting } from '../whats-new';
 import './SettingsModal.css';
+import { useT, type MessageKey } from '../i18n';
 import './WhatsNewDialog.css';
 
 const ICONS: Record<WhatsNewIcon, typeof Play> = {
@@ -48,15 +49,15 @@ const ICONS: Record<WhatsNewIcon, typeof Play> = {
   'delete-safety': ShieldCheck,
 };
 
-const SELECTION_OPTIONS: ReadonlyArray<{ value: AppSettings['selectionGesture']; label: string }> = [
-  { value: 'shift', label: 'Shift-click' },
-  { value: 'drag', label: 'Drag' },
-  { value: 'both', label: 'Both' },
+const SELECTION_OPTIONS: ReadonlyArray<{ value: AppSettings['selectionGesture']; labelKey: MessageKey }> = [
+  { value: 'shift', labelKey: 'dialogs.selectionShiftClick' },
+  { value: 'drag', labelKey: 'dialogs.selectionDrag' },
+  { value: 'both', labelKey: 'dialogs.selectionBoth' },
 ];
 
-const THEME_OPTIONS: ReadonlyArray<{ value: ColorTheme; label: string }> = [
-  { value: 'dark', label: 'Dark' },
-  { value: 'light', label: 'Light' },
+const THEME_OPTIONS: ReadonlyArray<{ value: ColorTheme; labelKey: MessageKey }> = [
+  { value: 'dark', labelKey: 'dialogs.themeDark' },
+  { value: 'light', labelKey: 'dialogs.themeLight' },
 ];
 
 const CUTOFF_PRESETS = [0, 5, 10, 30];
@@ -182,6 +183,7 @@ function HighlightMedia({ media }: { media: WhatsNewMedia }) {
 
 /** Applies and saves on click, so nothing is lost when the person leaves through a link. */
 function InlineSetting({ setting, onSaved }: { setting: WhatsNewSetting; onSaved: () => void }) {
+  const t = useT();
   const gesture = useStore((s) => s.settings.selectionGesture);
   const cutoff = useStore((s) => s.settings.singleThumbnailBelowSecs);
   const keeper = useStore((s) => s.settings.duplicates.partialClipKeeper);
@@ -203,7 +205,7 @@ function InlineSetting({ setting, onSaved }: { setting: WhatsNewSetting; onSaved
       },
       (err) => {
         console.warn('[whats-new] Failed to save settings:', err);
-        store.pushToast({ title: 'Setting not saved', detail: 'It applies until you close VideoCull.', kind: 'warning', dedupeKey: 'whats-new-save' });
+        store.pushToast({ title: t('dialogs.whatsNewSettingNotSaved'), detail: t('dialogs.whatsNewSettingNotSavedDetail'), kind: 'warning', dedupeKey: 'whats-new-save' });
       },
     );
   };
@@ -251,7 +253,7 @@ function InlineSetting({ setting, onSaved }: { setting: WhatsNewSetting; onSaved
     return (
       <div className="whats-new-switch">
         <SwitchRow
-          label="Mouse wheel scrubbing"
+          label={t('dialogs.wheelScrubbing')}
           checked={wheelSeek}
           onChange={(checked) => apply({ wheelSeek: checked })}
         />
@@ -280,7 +282,7 @@ function InlineSetting({ setting, onSaved }: { setting: WhatsNewSetting; onSaved
 
     return (
       <div className={`whats-new-range${wheelSeek ? '' : ' is-disabled'}`}>
-        <label htmlFor="whats-new-wheel-sensitivity">Sensitivity</label>
+        <label htmlFor="whats-new-wheel-sensitivity">{t('dialogs.sensitivity')}</label>
         <input
           id="whats-new-wheel-sensitivity"
           type="range"
@@ -309,13 +311,13 @@ function InlineSetting({ setting, onSaved }: { setting: WhatsNewSetting; onSaved
     );
   }
   if (setting === 'theme') {
-    return <Segmented label="Color theme" options={THEME_OPTIONS} value={theme} onChange={(value) => apply({ theme: value })} />;
+    return <Segmented label={t('dialogs.colorTheme')} options={THEME_OPTIONS.map((option) => ({ value: option.value, label: t(option.labelKey) }))} value={theme} onChange={(value) => apply({ theme: value })} />;
   }
   if (setting === 'partialClipKeeper') {
     return (
       <div className="whats-new-switch">
         <SwitchRow
-          label="Suggest a keeper (experimental)"
+          label={t('dialogs.suggestKeeper')}
           checked={keeper}
           onChange={(checked) => apply({ duplicates: { ...useStore.getState().settings.duplicates, partialClipKeeper: checked } })}
         />
@@ -323,14 +325,14 @@ function InlineSetting({ setting, onSaved }: { setting: WhatsNewSetting; onSaved
     );
   }
   if (setting === 'selectionGesture') {
-    return <Segmented label="Selecting several videos" options={SELECTION_OPTIONS} value={gesture} onChange={(value) => apply({ selectionGesture: value })} />;
+    return <Segmented label={t('dialogs.selectingSeveral')} options={SELECTION_OPTIONS.map((option) => ({ value: option.value, label: t(option.labelKey) }))} value={gesture} onChange={(value) => apply({ selectionGesture: value })} />;
   }
   // A value typed in Settings stays visible as its own choice.
   const values = CUTOFF_PRESETS.includes(cutoff) ? CUTOFF_PRESETS : [...CUTOFF_PRESETS, cutoff].sort((a, b) => a - b);
   return (
     <Segmented
-      label="Single thumbnail for videos shorter than"
-      options={values.map((secs) => ({ value: secs, label: secs === 0 ? 'Off' : `${secs} s` }))}
+      label={t('dialogs.singleThumbnailShorterThan')}
+      options={values.map((secs) => ({ value: secs, label: secs === 0 ? t('dialogs.off') : t('dialogs.secondsShort', { secs }) }))}
       value={cutoff}
       onChange={(value) => apply({ singleThumbnailBelowSecs: value })}
     />
@@ -344,6 +346,7 @@ interface WhatsNewDialogProps {
 }
 
 export default function WhatsNewDialog({ releases, onClose, onOpenSettings }: WhatsNewDialogProps) {
+  const t = useT();
   const slides = useMemo(
     () => releases.flatMap((release) => release.highlights.map((highlight) => ({ ...highlight, version: release.version }))),
     [releases],
@@ -400,12 +403,12 @@ export default function WhatsNewDialog({ releases, onClose, onOpenSettings }: Wh
     >
       <header className="whats-new-header">
         <div className="whats-new-header-titles">
-          <span className="whats-new-version">Version {activeSlide.version}</span>
-          <h2 id="whats-new-title">What&apos;s new in VideoCull</h2>
+          <span className="whats-new-version">{t('dialogs.whatsNewVersion', { version: activeSlide.version })}</span>
+          <h2 id="whats-new-title">{t('dialogs.whatsNewTitle')}</h2>
         </div>
         <div className="whats-new-header-right">
           {hasMultiple && <span className="whats-new-step">{index + 1} / {slides.length}</span>}
-          <button type="button" className="whats-new-close" onClick={onClose} title="Close (Esc)" aria-label="Close">
+          <button type="button" className="whats-new-close" onClick={onClose} title={t('app.closeWithEsc')} aria-label={t('app.close')}>
             <X size={18} />
           </button>
         </div>
@@ -438,7 +441,7 @@ export default function WhatsNewDialog({ releases, onClose, onOpenSettings }: Wh
                       </span>
                       <div className="whats-new-roundup-content">
                         <h4>{item.title}</h4>
-                        <span className="whats-new-sr-only" role="status">{itemSaved ? 'Saved' : ''}</span>
+                        <span className="whats-new-sr-only" role="status">{itemSaved ? t('dialogs.whatsNewSaved') : ''}</span>
                         <p>{withKeyCaps(item.text)}</p>
                         {hasControls && (
                           <div className="whats-new-roundup-controls">
@@ -474,7 +477,7 @@ export default function WhatsNewDialog({ releases, onClose, onOpenSettings }: Wh
                   </span>
                   <div className="whats-new-text">
                     <h3>{activeSlide.title}</h3>
-                    <span className="whats-new-sr-only" role="status">{justSaved ? 'Saved' : ''}</span>
+                    <span className="whats-new-sr-only" role="status">{justSaved ? t('dialogs.whatsNewSaved') : ''}</span>
                     <p>{withKeyCaps(activeSlide.text)}</p>
                   </div>
                 </div>
@@ -507,12 +510,12 @@ export default function WhatsNewDialog({ releases, onClose, onOpenSettings }: Wh
           className="whats-new-link whats-new-link-quiet"
           onClick={() => void window.electronAPI?.openExternalUrl(`${PRODUCT.repository.url}/releases`).catch((err) => console.error('[whats-new] Failed to open release notes:', err))}
         >
-          Full release notes
+          {t('dialogs.whatsNewFullReleaseNotes')}
           <ExternalLink size={13} aria-hidden="true" />
         </button>
 
         {hasMultiple && (
-          <nav className="whats-new-dots" aria-label="Highlights">
+          <nav className="whats-new-dots" aria-label={t('dialogs.whatsNewHighlights')}>
             {slides.map((slide, i) => (
               <button
                 key={`${slide.version}-${slide.title}-${i}`}
@@ -534,11 +537,11 @@ export default function WhatsNewDialog({ releases, onClose, onOpenSettings }: Wh
               disabled={index === 0}
               onClick={() => setIndex((i) => Math.max(0, i - 1))}
             >
-              Back
+              {t('dialogs.whatsNewBack')}
             </button>
           )}
           {isLast ? (
-            <button type="button" className="whats-new-done" data-autofocus onClick={onClose}>Done</button>
+            <button type="button" className="whats-new-done" data-autofocus onClick={onClose}>{t('dialogs.whatsNewDone')}</button>
           ) : (
             <button
               type="button"
@@ -546,7 +549,7 @@ export default function WhatsNewDialog({ releases, onClose, onOpenSettings }: Wh
               data-autofocus
               onClick={() => setIndex((i) => Math.min(slides.length - 1, i + 1))}
             >
-              Next
+              {t('dialogs.whatsNewNext')}
               <ArrowRight size={14} aria-hidden="true" />
             </button>
           )}

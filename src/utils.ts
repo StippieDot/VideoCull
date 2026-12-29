@@ -1,4 +1,5 @@
 import type { FolderFilter, ResolutionBucket, Video } from './types';
+import { currentLocale, t } from './i18n';
 
 /**
  * Format bytes to a human-readable string.
@@ -25,13 +26,13 @@ export function isWindows(): boolean {
 /** What the system calls deleted-file storage: the Recycle Bin on Windows, the Trash elsewhere. */
 export function trashName(): string {
   const platform = currentPlatform();
-  return platform && platform !== 'win32' ? 'Trash' : 'Recycle Bin';
+  return platform && platform !== 'win32' ? t('utils.trashTrash') : t('utils.trashRecycleBin');
 }
 
 /** The app that shows files, named as the native menu names it (`fileManagerName` in electron/app-menu.js). */
 export function fileManagerName(): string {
   const platform = currentPlatform();
-  return platform === 'darwin' ? 'Finder' : platform === 'linux' ? 'File Manager' : 'Explorer';
+  return platform === 'darwin' ? 'Finder' : platform === 'linux' ? t('utils.fileManager') : 'Explorer';
 }
 
 /** The system's name as the documentation titles its platform tabs (`<Tab title="macOS">`). */
@@ -69,11 +70,15 @@ export function formatDeleteConfirmation({
   sizeBytes: number;
   removeEmptyFoldersAfterDelete: boolean;
 }): string {
-  const videoLabel = count === 1 ? 'marked video' : 'marked videos';
   const folderDetail = removeEmptyFoldersAfterDelete
-    ? ' Empty source folders will be cleaned up when they are truly empty.'
-    : ' Empty source folders will not be removed.';
-  return `Move ${count} ${videoLabel} (${formatSize(sizeBytes)}) to the ${trashName()}? If the ${trashName()} is unavailable, VideoCull will ask before permanently deleting.${folderDetail}`;
+    ? t('utils.deleteConfirmationEmptyFoldersCleaned')
+    : t('utils.deleteConfirmationEmptyFoldersKept');
+  return t(count === 1 ? 'utils.deleteConfirmationOne' : 'utils.deleteConfirmationOther', {
+    count,
+    size: formatSize(sizeBytes),
+    trash: trashName(),
+    folderDetail,
+  });
 }
 
 /**
@@ -95,7 +100,7 @@ export function formatDuration(seconds: number | null | undefined): string {
  */
 export function formatDate(timestampMs: number | null | undefined): string {
   if (!timestampMs) return '--';
-  return new Date(timestampMs).toLocaleDateString('nl-NL', {
+  return new Date(timestampMs).toLocaleDateString(currentLocale() === 'ja' ? 'ja-JP' : 'nl-NL', {
     day: '2-digit',
     month: 'short',
     year: 'numeric',
@@ -150,14 +155,14 @@ export function calcThumbGrid(count: number): { cols: number; rows: number } {
  * Format a timestamp (ms) to a relative time string (e.g., "2h ago").
  */
 export function formatRelativeTime(ts: number | undefined): string {
-  if (!ts) return 'unknown';
+  if (!ts) return t('utils.relativeUnknown');
   const diffMs = Date.now() - ts;
   const diffMin = Math.max(1, Math.round(diffMs / 60000));
-  if (diffMin < 60) return `${diffMin}m ago`;
+  if (diffMin < 60) return t('utils.relativeMinutesAgo', { count: diffMin });
   const diffHour = Math.round(diffMin / 60);
-  if (diffHour < 24) return `${diffHour}h ago`;
+  if (diffHour < 24) return t('utils.relativeHoursAgo', { count: diffHour });
   const diffDay = Math.round(diffHour / 24);
-  return `${diffDay}d ago`;
+  return t('utils.relativeDaysAgo', { count: diffDay });
 }
 
 /**
@@ -304,7 +309,13 @@ export function formatPictureSizeNote(
   if (!pictureSize || !width || !height) return undefined;
   if (pictureSize.width === width && pictureSize.height === height) return undefined;
   const picture = formatResolutionLabel(pictureSize.width, pictureSize.height);
-  return `${picture} picture inside black bars (${pictureSize.width}×${pictureSize.height} of a ${width}×${height} frame)`;
+  return t('utils.pictureSizeNote', {
+    picture,
+    pictureWidth: pictureSize.width,
+    pictureHeight: pictureSize.height,
+    width,
+    height,
+  });
 }
 
 export function formatResolutionLabel(width: number | null | undefined, height: number | null | undefined): string {
@@ -364,15 +375,15 @@ export function getFolderLabel(video: Video, rootDirs: string[]): string {
   if (!rootDir) return dir;
 
   const rootName = rootDir.split(/[/\\]/).filter(Boolean).slice(-1)[0] || rootDir;
-  if (dirFolded === foldPathCase(rootDir)) return rootDirs.length > 1 ? `${rootName} / Root` : 'Root';
+  if (dirFolded === foldPathCase(rootDir)) return rootDirs.length > 1 ? t('utils.rootFolderIn', { root: rootName }) : t('utils.rootFolder');
 
   const relative = dir
     .substring(rootDir.length + 1)
     .split(/[\\/]+/)
     .filter(Boolean)
     .join(' / ');
-  if (rootDirs.length <= 1) return relative || 'Root';
-  return relative ? `${rootName} / ${relative}` : `${rootName} / Root`;
+  if (rootDirs.length <= 1) return relative || t('utils.rootFolder');
+  return relative ? `${rootName} / ${relative}` : t('utils.rootFolderIn', { root: rootName });
 }
 
 const folderPaths = new WeakMap<Video, string>();
@@ -423,11 +434,19 @@ export function isFolderShownByFilter(folder: string, filter: FolderFilter | nul
     : normalizeFolder(folder) === normalizeFolder(filter.path);
 }
 
-const videoCountLabel = (count: number) => `${count} ${count === 1 ? 'video' : 'videos'}`;
-
 /** Says what actually happened: first-time thumbnails, rebuilt ones, or both. */
 export function describeThumbnailWork(createdCount: number, rebuiltCount: number, thumbsPerVideo: number): string {
-  if (rebuiltCount === 0) return `Thumbnails were created for ${videoCountLabel(createdCount)}.`;
-  const rebuilt = `${videoCountLabel(rebuiltCount)} ${rebuiltCount === 1 ? 'was' : 'were'} rebuilt to ${thumbsPerVideo} frames`;
-  return createdCount === 0 ? `${rebuilt}.` : `${rebuilt} and ${videoCountLabel(createdCount)} got new thumbnails.`;
+  if (rebuiltCount === 0) {
+    return t(createdCount === 1 ? 'utils.thumbnailWorkCreatedOne' : 'utils.thumbnailWorkCreatedOther', { count: createdCount });
+  }
+  if (createdCount === 0) {
+    return t(rebuiltCount === 1 ? 'utils.thumbnailWorkRebuiltOne' : 'utils.thumbnailWorkRebuiltOther', {
+      count: rebuiltCount,
+      frames: thumbsPerVideo,
+    });
+  }
+  const key = rebuiltCount === 1
+    ? (createdCount === 1 ? 'utils.thumbnailWorkRebuiltAndCreatedOneOne' : 'utils.thumbnailWorkRebuiltAndCreatedOneOther')
+    : (createdCount === 1 ? 'utils.thumbnailWorkRebuiltAndCreatedOtherOne' : 'utils.thumbnailWorkRebuiltAndCreatedOtherOther');
+  return t(key, { rebuiltCount, createdCount, frames: thumbsPerVideo });
 }

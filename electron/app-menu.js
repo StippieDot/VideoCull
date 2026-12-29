@@ -1,5 +1,7 @@
 // @ts-check
 
+const { createTranslator, dictionaries } = require('./i18n');
+
 /**
  * What the renderer reports about the session, so menu items are only enabled when they do
  * something. Comes from the renderer, so it is normalised before use.
@@ -38,6 +40,7 @@
  *   paused: boolean,
  *   finishAction: 'none' | 'sleep' | 'shutdown',
  *   platform?: string,
+ *   locale?: string,
  * }} MenuState
  */
 
@@ -100,6 +103,12 @@ const SORT_LABELS = {
 /** @param {unknown} value @returns {value is keyof typeof SORT_LABELS} */
 const isSortField = (value) => typeof value === 'string' && Object.prototype.hasOwnProperty.call(SORT_LABELS, value);
 
+/** Sort labels per locale; `SORT_LABELS` stays the English map existing callers read. */
+const SORT_LABELS_BY_LOCALE = {
+  en: SORT_LABELS,
+  ja: Object.fromEntries(Object.keys(SORT_LABELS).map((field) => [field, dictionaries.ja[`menu.sort.${field}`] ?? SORT_LABELS[/** @type {keyof typeof SORT_LABELS} */ (field)]])),
+};
+
 const MAX_RECENT_SESSIONS = 8;
 const MAX_HISTORY_LABEL_LENGTH = 60;
 
@@ -160,40 +169,76 @@ function normalizeRendererMenuState(input) {
  * disabled instead of silently doing nothing. Shortcuts the renderer already handles itself, or
  * that the user can rebind, are not registered here.
  *
+ * Labels follow `localeOrTranslator` (a resolved locale such as `'ja'`, or a translator from
+ * i18n.js); omitted, the menu is English as before. Item ids always keep their English form:
+ * the title bar, sidebar and command palette run items by id, so an id must not change with
+ * the language.
+ *
  * @param {MenuState} state
  * @param {MenuActions} actions
+ * @param {string | ((key: string, params?: Record<string, string | number>) => string)} [localeOrTranslator]
  * @returns {Electron.MenuItemConstructorOptions[]}
  */
-function buildMenuTemplate(state, actions) {
+function buildMenuTemplate(state, actions, localeOrTranslator) {
+  const t = typeof localeOrTranslator === 'function'
+    ? localeOrTranslator
+    : createTranslator(localeOrTranslator ?? state.locale);
+  const template = buildTemplate(state, actions, t);
+  if (/** @type {{ locale?: string }} */ (t).locale === 'en') return template;
+  // The same menu in English, only to copy its ids onto the localised items.
+  assignEnglishIds(template, buildTemplate(state, actions, createTranslator('en')));
+  return template;
+}
+
+/**
+ * @param {Electron.MenuItemConstructorOptions[]} items
+ * @param {Electron.MenuItemConstructorOptions[]} englishItems the same menu built in English
+ */
+function assignEnglishIds(items, englishItems) {
+  items.forEach((item, index) => {
+    const english = englishItems[index];
+    if (!english) return;
+    if (english.id) item.id = english.id;
+    if (Array.isArray(item.submenu) && Array.isArray(english.submenu)) assignEnglishIds(item.submenu, english.submenu);
+  });
+}
+
+/**
+ * @param {MenuState} state
+ * @param {MenuActions} actions
+ * @param {(key: string, params?: Record<string, string | number>) => string} t
+ * @returns {Electron.MenuItemConstructorOptions[]}
+ */
+function buildTemplate(state, actions, t) {
   // Disabled submenus still display their labels, so private paths must be omitted entirely.
   if (state.isPrivate) state = { ...state, folders: [], recentSessions: [] };
 
   const isMac = state.platform === 'darwin';
   /** @type {Electron.MenuItemConstructorOptions[]} */
   const template = [
-    ...(isMac ? [macAppMenu(actions)] : []),
-    fileMenu(state, actions),
+    ...(isMac ? [macAppMenu(actions, t)] : []),
+    fileMenu(state, actions, t),
     // macOS routes Cmd+C/V/X/A in text fields through the Edit menu; without it they do nothing.
     ...(isMac ? [{ role: /** @type {const} */ ('editMenu') }] : []),
-    actionsMenu(state, actions),
-    viewMenu(state, actions),
-    videoMenu(state, actions),
-    helpMenu(state, actions),
+    actionsMenu(state, actions, t),
+    viewMenu(state, actions, t),
+    videoMenu(state, actions, t),
+    helpMenu(state, actions, t),
   ];
 
   const withIds = addCommandIds(template, []);
-  return state.isPrivate ? withIds.map(disableForPrivacy) : withIds;
+  return state.isPrivate ? withIds.map((item) => disableForPrivacy(item, t)) : withIds;
 }
 
-/** @param {MenuActions} actions @returns {Electron.MenuItemConstructorOptions} */
-function macAppMenu(actions) {
+/** @param {MenuActions} actions @param {(key: string, params?: Record<string, string | number>) => string} t @returns {Electron.MenuItemConstructorOptions} */
+function macAppMenu(actions, t) {
   const { send } = actions;
   return {
     label: 'VideoCull',
     submenu: [
-      { label: 'About VideoCull', click: () => send('open-about') },
+      { label: t('menu.about'), click: () => send('open-about') },
       { type: 'separator' },
-      { label: 'Settings...', accelerator: 'CmdOrCtrl+,', click: () => send('open-settings') },
+      { label: t('menu.settings'), accelerator: 'CmdOrCtrl+,', click: () => send('open-settings') },
       { type: 'separator' },
       { role: 'services' },
       { type: 'separator' },
@@ -207,77 +252,77 @@ function macAppMenu(actions) {
 }
 
 /** The app that shows files: named so the menu reads like the rest of the system. */
-function fileManagerName(/** @type {string | undefined} */ platform) {
+function fileManagerName(/** @type {string | undefined} */ platform, /** @type {(key: string) => string} */ t) {
   if (platform === 'darwin') return 'Finder';
-  return platform === 'linux' ? 'File Manager' : 'Explorer';
+  return platform === 'linux' ? t('menu.fileManager') : 'Explorer';
 }
 
-/** @param {MenuState} state @param {MenuActions} actions @returns {Electron.MenuItemConstructorOptions} */
-function fileMenu(state, actions) {
+/** @param {MenuState} state @param {MenuActions} actions @param {(key: string, params?: Record<string, string | number>) => string} t @returns {Electron.MenuItemConstructorOptions} */
+function fileMenu(state, actions, t) {
   const { send } = actions;
   const isMac = state.platform === 'darwin';
   return {
-    label: 'File',
+    label: t('menu.file'),
     submenu: [
-      { label: 'Open Folder...', accelerator: 'CmdOrCtrl+O', click: () => send('open-directory') },
-      { label: 'Add Folder to Session...', enabled: state.hasSession, click: () => send('add-folder') },
-      removeFromSessionItem(state, send),
-      openRecentItem(state, send),
+      { label: t('menu.file.openFolder'), accelerator: 'CmdOrCtrl+O', click: () => send('open-directory') },
+      { label: t('menu.file.addFolderToSession'), enabled: state.hasSession, click: () => send('add-folder') },
+      removeFromSessionItem(state, send, t),
+      openRecentItem(state, send, t),
       { type: 'separator' },
-      { label: 'Rescan', accelerator: 'F5', enabled: state.hasSession, click: () => send('rescan-directory') },
-      revealFolderItem(state, send, `Reveal Folder in ${fileManagerName(state.platform)}`),
-      { label: 'Close Session', enabled: state.hasSession, click: () => send('close-session') },
+      { label: t('menu.file.rescan'), accelerator: 'F5', enabled: state.hasSession, click: () => send('rescan-directory') },
+      revealFolderItem(state, send, t('menu.file.revealFolderIn', { app: fileManagerName(state.platform, t) })),
+      { label: t('menu.file.closeSession'), enabled: state.hasSession, click: () => send('close-session') },
       { type: 'separator' },
-      { label: 'Export Report...', accelerator: 'CmdOrCtrl+Shift+E', enabled: state.canExport, click: () => send('export-report') },
+      { label: t('menu.file.exportReport'), accelerator: 'CmdOrCtrl+Shift+E', enabled: state.canExport, click: () => send('export-report') },
       { type: 'separator' },
       // macOS keeps Settings and Quit in the app menu.
-      ...(isMac ? [] : [{ label: 'Settings...', accelerator: 'CmdOrCtrl+,', click: () => send('open-settings') }, { type: /** @type {const} */ ('separator') }]),
+      ...(isMac ? [] : [{ label: t('menu.settings'), accelerator: 'CmdOrCtrl+,', click: () => send('open-settings') }, { type: /** @type {const} */ ('separator') }]),
       {
         // No shortcut: it discards every review decision, and Ctrl+Shift+R is "hard refresh" muscle memory.
-        label: 'Clear Cache and Reload...',
+        label: t('menu.file.clearCacheAndReload'),
         enabled: state.hasSession,
         click: () => send('clear-cache'),
       },
-      ...(isMac ? [] : [{ type: /** @type {const} */ ('separator') }, { role: /** @type {const} */ ('quit'), label: 'Exit' }]),
+      ...(isMac ? [] : [{ type: /** @type {const} */ ('separator') }, { role: /** @type {const} */ ('quit'), label: t('menu.file.exit') }]),
     ],
   };
 }
 
-/** @param {MenuState} state @param {MenuActions} actions @returns {Electron.MenuItemConstructorOptions} */
-function actionsMenu(state, actions) {
+/** @param {MenuState} state @param {MenuActions} actions @param {(key: string, params?: Record<string, string | number>) => string} t @returns {Electron.MenuItemConstructorOptions} */
+function actionsMenu(state, actions, t) {
   const { send } = actions;
   return {
-    label: 'Actions',
+    label: t('menu.actions'),
     submenu: [
       {
-        label: state.undoLabel ? `Undo ${escapeMenuLabel(state.undoLabel)}` : 'Undo',
+        label: state.undoLabel ? t('menu.actions.undoWithLabel', { label: escapeMenuLabel(state.undoLabel) }) : t('menu.actions.undo'),
         accelerator: 'CmdOrCtrl+Z',
         enabled: state.canUndo,
         click: () => send('undo'),
       },
       {
-        label: state.redoLabel ? `Redo ${escapeMenuLabel(state.redoLabel)}` : 'Redo',
+        label: state.redoLabel ? t('menu.actions.redoWithLabel', { label: escapeMenuLabel(state.redoLabel) }) : t('menu.actions.redo'),
         accelerator: 'CmdOrCtrl+Shift+Z',
         enabled: state.canRedo,
         click: () => send('redo'),
       },
       // Ctrl+Y is how Windows apps redo; a menu item takes one accelerator, so this hidden twin adds it.
-      { label: 'Redo', accelerator: 'CmdOrCtrl+Y', visible: false, enabled: state.canRedo, click: () => send('redo') },
+      { label: t('menu.actions.redo'), accelerator: 'CmdOrCtrl+Y', visible: false, enabled: state.canRedo, click: () => send('redo') },
       { type: 'separator' },
-      { label: 'Find Duplicates', enabled: state.canFindDuplicates, click: () => send('find-duplicates') },
-      { label: 'Mark Short Videos for Deletion...', enabled: state.hasSession, click: () => send('mark-short-videos') },
+      { label: t('menu.actions.findDuplicates'), enabled: state.canFindDuplicates, click: () => send('find-duplicates') },
+      { label: t('menu.actions.markShortVideos'), enabled: state.hasSession, click: () => send('mark-short-videos') },
       {
-        label: 'Pause Processing',
+        label: t('menu.actions.pauseProcessing'),
         type: 'checkbox',
         checked: state.paused,
         enabled: state.canPauseProcessing,
         click: (item) => actions.setPaused(item.checked),
       },
       {
-        label: 'When Processing Finishes',
+        label: t('menu.actions.whenProcessingFinishes'),
         enabled: state.processing,
-        submenu: /** @type {const} */ ([['none', 'Do Nothing'], ['sleep', 'Sleep'], ['shutdown', 'Shut Down']]).map(([action, label]) => ({
-          label,
+        submenu: /** @type {const} */ ([['none', 'menu.actions.finishDoNothing'], ['sleep', 'menu.actions.finishSleep'], ['shutdown', 'menu.actions.finishShutDown']]).map(([action, labelKey]) => ({
+          label: t(labelKey),
           type: /** @type {const} */ ('radio'),
           checked: state.finishAction === action,
           click: () => actions.setFinishAction(action),
@@ -285,7 +330,7 @@ function actionsMenu(state, actions) {
       },
       { type: 'separator' },
       {
-        label: state.markedCount > 0 ? `Delete Marked Videos (${state.markedCount})...` : 'Delete Marked Videos...',
+        label: state.markedCount > 0 ? t('menu.actions.deleteMarkedCount', { count: state.markedCount }) : t('menu.actions.deleteMarked'),
         accelerator: 'CmdOrCtrl+Backspace',
         enabled: state.markedCount > 0 && state.canDeleteMarked,
         click: () => send('delete-all'),
@@ -294,45 +339,45 @@ function actionsMenu(state, actions) {
   };
 }
 
-/** @param {MenuState} state @param {MenuActions} actions @returns {Electron.MenuItemConstructorOptions} */
-function viewMenu(state, actions) {
+/** @param {MenuState} state @param {MenuActions} actions @param {(key: string, params?: Record<string, string | number>) => string} t @returns {Electron.MenuItemConstructorOptions} */
+function viewMenu(state, actions, t) {
   const { send } = actions;
   return {
-    label: 'View',
+    label: t('menu.view'),
     submenu: [
-      { label: 'Command Palette...', accelerator: 'CmdOrCtrl+K', click: () => send('open-command-palette') },
-      { label: 'Go to Folder...', accelerator: 'CmdOrCtrl+G', enabled: state.hasSession, click: () => send('go-to-folder') },
+      { label: t('menu.view.commandPalette'), accelerator: 'CmdOrCtrl+K', click: () => send('open-command-palette') },
+      { label: t('menu.view.goToFolder'), accelerator: 'CmdOrCtrl+G', enabled: state.hasSession, click: () => send('go-to-folder') },
       { type: 'separator' },
       {
-        label: 'Sort By',
+        label: t('menu.view.sortBy'),
         enabled: state.hasSession,
         submenu: [
           ...state.sortOptions.map((field) => ({
-            label: SORT_LABELS[/** @type {keyof typeof SORT_LABELS} */ (field)],
+            label: t(`menu.sort.${field}`),
             type: /** @type {const} */ ('radio'),
             checked: state.sortBy === field,
             click: () => send(`sort:${field}`),
           })),
           { type: 'separator' },
-          { label: 'Ascending', type: 'radio', checked: state.sortOrder === 'asc', click: () => send('sort-order:asc') },
-          { label: 'Descending', type: 'radio', checked: state.sortOrder === 'desc', click: () => send('sort-order:desc') },
+          { label: t('menu.view.sortAscending'), type: 'radio', checked: state.sortOrder === 'asc', click: () => send('sort-order:asc') },
+          { label: t('menu.view.sortDescending'), type: 'radio', checked: state.sortOrder === 'desc', click: () => send('sort-order:desc') },
         ],
       },
       {
-        label: 'Group by Folder',
+        label: t('menu.view.groupByFolder'),
         type: 'checkbox',
         checked: state.groupByFolder,
         enabled: state.hasSession,
         click: () => send('toggle-group-by-folder'),
       },
-      { label: 'Clear All Filters', enabled: state.filtersActive, click: () => send('clear-filters') },
+      { label: t('menu.view.clearAllFilters'), enabled: state.filtersActive, click: () => send('clear-filters') },
       { type: 'separator' },
-      { label: 'Larger Cards', accelerator: 'CmdOrCtrl+Plus', enabled: state.hasSession, click: () => send('zoom-in') },
-      { label: 'Larger Cards', accelerator: 'CmdOrCtrl+=', visible: false, enabled: state.hasSession, click: () => send('zoom-in') },
-      { label: 'Smaller Cards', accelerator: 'CmdOrCtrl+-', enabled: state.hasSession, click: () => send('zoom-out') },
+      { label: t('menu.view.largerCards'), accelerator: 'CmdOrCtrl+Plus', enabled: state.hasSession, click: () => send('zoom-in') },
+      { label: t('menu.view.largerCards'), accelerator: 'CmdOrCtrl+=', visible: false, enabled: state.hasSession, click: () => send('zoom-in') },
+      { label: t('menu.view.smallerCards'), accelerator: 'CmdOrCtrl+-', enabled: state.hasSession, click: () => send('zoom-out') },
       { type: 'separator' },
       {
-        label: 'Privacy Screen',
+        label: t('menu.view.privacyScreen'),
         type: 'checkbox',
         checked: state.isPrivate,
         // Shift+Esc is handled by the renderer, which also works while the privacy screen is up.
@@ -341,13 +386,13 @@ function viewMenu(state, actions) {
         click: () => send('toggle-privacy'),
       },
       ...(state.muteAvailable ? [{
-        label: 'Mute In-App Playback',
+        label: t('menu.view.muteInAppPlayback'),
         type: /** @type {const} */ ('checkbox'),
         checked: state.muted,
         click: () => send('toggle-mute'),
       }] : []),
-      { label: 'Toggle Dark / Light Theme', click: () => send('toggle-theme') },
-      { role: 'togglefullscreen', label: 'Full Screen' },
+      { label: t('menu.view.toggleTheme'), click: () => send('toggle-theme') },
+      { role: 'togglefullscreen', label: t('menu.view.fullScreen') },
       // Reloading drops the open session and review position, so it is a development tool only.
       ...(state.isDev ? /** @type {Electron.MenuItemConstructorOptions[]} */ ([
         { type: 'separator' },
@@ -358,22 +403,22 @@ function viewMenu(state, actions) {
   };
 }
 
-/** @param {MenuState} state @param {MenuActions} actions @returns {Electron.MenuItemConstructorOptions} */
-function videoMenu(state, actions) {
+/** @param {MenuState} state @param {MenuActions} actions @param {(key: string, params?: Record<string, string | number>) => string} t @returns {Electron.MenuItemConstructorOptions} */
+function videoMenu(state, actions, t) {
   const { send } = actions;
   return {
-    label: 'Video',
+    label: t('menu.video'),
     submenu: [
-      { label: 'Play Externally', accelerator: 'CmdOrCtrl+P', enabled: state.activeVideoCount === 1, click: () => send('play-external') },
-      { label: `Reveal in ${fileManagerName(state.platform)}`, accelerator: 'CmdOrCtrl+E', enabled: state.activeVideoCount === 1, click: () => send('reveal-video') },
+      { label: t('menu.video.playExternally'), accelerator: 'CmdOrCtrl+P', enabled: state.activeVideoCount === 1, click: () => send('play-external') },
+      { label: t('menu.video.revealIn', { app: fileManagerName(state.platform, t) }), accelerator: 'CmdOrCtrl+E', enabled: state.activeVideoCount === 1, click: () => send('reveal-video') },
       {
-        label: state.activeVideoCount > 1 ? `Copy Paths (${state.activeVideoCount})` : 'Copy Path',
+        label: state.activeVideoCount > 1 ? t('menu.video.copyPathsCount', { count: state.activeVideoCount }) : t('menu.video.copyPath'),
         enabled: state.activeVideoCount > 0,
         click: () => send('copy-path'),
       },
       { type: 'separator' },
       {
-        label: state.activeVideoCount > 1 ? `Regenerate Thumbnails and Metadata (${state.activeVideoCount})` : 'Regenerate Thumbnails and Metadata',
+        label: state.activeVideoCount > 1 ? t('menu.video.regenerateThumbnailsCount', { count: state.activeVideoCount }) : t('menu.video.regenerateThumbnails'),
         enabled: state.activeVideoCount > 0 && state.canRegenerateThumbnails,
         click: () => send('regenerate-thumbnails'),
       },
@@ -381,30 +426,30 @@ function videoMenu(state, actions) {
   };
 }
 
-/** @param {MenuState} state @param {MenuActions} actions @returns {Electron.MenuItemConstructorOptions} */
-function helpMenu(state, actions) {
+/** @param {MenuState} state @param {MenuActions} actions @param {(key: string, params?: Record<string, string | number>) => string} t @returns {Electron.MenuItemConstructorOptions} */
+function helpMenu(state, actions, t) {
   const { send } = actions;
   return {
-    label: 'Help',
+    label: t('menu.help'),
     submenu: [
-      { label: 'Documentation', accelerator: 'F1', click: () => send('open-documentation') },
-      { label: 'Online Help', click: actions.openHelpWebsite },
-      { label: 'Keyboard Shortcuts', click: () => send('show-shortcuts') },
+      { label: t('menu.help.documentation'), accelerator: 'F1', click: () => send('open-documentation') },
+      { label: t('menu.help.onlineHelp'), click: actions.openHelpWebsite },
+      { label: t('menu.help.keyboardShortcuts'), click: () => send('show-shortcuts') },
       { type: 'separator' },
-      { label: "What's New", click: () => send('show-whats-new') },
-      { label: 'Release Notes', click: actions.openReleaseNotes },
-      { label: 'Report a Problem...', click: actions.reportProblem },
-      { label: 'Open Log Folder', click: actions.openLogFolder },
+      { label: t('menu.help.whatsNew'), click: () => send('show-whats-new') },
+      { label: t('menu.help.releaseNotes'), click: actions.openReleaseNotes },
+      { label: t('menu.help.reportProblem'), click: actions.reportProblem },
+      { label: t('menu.help.openLogFolder'), click: actions.openLogFolder },
       { type: 'separator' },
-      ...(state.updatesEnabled ? [{ label: 'Check for Updates...', click: () => send('check-updates') }] : []),
+      ...(state.updatesEnabled ? [{ label: t('menu.help.checkForUpdates'), click: () => send('check-updates') }] : []),
       {
-        label: 'Support VideoCull',
+        label: t('menu.help.support'),
         submenu: [
-          { label: 'GitHub Sponsors', click: actions.openSponsors },
-          { label: 'PayPal', click: actions.openPayPal },
+          { label: t('menu.help.githubSponsors'), click: actions.openSponsors },
+          { label: t('menu.help.paypal'), click: actions.openPayPal },
         ],
       },
-      { label: 'About VideoCull', click: () => send('open-about') },
+      { label: t('menu.about'), click: () => send('open-about') },
     ],
   };
 }
@@ -432,12 +477,13 @@ function revealFolderItem(state, send, label) {
  * With several loaded folders, a submenu lists them to unload one; a single folder is closed with
  * Close Session instead.
  * @param {MenuState} state @param {(action: string) => void} send
+ * @param {(key: string, params?: Record<string, string | number>) => string} t
  * @returns {Electron.MenuItemConstructorOptions}
  */
-function removeFromSessionItem(state, send) {
-  if (state.folders.length < 2) return { label: 'Remove from Session', enabled: false };
+function removeFromSessionItem(state, send, t) {
+  if (state.folders.length < 2) return { label: t('menu.file.removeFromSession'), enabled: false };
   return {
-    label: 'Remove from Session',
+    label: t('menu.file.removeFromSession'),
     submenu: state.folders.map((folder) => ({
       id: `File > Remove from Session > ${folder}`,
       label: escapeMenuLabel(folder),
@@ -446,10 +492,10 @@ function removeFromSessionItem(state, send) {
   };
 }
 
-/** @param {MenuState} state @param {(action: string) => void} send @returns {Electron.MenuItemConstructorOptions} */
-function openRecentItem(state, send) {
+/** @param {MenuState} state @param {(action: string) => void} send @param {(key: string, params?: Record<string, string | number>) => string} t @returns {Electron.MenuItemConstructorOptions} */
+function openRecentItem(state, send, t) {
   return {
-    label: 'Open Recent',
+    label: t('menu.file.openRecent'),
     enabled: state.recentSessions.length > 0,
     submenu: state.recentSessions.length > 0
       ? state.recentSessions.map(({ folders, label }) => {
@@ -463,7 +509,7 @@ function openRecentItem(state, send) {
           click: () => send(`open-recent:${key}`),
         };
       })
-      : [{ label: 'No recent folders', enabled: false }],
+      : [{ label: t('menu.file.noRecentFolders'), enabled: false }],
   };
 }
 
@@ -514,14 +560,14 @@ function listCommands(items, parents = [], ancestorsEnabled = true) {
 }
 
 /** Only the privacy screen itself, full screen and Exit stay usable behind the privacy screen. */
-function disableForPrivacy(/** @type {Electron.MenuItemConstructorOptions} */ item) {
+function disableForPrivacy(/** @type {Electron.MenuItemConstructorOptions} */ item, /** @type {(key: string) => string} */ t) {
   /** @type {Electron.MenuItemConstructorOptions} */
   const copy = { ...item };
   if (Array.isArray(item.submenu)) {
-    copy.submenu = item.submenu.map(disableForPrivacy);
+    copy.submenu = item.submenu.map((entry) => disableForPrivacy(entry, t));
     return copy;
   }
-  const stays = item.type === 'separator' || item.label === 'Privacy Screen' || item.role === 'quit' || item.role === 'togglefullscreen';
+  const stays = item.type === 'separator' || item.label === t('menu.view.privacyScreen') || item.role === 'quit' || item.role === 'togglefullscreen';
   if (!stays) copy.enabled = false;
   return copy;
 }
@@ -531,4 +577,4 @@ function escapeMenuLabel(/** @type {string} */ label) {
   return label.replace(/&/g, '&&');
 }
 
-module.exports = { SORT_LABELS, buildMenuTemplate, listCommands, normalizeRendererMenuState, EMPTY_RENDERER_MENU_STATE };
+module.exports = { SORT_LABELS, SORT_LABELS_BY_LOCALE, buildMenuTemplate, listCommands, normalizeRendererMenuState, EMPTY_RENDERER_MENU_STATE };

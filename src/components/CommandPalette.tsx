@@ -5,11 +5,12 @@ import type { AppCommand, Video } from '../types';
 import { runAppCommand } from '../appCommands';
 import { getFolderLabel, isFolderShownByFilter, isModKeyDown, modKeyName } from '../utils';
 import { listGridFolders, type FolderEntry } from './locationMenus';
+import { formatNumber, t, useI18n, useT, type MessageKey } from '../i18n';
 import './CommandPalette.css';
 
 type Source = 'commands' | 'folders' | 'videos';
 const PREFIXES: Record<string, Source> = { '>': 'commands', '/': 'folders', '@': 'videos' };
-const SECTION_TITLES: Record<Source, string> = { commands: 'Commands', folders: 'Folders', videos: 'Videos' };
+const SECTION_TITLE_KEYS: Record<Source, MessageKey> = { commands: 'palette.sectionCommands', folders: 'palette.sectionFolders', videos: 'palette.sectionVideos' };
 /** Without a prefix every source shows only its best few. */
 const SECTION_LIMIT = 5;
 const VIDEO_LIMIT = 100;
@@ -103,7 +104,7 @@ function useCommands(): AppCommand[] {
       if (!cancelled) setCommands(list);
     }, (err) => {
       console.warn('[app] Failed to load the command list:', err);
-      useStore.getState().pushToast({ title: 'Commands unavailable', detail: 'The command list could not be loaded.', kind: 'error', dedupeKey: 'command-list-failed' });
+      useStore.getState().pushToast({ title: t('palette.commandsUnavailable'), detail: t('palette.commandsUnavailableDetail'), kind: 'error', dedupeKey: 'command-list-failed' });
     });
     return () => {
       cancelled = true;
@@ -129,13 +130,13 @@ function buildRows(query: string, { commands, folders, videos, directories }: Pa
     for (const command of found.slice(0, limit(Infinity))) {
       result.push({
         key: `command:${command.id}`,
-        section: SECTION_TITLES.commands,
+        section: t(SECTION_TITLE_KEYS.commands),
         label: command.path[command.path.length - 1],
         parent: command.path.slice(0, -1).join(' › '),
         detail: command.accelerator ? formatAccelerator(command.accelerator) : undefined,
         checked: command.checked === true,
         disabled: !command.enabled,
-        hint: 'Enter to run',
+        hint: t('palette.hintRunCommand'),
         run: () => {
           // Close first: many commands open a dialog of their own.
           onClose();
@@ -149,14 +150,14 @@ function buildRows(query: string, { commands, folders, videos, directories }: Pa
       const parts = splitLabel(folder.label);
       result.push({
         key: `folder:${folder.path}`,
-        section: SECTION_TITLES.folders,
+        section: t(SECTION_TITLE_KEYS.folders),
         label: parts[parts.length - 1],
         parent: parts.slice(0, -1).join(' › '),
         detail: folder.toReview > 0
-          ? `${folder.toReview.toLocaleString()} to review`
-          : `${folder.count.toLocaleString()} ${folder.count === 1 ? 'video' : 'videos'}`,
+          ? t('palette.folderToReview', { count: formatNumber(folder.toReview) })
+          : t(folder.count === 1 ? 'palette.folderVideoCountOne' : 'palette.folderVideoCountOther', { count: formatNumber(folder.count) }),
         muted: folder.toReview === 0,
-        hint: 'Enter to go to the folder · Shift+Enter to filter to it',
+        hint: t('palette.hintGoToFolder'),
         run: ({ shift }) => {
           onClose();
           leaveToGrid();
@@ -172,10 +173,10 @@ function buildRows(query: string, { commands, folders, videos, directories }: Pa
     for (const video of findVideos(videos, words, limit(VIDEO_LIMIT))) {
       result.push({
         key: `video:${video.id}`,
-        section: SECTION_TITLES.videos,
+        section: t(SECTION_TITLE_KEYS.videos),
         label: video.filename,
         parent: splitLabel(getFolderLabel(video, directories)).join(' › '),
-        hint: `Enter to select it in the grid · ${modKeyName()}+Enter to review it`,
+        hint: t('palette.hintSelectVideo', { mod: modKeyName() }),
         run: ({ ctrl }) => {
           onClose();
           const state = useStore.getState();
@@ -193,8 +194,8 @@ function buildRows(query: string, { commands, folders, videos, directories }: Pa
       result.push({
         key: 'search',
         section: '',
-        label: `Search videos for “${text}”`,
-        hint: 'Enter to search the grid',
+        label: t('palette.searchVideosFor', { text }),
+        hint: t('palette.hintSearchGrid'),
         run: () => {
           onClose();
           leaveToGrid();
@@ -208,6 +209,8 @@ function buildRows(query: string, { commands, folders, videos, directories }: Pa
 
 /** Find and run any menu command, go to a folder or find a video (Ctrl+K; Ctrl+G starts with `/`). */
 export default function CommandPalette({ onClose, initialQuery = '' }: { onClose: () => void; initialQuery?: string }) {
+  const t = useT();
+  const locale = useI18n((state) => state.locale);
   const [query, setQuery] = useState(initialQuery);
   const [activeIndex, setActiveIndex] = useState(0);
   const listRef = useRef<HTMLUListElement>(null);
@@ -224,7 +227,8 @@ export default function CommandPalette({ onClose, initialQuery = '' }: { onClose
 
   const rows = useMemo(
     () => buildRows(query, { commands, folders, videos, directories }, onClose),
-    [commands, directories, folders, onClose, query, videos],
+    // `locale` is a dependency so the row labels rebuild in the new language.
+    [commands, directories, folders, locale, onClose, query, videos],
   );
 
   const safeIndex = Math.min(activeIndex, Math.max(0, rows.length - 1));
@@ -257,13 +261,13 @@ export default function CommandPalette({ onClose, initialQuery = '' }: { onClose
 
   return (
     <div className="command-palette-backdrop" onMouseDown={onClose}>
-      <div className="command-palette" role="dialog" aria-label="Quick open" onMouseDown={(event) => event.stopPropagation()}>
+      <div className="command-palette" role="dialog" aria-label={t('palette.quickOpen')} onMouseDown={(event) => event.stopPropagation()}>
         <div className="command-palette-search">
           <Search size={15} />
           <input
             autoFocus
             value={query}
-            placeholder="Search commands, folders and videos"
+            placeholder={t('palette.searchPlaceholder')}
             role="combobox"
             aria-expanded="true"
             aria-controls="command-palette-results"
@@ -276,7 +280,7 @@ export default function CommandPalette({ onClose, initialQuery = '' }: { onClose
           />
         </div>
         <ul className="command-palette-results" id="command-palette-results" role="listbox" ref={listRef}>
-          {rows.length === 0 && <li className="command-palette-empty">No matches</li>}
+          {rows.length === 0 && <li className="command-palette-empty">{t('palette.noMatches')}</li>}
           {rows.map((row, index) => (
             <li key={row.key} role="presentation">
               {row.section && row.section !== rows[index - 1]?.section && (
@@ -303,7 +307,7 @@ export default function CommandPalette({ onClose, initialQuery = '' }: { onClose
           ))}
         </ul>
         <div className="command-palette-footer">
-          {(query.trim() && activeRow?.hint) || 'Type > for commands, / for folders, @ for videos'}
+          {(query.trim() && activeRow?.hint) || t('palette.footerHint')}
         </div>
       </div>
     </div>

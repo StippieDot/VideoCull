@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { LegacyInstallStatus } from '../types';
+import { useT } from '../i18n';
 import './StoreTransition.css';
 
 export default function StoreTransition() {
+  const t = useT();
   const [legacy, setLegacy] = useState<LegacyInstallStatus | null>(null);
 
   const refreshLegacy = useCallback(() => {
@@ -24,20 +26,20 @@ export default function StoreTransition() {
 
   const messages = {
     older: {
-      title: 'An older direct VideoCull installation was detected.',
-      detail: 'Update your direct VideoCull installation before switching between editions.',
+      title: t('app.legacyOlderTitle'),
+      detail: t('app.legacyOlderDetail'),
     },
     same: {
-      title: 'Both VideoCull editions are installed.',
-      detail: `After confirming the Store edition works, we recommend removing ${legacy.displayName || 'the direct installation'}.`,
+      title: t('app.legacySameTitle'),
+      detail: t('app.legacySameDetail', { name: legacy.displayName || t('app.legacyDirectInstallation') }),
     },
     newer: {
-      title: 'A newer direct VideoCull installation was detected.',
-      detail: 'Update the Microsoft Store edition before switching between editions.',
+      title: t('app.legacyNewerTitle'),
+      detail: t('app.legacyNewerDetail'),
     },
     unknown: {
-      title: 'The direct VideoCull installation version could not be verified.',
-      detail: 'Update both VideoCull editions before switching between them.',
+      title: t('app.legacyUnknownTitle'),
+      detail: t('app.legacyUnknownDetail'),
     },
   } as const;
   const message = messages[legacy.versionRelation || 'unknown'];
@@ -49,8 +51,8 @@ export default function StoreTransition() {
         {message.detail}
       </span>
       <div>
-        <button onClick={() => void window.electronAPI?.uninstallLegacyInstall?.()}>Open uninstaller</button>
-        <button onClick={() => void dismissLegacy()}>Not now</button>
+        <button onClick={() => void window.electronAPI?.uninstallLegacyInstall?.()}>{t('app.openUninstaller')}</button>
+        <button onClick={() => void dismissLegacy()}>{t('app.notNow')}</button>
       </div>
     </aside>
   );

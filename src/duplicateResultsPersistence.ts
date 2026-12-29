@@ -1,4 +1,5 @@
 import { rebuildDuplicateGroups, summariseDuplicateGroup } from './duplicateGroupRebuild';
+import { t } from './i18n';
 import type { DuplicateGroup, DuplicateVerificationStats, PartialClip, StoredDuplicateResults, Video } from './types';
 
 /** Where the duplicate groups on screen came from: a run, or results stored by an earlier one. */
@@ -17,7 +18,7 @@ export interface DuplicateRunInfo {
 
 /** "3 near misses not yet checked". */
 export function describeUncheckedNearMisses(count: number): string {
-  return `${count} near ${count === 1 ? 'miss' : 'misses'} not yet checked`;
+  return t(count === 1 ? 'queue.nearMissesUncheckedOne' : 'queue.nearMissesUncheckedOther', { count });
 }
 
 export function describeDuplicateRun(

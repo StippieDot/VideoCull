@@ -13,6 +13,7 @@ import {
 } from '../docs/documentation';
 import type { SettingsTab } from './SettingsModal';
 import './Dialog.css';
+import { useT } from '../i18n';
 import './DocumentationModal.css';
 
 type DocumentationModalProps = {
@@ -103,6 +104,7 @@ export default function DocumentationModal({
   onOpenSettings,
   onOpenShortcutsHelp,
 }: DocumentationModalProps) {
+  const t = useT();
   const settings = useStore((state) => state.settings);
   const [activePageId, setActivePageId] = useState(DOCUMENTATION_PAGES[0]?.id ?? '');
   const [query, setQuery] = useState('');
@@ -308,7 +310,7 @@ export default function DocumentationModal({
           <div key={key} className="documentation-mdx-table-wrap">
             <table className="documentation-mdx-table">
               <thead>
-                <tr><th>Shortcut</th><th>Action</th></tr>
+                <tr><th>{t('dialogs.docsShortcutColumn')}</th><th>{t('dialogs.docsActionColumn')}</th></tr>
               </thead>
               <tbody>
                 {configurable.map((shortcut) => (
@@ -316,7 +318,7 @@ export default function DocumentationModal({
                     <td><code>{formatKeybind((settings[shortcut.id] ?? DEFAULT_KEYBINDS[shortcut.id]) as Keybind)}</code></td>
                     <td>
                       {describeShortcut(shortcut.description, settings.seekStepSecs)}
-                      {shortcut.context === 'playing' ? ' (playing)' : shortcut.context === 'not-playing' ? ' (not playing)' : ''}
+                      {shortcut.context === 'playing' ? t('dialogs.docsPlayingSuffix') : shortcut.context === 'not-playing' ? t('dialogs.docsNotPlayingSuffix') : ''}
                     </td>
                   </tr>
                 ))}
@@ -432,7 +434,7 @@ export default function DocumentationModal({
       >
         <div className="dialog-header documentation-header">
           <div className="documentation-header-copy">
-            <h2 id="documentation-modal-title">Help</h2>
+            <h2 id="documentation-modal-title">{t('dialogs.docsHelp')}</h2>
           </div>
           <label className="documentation-search">
             <Search size={15} />
@@ -441,12 +443,12 @@ export default function DocumentationModal({
               type="search"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="Search documentation"
-              aria-label="Search documentation"
+              placeholder={t('dialogs.docsSearch')}
+              aria-label={t('dialogs.docsSearch')}
             />
           </label>
           <label className="documentation-mobile-picker">
-            <span>Page</span>
+            <span>{t('dialogs.docsPage')}</span>
             <select value={activePage.id} onChange={(event) => setActivePageId(event.target.value)}>
               {visiblePages.map((page) => (
                 <option key={page.id} value={page.id}>{page.navigationTitle}</option>
@@ -458,8 +460,8 @@ export default function DocumentationModal({
               type="button"
               className="dialog-close-btn"
               onClick={onClose}
-              aria-label="Close documentation"
-              title="Close documentation"
+              aria-label={t('dialogs.docsClose')}
+              title={t('dialogs.docsClose')}
             >
               <X size={20} />
             </button>
@@ -467,7 +469,7 @@ export default function DocumentationModal({
         </div>
 
         <div className="documentation-body">
-          <nav className="documentation-nav" aria-label="Documentation pages">
+          <nav className="documentation-nav" aria-label={t('dialogs.docsPagesNav')}>
             {visiblePages.map((page, index) => (
               <Fragment key={page.id}>
                 {(index === 0 || visiblePages[index - 1]?.group !== page.group) && (
@@ -506,7 +508,7 @@ export default function DocumentationModal({
                   className="documentation-action-btn documentation-link-btn"
                   onClick={openExternal}
                 >
-                  Open web docs
+                  {t('dialogs.docsOpenWeb')}
                   <ExternalLink size={14} />
                 </button>
               </div>
@@ -514,7 +516,7 @@ export default function DocumentationModal({
 
             {sections.length >= 2 && (
               <label className="documentation-section-picker">
-                <span>Jump to section</span>
+                <span>{t('dialogs.docsJumpToSection')}</span>
                 <select
                   value={currentSectionId ?? ''}
                   onChange={(event) => jumpToSection(event.target.value)}
@@ -532,8 +534,8 @@ export default function DocumentationModal({
           </article>
 
           {sections.length >= 2 && (
-            <nav className="documentation-toc" aria-label="On this page">
-              <div className="documentation-nav-group-label">On this page</div>
+            <nav className="documentation-toc" aria-label={t('dialogs.docsOnThisPage')}>
+              <div className="documentation-nav-group-label">{t('dialogs.docsOnThisPage')}</div>
               {sections.map((section) => (
                 <button
                   key={section.id}

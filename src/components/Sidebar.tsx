@@ -27,6 +27,7 @@ import {
   Heart, Star, AlertTriangle, Volume2, VolumeX, CopyCheck, Grid3X3, List, CircleHelp, Moon, Sun, History, FolderPlus, FolderMinus,
   Search, SlidersHorizontal, ListChecks, PanelLeftClose, PanelLeftOpen, Library, Scissors, Layers, Clock, Check, Tag
 } from 'lucide-react';
+import { currentLocale, formatNumber, t as translate, useI18n, useT, type MessageKey } from '../i18n';
 import './Sidebar.css';
 
 interface SidebarProps {
@@ -106,11 +107,11 @@ function formatSliderSize(bytes: number): string {
 }
 
 /** The partial clip kinds, named as the cards' badges name them. */
-const PARTIAL_KIND_PILLS: { kind: PartialClipKind; label: string; title: string }[] = [
-  { kind: 'sameVideo', label: 'Same video', title: 'Show only copies of one video over its whole length' },
-  { kind: 'excerpt', label: 'Fully inside', title: 'Show only videos whose footage is all in a longer video' },
-  { kind: 'contains', label: 'Shares', title: 'Show only videos that share a stretch and each have footage of their own' },
-  { kind: 'sameSound', label: 'Same sound', title: 'Show only videos whose sound matches but whose pictures differ or could not be compared' },
+const PARTIAL_KIND_PILLS: { kind: PartialClipKind; labelKey: MessageKey; titleKey: MessageKey }[] = [
+  { kind: 'sameVideo', labelKey: 'sidebar.partialKindSameVideo', titleKey: 'sidebar.partialKindSameVideoTitle' },
+  { kind: 'excerpt', labelKey: 'sidebar.partialKindFullyInside', titleKey: 'sidebar.partialKindFullyInsideTitle' },
+  { kind: 'contains', labelKey: 'sidebar.partialKindShares', titleKey: 'sidebar.partialKindSharesTitle' },
+  { kind: 'sameSound', labelKey: 'sidebar.partialKindSameSound', titleKey: 'sidebar.partialKindSameSoundTitle' },
 ];
 
 function SidebarDuplicateSection({
@@ -123,6 +124,8 @@ function SidebarDuplicateSection({
 }: Pick<SidebarProps, 'onFindDuplicates' | 'onSwitchDuplicateMethod' | 'onCheckNearMisses' | 'onFindPartialClips' | 'onOpenDuplicateSettings'> & {
   partialCards: ReturnType<typeof usePartialClipCards>;
 }) {
+  const t = useT();
+  const locale = useI18n((s) => s.locale);
   const partialClips = useStore((s) => s.partialClips);
   const partialClipsCommonSound = useStore((s) => s.partialClipsCommonSound);
   const partialClipsMode = useStore((s) => s.partialClipsMode);
@@ -168,20 +171,20 @@ function SidebarDuplicateSection({
       const clipVideoCount = new Set(partialShown.flatMap((card) => card.lanes.map((lane) => lane.video.id))).size;
       const free = partialShown.reduce((sum, card) => sum + card.freeBytes, 0);
       return [
-        { label: partialEntryCount === 1 ? 'Entry' : 'Entries', value: partialEntryCount.toLocaleString() },
-        { label: 'Videos', value: clipVideoCount.toLocaleString() },
+        { label: t(partialEntryCount === 1 ? 'sidebar.entryOne' : 'sidebar.entryOther'), value: formatNumber(partialEntryCount) },
+        { label: t('sidebar.videos'), value: formatNumber(clipVideoCount) },
         ...(suggestKeepers
-          ? [{ label: 'To free', value: formatSize(free), title: 'Space freed by deleting, in the entries shown, the copies and the videos that lie fully inside the longest video' }]
+          ? [{ label: t('sidebar.toFree'), value: formatSize(free), title: t('sidebar.toFreePartialTitle') }]
           : []),
       ];
     }
     const reclaim = reclaimableBytes(duplicateGroups, new Map(videos.map((video) => [video.id, video])));
     return [
-      { label: duplicateGroupCount === 1 ? 'Group' : 'Groups', value: duplicateGroupCount.toLocaleString() },
-      { label: 'Videos', value: duplicateCount.toLocaleString() },
-      { label: 'To free', value: formatSize(reclaim), title: 'Space freed by deleting every copy except each group\'s keeper' },
+      { label: t(duplicateGroupCount === 1 ? 'sidebar.groupOne' : 'sidebar.groupOther'), value: formatNumber(duplicateGroupCount) },
+      { label: t('sidebar.videos'), value: formatNumber(duplicateCount) },
+      { label: t('sidebar.toFree'), value: formatSize(reclaim), title: t('sidebar.toFreeGroupsTitle') },
     ];
-  }, [duplicateCount, duplicateGroupCount, duplicateGroups, partialClipsMode, partialEntryCount, partialShown, suggestKeepers, videos]);
+  }, [duplicateCount, duplicateGroupCount, duplicateGroups, locale, partialClipsMode, partialEntryCount, partialShown, suggestKeepers, t, videos]);
 
   if (statsTotal <= 0 || !duplicateGroupsMode) return null;
 
@@ -192,18 +195,18 @@ function SidebarDuplicateSection({
   const queuedNearMisses = queuedKeys.has('find-duplicates:near-misses');
   const queuedPartialClips = queuedKeys.has('find-partial-clips');
   const queuedOtherMethod = queuedKeys.has(`switch-duplicate-method:${otherMethod}`);
-  const partialClipsLabel = findingPartialClips ? 'Finding partial clips...' : queuedPartialClips ? 'Queued: Find Partial Clips' : 'Find Partial Clips';
+  const partialClipsLabel = findingPartialClips ? t('sidebar.findingPartialClips') : queuedPartialClips ? t('sidebar.queuedFindPartialClips') : t('sidebar.findPartialClips');
   const duplicateActionLabel = findingDuplicates
-    ? 'Finding duplicates...'
+    ? t('sidebar.findingDuplicates')
     : queuedDuplicates
-      ? 'Queued: Run Again'
-      : (duplicateRun || duplicateGroupCount > 0 ? 'Run Again' : 'Find Duplicates');
+      ? t('sidebar.queuedRunAgain')
+      : (duplicateRun || duplicateGroupCount > 0 ? t('sidebar.runAgain') : t('sidebar.findDuplicates'));
   const tooFewVideos = videoCount < 2;
   const duplicateDisabled = tooFewVideos || findingDuplicates;
   const partialClipsDisabled = tooFewVideos || findingPartialClips;
   const duplicateDisabledTitle = tooFewVideos
-    ? 'Duplicate detection needs at least two videos'
-    : 'Find mostly identical whole-video duplicates';
+    ? t('sidebar.needsTwoVideos')
+    : t('sidebar.findWholeDuplicatesTitle');
   const duplicateListFiltersActive = duplicatePathFilter.trim() !== '' || (partialClipsMode
     ? partialClipSortBy !== 'sharedLength' || partialClipSortOrder !== 'desc'
       || (Object.keys(DEFAULT_PARTIAL_CLIP_KINDS) as PartialClipKind[]).some((kind) => partialClipKinds[kind] !== DEFAULT_PARTIAL_CLIP_KINDS[kind])
@@ -220,15 +223,15 @@ function SidebarDuplicateSection({
     return (
       <section className="sidebar-section sidebar-duplicate-mode-section">
         <h3 className="sidebar-section-title">
-          <CopyCheck size={14} /> Duplicates
+          <CopyCheck size={14} /> {t('sidebar.duplicates')}
         </h3>
-        <p className="help-text">Duplicate detection is disabled.</p>
+        <p className="help-text">{t('sidebar.duplicateDetectionDisabled')}</p>
         <button className="btn btn-outline sidebar-wide-action" onClick={() => { setPartialClipsMode(false); setDuplicateGroupsMode(false); }}>
-          Back to Grid
+          {t('sidebar.backToGrid')}
         </button>
         <button className="btn btn-outline sidebar-wide-action" onClick={onOpenDuplicateSettings}>
           <Settings size={14} />
-          Duplicate Settings
+          {t('sidebar.duplicateSettings')}
         </button>
       </section>
     );
@@ -239,10 +242,10 @@ function SidebarDuplicateSection({
       <div className="duplicate-sidebar-title-row">
         <h3 className="sidebar-section-title">
           {partialClipsMode ? <Scissors size={14} /> : <CopyCheck size={14} />}
-          {partialClipsMode ? 'Partial clips' : 'Duplicates'}
+          {partialClipsMode ? t('sidebar.partialClips') : t('sidebar.duplicates')}
         </h3>
         {/* Sliders, not a gear: the footer's gear opens all preferences. */}
-        <button type="button" className="sidebar-icon-btn" onClick={onOpenDuplicateSettings} aria-label="Duplicate Settings" title="Duplicate Settings">
+        <button type="button" className="sidebar-icon-btn" onClick={onOpenDuplicateSettings} aria-label={t('sidebar.duplicateSettings')} title={t('sidebar.duplicateSettings')}>
           <SlidersHorizontal size={15} />
         </button>
       </div>
@@ -266,7 +269,7 @@ function SidebarDuplicateSection({
       </div>
 
       {!partialClipsMode && (
-      <div className="duplicate-sidebar-view-toggle" role="tablist" aria-label="Duplicate view mode">
+      <div className="duplicate-sidebar-view-toggle" role="tablist" aria-label={t('sidebar.duplicateViewMode')}>
         <button
           type="button"
           className={duplicateViewMode === 'rows' ? 'active' : ''}
@@ -274,7 +277,7 @@ function SidebarDuplicateSection({
           aria-pressed={duplicateViewMode === 'rows'}
         >
           <List size={14} />
-          Rows
+          {t('sidebar.rows')}
         </button>
         <button
           type="button"
@@ -283,21 +286,21 @@ function SidebarDuplicateSection({
           aria-pressed={duplicateViewMode === 'gallery'}
         >
           <Grid3X3 size={14} />
-          Gallery
+          {t('sidebar.gallery')}
         </button>
       </div>
       )}
 
       <div className="duplicate-sidebar-controls">
         <div className="duplicate-sidebar-heading-row">
-          <span className="sidebar-section-title">Filter and sort</span>
+          <span className="sidebar-section-title">{t('sidebar.filterAndSort')}</span>
           {duplicateListFiltersActive && (
             <button
               type="button"
               className="filter-reset-btn"
               onClick={clearDuplicateListFilters}
-              title="Reset duplicate filters"
-              aria-label="Reset duplicate filters"
+              title={t('sidebar.resetDuplicateFilters')}
+              aria-label={t('sidebar.resetDuplicateFilters')}
             >
               <X size={12} />
             </button>
@@ -308,25 +311,25 @@ function SidebarDuplicateSection({
           <Search size={13} aria-hidden="true" />
           <input
             type="text"
-            aria-label="Path contains"
+            aria-label={t('sidebar.pathContains')}
             value={duplicatePathFilter}
             onChange={(e) => setDuplicatePathFilter(e.target.value)}
-            placeholder="Filter by folder or filename"
+            placeholder={t('sidebar.filterByFolderOrFilename')}
           />
         </label>
 
         {partialClipsMode && (
-          <div className="filter-pills filter-pills-extra" role="group" aria-label="Show entries">
-            {PARTIAL_KIND_PILLS.map(({ kind, label, title }) => (
+          <div className="filter-pills filter-pills-extra" role="group" aria-label={t('sidebar.showEntries')}>
+            {PARTIAL_KIND_PILLS.map(({ kind, labelKey, titleKey }) => (
               <button
                 key={kind}
                 type="button"
                 className={`pill ${partialClipKinds[kind] ? 'pill-active' : ''}`}
                 aria-pressed={partialClipKinds[kind]}
                 onClick={() => togglePartialClipKind(kind)}
-                title={title}
+                title={t(titleKey)}
               >
-                <span className="pill-text">{label}</span>
+                <span className="pill-text">{t(labelKey)}</span>
                 {partialClipKinds[kind]
                   ? <X size={11} className="pill-clear-icon" />
                   : <span className="pill-count">{partialMatching.filter((card) => card.kinds.includes(kind)).length}</span>}
@@ -339,8 +342,8 @@ function SidebarDuplicateSection({
         {!partialClipsMode && (
           <label className="duplicate-sidebar-field">
             <span className="duplicate-sidebar-field-heading">
-              Minimum similarity
-              <strong>{duplicateMinSimilarity > 0 ? `${duplicateMinSimilarity}%` : 'Any'}</strong>
+              {t('sidebar.minimumSimilarity')}
+              <strong>{duplicateMinSimilarity > 0 ? `${duplicateMinSimilarity}%` : t('sidebar.any')}</strong>
             </span>
             <input
               type="range"
@@ -354,7 +357,7 @@ function SidebarDuplicateSection({
         )}
 
         <label className="duplicate-sidebar-field">
-          <span className="duplicate-sidebar-field-heading">Sort by</span>
+          <span className="duplicate-sidebar-field-heading">{t('sidebar.sortBy')}</span>
           <div className="sort-row">
             {partialClipsMode ? (
               <select
@@ -362,11 +365,11 @@ function SidebarDuplicateSection({
                 value={partialSortShown}
                 onChange={(e) => setPartialClipSortBy(e.target.value as PartialClipSortField)}
               >
-                <option value="sharedLength">Shared length</option>
-                <option value="similarity">Similarity</option>
-                <option value="videoCount">Videos in entry</option>
-                {suggestKeepers && <option value="spaceToFree">Space to free</option>}
-                <option value="totalSize">Total size</option>
+                <option value="sharedLength">{t('sidebar.sortSharedLength')}</option>
+                <option value="similarity">{t('sidebar.sortSimilarity')}</option>
+                <option value="videoCount">{t('sidebar.sortVideosInEntry')}</option>
+                {suggestKeepers && <option value="spaceToFree">{t('sidebar.sortSpaceToFree')}</option>}
+                <option value="totalSize">{t('sidebar.sortTotalSize')}</option>
               </select>
             ) : (
               <select
@@ -377,16 +380,16 @@ function SidebarDuplicateSection({
                   setDuplicateSortBy(e.target.value as DuplicateSortField);
                 }}
               >
-                <option value="similarity">Similarity</option>
-                <option value="groupSize">Group count</option>
-                <option value="totalSize">Total size</option>
+                <option value="similarity">{t('sidebar.sortSimilarity')}</option>
+                <option value="groupSize">{t('sidebar.sortGroupCount')}</option>
+                <option value="totalSize">{t('sidebar.sortTotalSize')}</option>
               </select>
             )}
             <button
               className="btn btn-icon"
               onClick={toggleSortOrder}
-              title={sortOrder === 'asc' ? 'Ascending' : 'Descending'}
-              aria-label={sortOrder === 'asc' ? 'Ascending' : 'Descending'}
+              title={t(sortOrder === 'asc' ? 'sidebar.ascending' : 'sidebar.descending')}
+              aria-label={t(sortOrder === 'asc' ? 'sidebar.ascending' : 'sidebar.descending')}
             >
               <ArrowUpDown size={14} style={{ transform: sortOrder === 'desc' ? 'scaleY(-1)' : 'none' }} />
             </button>
@@ -398,21 +401,22 @@ function SidebarDuplicateSection({
       {/* Skipped sound can hide a clip reused in many videos, so the list says it is not everything. */}
       {partialClipsMode && partialClipsCommonSound > 0 && (
         <p className="sidebar-duplicate-note">
-          Sound heard in more than {duplicateSettings.partialClipCommonLimit} videos, like intros and music, was skipped
-          in {partialClipsCommonSound.toLocaleString()} {partialClipsCommonSound === 1 ? 'video' : 'videos'}. Raise Common
-          sound limit in Duplicate Settings to include it.
+          {t(partialClipsCommonSound === 1 ? 'sidebar.commonSoundNoteOne' : 'sidebar.commonSoundNoteOther', {
+            limit: duplicateSettings.partialClipCommonLimit,
+            count: formatNumber(partialClipsCommonSound),
+          })}
         </p>
       )}
 
       <div className="duplicate-sidebar-actions">
-        <span className="sort-label">{partialClipsMode ? 'Audio scan' : 'Scan'}</span>
+        <span className="sort-label">{partialClipsMode ? t('sidebar.audioScan') : t('sidebar.scan')}</span>
         {partialClipsMode ? (
           partialClipsEnabled && (
             <button
               className="btn btn-primary sidebar-wide-action"
               onClick={onFindPartialClips}
               disabled={partialClipsDisabled}
-              title={tooFewVideos ? 'Duplicate detection needs at least two videos' : 'Reads the sound of every video once'}
+              title={tooFewVideos ? t('sidebar.needsTwoVideos') : t('sidebar.readsSoundTitle')}
             >
               <RefreshCw size={14} />
               {partialClipsLabel}
@@ -424,7 +428,7 @@ function SidebarDuplicateSection({
               className="btn btn-primary sidebar-wide-action"
               onClick={onFindDuplicates}
               disabled={duplicateDisabled}
-              title={tooFewVideos ? duplicateDisabledTitle : 'Run duplicate detection on this session'}
+              title={tooFewVideos ? duplicateDisabledTitle : t('sidebar.runDuplicateDetectionTitle')}
             >
               <RefreshCw size={14} />
               {duplicateActionLabel}
@@ -434,9 +438,9 @@ function SidebarDuplicateSection({
               className="btn btn-outline sidebar-wide-action"
               onClick={onSwitchDuplicateMethod}
               disabled={tooFewVideos}
-              title={`Switch the duplicate method to ${DUPLICATE_METHOD_NAMES[otherMethod]} and run again`}
+              title={t('sidebar.switchMethodTitle', { method: DUPLICATE_METHOD_NAMES[otherMethod] })}
             >
-              {queuedOtherMethod ? `Queued: ${DUPLICATE_METHOD_NAMES[otherMethod]}` : `Run Again with ${DUPLICATE_METHOD_NAMES[otherMethod]}`}
+              {queuedOtherMethod ? t('sidebar.queuedMethod', { method: DUPLICATE_METHOD_NAMES[otherMethod] }) : t('sidebar.runAgainWithMethod', { method: DUPLICATE_METHOD_NAMES[otherMethod] })}
             </button>
           </>
         )}
@@ -447,6 +451,7 @@ function SidebarDuplicateSection({
 
 /** While near misses of the last run are unchecked, the result is not complete; says so, with the action. */
 function UncheckedNearMisses({ run, disabled, queued, onCheck }: { run: DuplicateRunInfo | null; disabled: boolean; queued?: boolean; onCheck: () => void }) {
+  const t = useT();
   const verification = run?.verification;
   const unlisted = verification?.unlisted ?? 0;
   if (!verification || (verification.pending === 0 && unlisted === 0)) return null;
@@ -456,17 +461,17 @@ function UncheckedNearMisses({ run, disabled, queued, onCheck }: { run: Duplicat
         <>
           <p className="sidebar-duplicate-note">
             {describeUncheckedNearMisses(verification.pending)}
-            {verification.manyNearMisses ? '. Many videos in this library look alike, so checking them all takes a while' : ''}
+            {verification.manyNearMisses ? t('sidebar.manyNearMissesNote') : ''}
           </p>
           <button className="btn btn-outline sidebar-wide-action" onClick={onCheck} disabled={disabled}>
-            {queued ? 'Queued: Check remaining near misses' : 'Check remaining near misses'}
+            {queued ? t('sidebar.queuedCheckNearMisses') : t('sidebar.checkNearMisses')}
           </button>
         </>
       )}
       {/* No action: Check remaining reads the same list again, so it cannot reach these. */}
       {unlisted > 0 && (
         <p className="sidebar-duplicate-note">
-          {unlisted.toLocaleString()} weaker near {unlisted === 1 ? 'miss is' : 'misses are'} beyond what one run checks; a smaller near-miss range in Duplicate Settings leaves {unlisted === 1 ? 'it' : 'them'} out
+          {t(unlisted === 1 ? 'sidebar.unlistedNearMissesOne' : 'sidebar.unlistedNearMissesOther', { count: formatNumber(unlisted) })}
         </p>
       )}
     </>
@@ -475,10 +480,16 @@ function UncheckedNearMisses({ run, disabled, queued, onCheck }: { run: Duplicat
 
 /** "From 14 Nov 2026, 3 videos added since", for groups brought back from an earlier run. */
 function describeRestoredRun(run: DuplicateRunInfo, videoCount: number): string {
-  const date = new Date(run.createdAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
-  if (run.scope === 'filtered') return `From ${date}, covered ${run.videos.length} of ${videoCount} videos`;
-  if (run.addedSince > 0) return `From ${date}, ${run.addedSince} ${run.addedSince === 1 ? 'video' : 'videos'} added since`;
-  return `From ${date}`;
+  // Keep the system's own date format in English; only Japanese pins its locale.
+  const date = new Date(run.createdAt).toLocaleDateString(
+    currentLocale() === 'ja' ? 'ja-JP' : undefined,
+    { day: 'numeric', month: 'short', year: 'numeric' },
+  );
+  if (run.scope === 'filtered') return translate('sidebar.restoredRunFiltered', { date, covered: run.videos.length, total: videoCount });
+  if (run.addedSince > 0) {
+    return translate(run.addedSince === 1 ? 'sidebar.restoredRunAddedOne' : 'sidebar.restoredRunAddedOther', { date, count: run.addedSince });
+  }
+  return translate('sidebar.restoredRun', { date });
 }
 
 function SidebarFiltersSection({
@@ -490,6 +501,7 @@ function SidebarFiltersSection({
   onToggleFilters: () => void;
   onMarkShortVideos: () => void;
 }) {
+  const t = useT();
   const folderFilter = useStore((s) => s.folderFilter);
   const setFolderFilter = useStore((s) => s.setFolderFilter);
   const minSizeFilter = useStore((s) => s.minSizeFilter);
@@ -562,7 +574,7 @@ function SidebarFiltersSection({
   const visibleResolutionBuckets = RESOLUTION_BUCKETS.filter(
     (bucket) => sidebarAggregates.resolutionCounts[bucket.id] > 0 || resolutionFilter.includes(bucket.id),
   );
-  const filteredSummary = `${filteredVideoCount.toLocaleString()} / ${videoCount.toLocaleString()}`;
+  const filteredSummary = `${formatNumber(filteredVideoCount)} / ${formatNumber(videoCount)}`;
 
   const updateSizeRange = (nextMin: number, nextMax: number) => {
     const safeMin = clamp(Math.min(nextMin, nextMax), sizeRange.min, sizeRange.max);
@@ -583,7 +595,7 @@ function SidebarFiltersSection({
       <div className="sidebar-section-toggle-row">
         <button className="sidebar-section-toggle" onClick={onToggleFilters} aria-expanded={showFilters}>
           <span className="sidebar-section-title">
-            <Filter size={14} /> Filters
+            <Filter size={14} /> {t('sidebar.filters')}
           </span>
           {hasAnyFilter && (
             <span className="filter-header-meta">
@@ -596,8 +608,8 @@ function SidebarFiltersSection({
             type="button"
             className="filter-clear-all-btn"
             onClick={clearFilters}
-            title="Clear all filters and search"
-            aria-label="Clear all filters"
+            title={t('sidebar.clearAllFiltersSearchTitle')}
+            aria-label={t('sidebar.clearAllFilters')}
           >
             <X size={13} />
           </button>
@@ -606,8 +618,8 @@ function SidebarFiltersSection({
           type="button"
           className="filter-chevron-btn"
           onClick={onToggleFilters}
-          title={showFilters ? 'Collapse filters' : 'Expand filters'}
-          aria-label={showFilters ? 'Collapse filters' : 'Expand filters'}
+          title={t(showFilters ? 'sidebar.collapseFilters' : 'sidebar.expandFilters')}
+          aria-label={t(showFilters ? 'sidebar.collapseFilters' : 'sidebar.expandFilters')}
           aria-expanded={showFilters}
         >
           <ChevronDown size={14} className={showFilters ? 'chevron-open' : ''} />
@@ -621,11 +633,11 @@ function SidebarFiltersSection({
             type="button"
             className="pill pill-active filter-folder-chip"
             onClick={() => setFolderFilter(null)}
-            title={`${folderFilter.path}${folderFilter.includeSubfolders ? ' and its subfolders' : ' only'}. Select to clear.`}
-            aria-label={`Clear folder filter: ${folderFilter.path}`}
+            title={t(folderFilter.includeSubfolders ? 'sidebar.folderFilterTitleWithSubfolders' : 'sidebar.folderFilterTitleOnly', { path: folderFilter.path })}
+            aria-label={t('sidebar.clearFolderFilter', { path: folderFilter.path })}
           >
             <Folder size={12} />
-            <span className="pill-text">{formatRecentPath(folderFilter.path)}{folderFilter.includeSubfolders ? '' : ' (only)'}</span>
+            <span className="pill-text">{formatRecentPath(folderFilter.path)}{folderFilter.includeSubfolders ? '' : t('sidebar.onlySuffix')}</span>
             <X size={11} className="pill-clear-icon" />
           </button>
         </div>
@@ -641,9 +653,9 @@ function SidebarFiltersSection({
                   className={`pill ${favoritesFilter ? 'pill-active' : ''}`}
                   aria-pressed={favoritesFilter}
                   onClick={() => setFavoritesFilter(!favoritesFilter)}
-                  title={favoritesFilter ? 'Clear favorites filter' : 'Show only favorite videos'}
+                  title={t(favoritesFilter ? 'sidebar.clearFavoritesFilter' : 'sidebar.showOnlyFavorites')}
                 >
-                  <Heart size={12} /> Favorites
+                  <Heart size={12} /> {t('sidebar.favorites')}
                   {favoritesFilter && <X size={11} className="pill-clear-icon" />}
                 </button>
               )}
@@ -653,11 +665,11 @@ function SidebarFiltersSection({
                   className={`pill pill-delete ${incompatibleFilter ? 'pill-active' : ''}`}
                   aria-pressed={incompatibleFilter}
                   onClick={() => setIncompatibleFilter(!incompatibleFilter)}
-                  title={incompatibleFilter ? 'Clear incompatible filter' : 'Show only videos that need the external player'}
+                  title={t(incompatibleFilter ? 'sidebar.clearIncompatibleFilter' : 'sidebar.showOnlyIncompatible')}
                 >
                   <AlertTriangle size={12} />
-                  <span className="pill-text">Incompatible</span>
-                  {incompatibleFilter ? <X size={11} className="pill-clear-icon" /> : <span className="pill-count">{incompatibleCount.toLocaleString()}</span>}
+                  <span className="pill-text">{t('sidebar.incompatible')}</span>
+                  {incompatibleFilter ? <X size={11} className="pill-clear-icon" /> : <span className="pill-count">{formatNumber(incompatibleCount)}</span>}
                 </button>
               )}
               {duplicateCount > 0 && (
@@ -666,11 +678,11 @@ function SidebarFiltersSection({
                   className={`pill ${duplicateFilter ? 'pill-active' : ''}`}
                   aria-pressed={duplicateFilter}
                   onClick={() => setDuplicateFilter(!duplicateFilter)}
-                  title={duplicateFilter ? 'Clear duplicates filter' : 'Show only duplicate videos'}
+                  title={t(duplicateFilter ? 'sidebar.clearDuplicatesFilter' : 'sidebar.showOnlyDuplicates')}
                 >
                   <CopyCheck size={12} />
-                  <span className="pill-text">Duplicates</span>
-                  {duplicateFilter ? <X size={11} className="pill-clear-icon" /> : <span className="pill-count">{duplicateCount.toLocaleString()}</span>}
+                  <span className="pill-text">{t('sidebar.duplicates')}</span>
+                  {duplicateFilter ? <X size={11} className="pill-clear-icon" /> : <span className="pill-count">{formatNumber(duplicateCount)}</span>}
                 </button>
               )}
             </div>
@@ -678,14 +690,14 @@ function SidebarFiltersSection({
 
           <div className="filter-field filter-field-divided">
             <div className="filter-field-heading">
-              <span className="filter-input-label">File size</span>
+              <span className="filter-input-label">{t('sidebar.fileSize')}</span>
               {hasSizeFilter && (
                 <button
                   type="button"
                   className="filter-reset-btn"
                   onClick={() => setSizeFilterRange(0, null)}
-                  title="Reset file size filter"
-                  aria-label="Reset file size filter"
+                  title={t('sidebar.resetFileSizeFilter')}
+                  aria-label={t('sidebar.resetFileSizeFilter')}
                 >
                   <X size={12} />
                 </button>
@@ -700,22 +712,22 @@ function SidebarFiltersSection({
               snap={snapBytes}
               format={formatSliderSize}
               onChange={updateSizeRange}
-              lowLabel="Minimum file size"
-              highLabel="Maximum file size"
+              lowLabel={t('sidebar.minFileSize')}
+              highLabel={t('sidebar.maxFileSize')}
               disabled={!hasSizeRange}
             />
           </div>
 
           <div className="filter-field">
             <div className="filter-field-heading">
-              <span className="filter-input-label">Duration</span>
+              <span className="filter-input-label">{t('sidebar.duration')}</span>
               <span className="filter-field-actions">
                 <button
                   type="button"
                   className="filter-reset-btn"
                   onClick={onMarkShortVideos}
-                  title="Mark short videos for deletion…"
-                  aria-label="Mark short videos for deletion"
+                  title={t('sidebar.markShortVideosTitle')}
+                  aria-label={t('sidebar.markShortVideos')}
                 >
                   <ListChecks size={12} />
                 </button>
@@ -724,8 +736,8 @@ function SidebarFiltersSection({
                     type="button"
                     className="filter-reset-btn"
                     onClick={() => setDurationFilterRange(0, null)}
-                    title="Reset duration filter"
-                    aria-label="Reset duration filter"
+                    title={t('sidebar.resetDurationFilter')}
+                    aria-label={t('sidebar.resetDurationFilter')}
                   >
                     <X size={12} />
                   </button>
@@ -741,8 +753,8 @@ function SidebarFiltersSection({
               snap={snapSeconds}
               format={formatDurationInput}
               onChange={updateDurationRange}
-              lowLabel="Minimum duration"
-              highLabel="Maximum duration"
+              lowLabel={t('sidebar.minDuration')}
+              highLabel={t('sidebar.maxDuration')}
               disabled={!hasDurationRange}
             />
           </div>
@@ -750,20 +762,20 @@ function SidebarFiltersSection({
           {visibleResolutionBuckets.length > 0 && (
             <div className="filter-field">
               <div className="filter-field-heading">
-                <span className="filter-input-label">Resolution</span>
+                <span className="filter-input-label">{t('sidebar.resolution')}</span>
                 {resolutionFilter.length > 0 && (
                   <button
                     type="button"
                     className="filter-reset-btn"
                     onClick={() => setResolutionFilter([])}
-                    title="Reset resolution filter"
-                    aria-label="Reset resolution filter"
+                    title={t('sidebar.resetResolutionFilter')}
+                    aria-label={t('sidebar.resetResolutionFilter')}
                   >
                     <X size={12} />
                   </button>
                 )}
               </div>
-              <div className="filter-pills filter-pills-extra" role="group" aria-label="Resolution filter">
+              <div className="filter-pills filter-pills-extra" role="group" aria-label={t('sidebar.resolutionFilter')}>
                 {visibleResolutionBuckets.map((bucket) => {
                   const isActive = resolutionFilter.includes(bucket.id);
                   const count = sidebarAggregates.resolutionCounts[bucket.id];
@@ -774,10 +786,10 @@ function SidebarFiltersSection({
                       className={`pill ${isActive ? 'pill-active' : ''}`}
                       aria-pressed={isActive}
                       onClick={() => toggleResolutionFilter(bucket.id)}
-                      title={isActive ? `Clear ${bucket.label} filter` : `Show ${bucket.label} videos`}
+                      title={t(isActive ? 'sidebar.clearBucketFilter' : 'sidebar.showBucketVideos', { label: bucket.label })}
                     >
                       <span className="pill-text">{bucket.label}</span>
-                      {isActive ? <X size={11} className="pill-clear-icon" /> : <span className="pill-count">{count.toLocaleString()}</span>}
+                      {isActive ? <X size={11} className="pill-clear-icon" /> : <span className="pill-count">{formatNumber(count)}</span>}
                     </button>
                   );
                 })}
@@ -788,17 +800,17 @@ function SidebarFiltersSection({
           {features.ratings && (
             <div className="filter-field filter-field-inline">
               <span className="filter-input-label">
-                <Star size={11} /> Rating
+                <Star size={11} /> {t('sidebar.rating')}
               </span>
-              <div className={`filter-star-row ${minRatingFilter > 0 ? 'has-rating' : ''}`} aria-label="Minimum rating filter">
+              <div className={`filter-star-row ${minRatingFilter > 0 ? 'has-rating' : ''}`} aria-label={t('sidebar.minRatingFilter')}>
                 {([1, 2, 3, 4, 5] as const).map((rating) => (
                   <button
                     key={rating}
                     type="button"
                     className={`filter-star-btn ${minRatingFilter >= rating ? 'active' : ''}`}
                     onClick={() => setMinRatingFilter(minRatingFilter === rating ? 0 : rating)}
-                    title={rating === 1 ? 'Show 1+ star videos' : `Show ${rating}+ star videos`}
-                    aria-label={rating === 1 ? 'Show 1 or more star videos' : `Show ${rating} or more star videos`}
+                    title={t('sidebar.showStarVideosTitle', { rating })}
+                    aria-label={t('sidebar.showStarVideos', { rating })}
                     aria-pressed={minRatingFilter >= rating}
                   >
                     <Star size={15} fill={minRatingFilter >= rating ? 'currentColor' : 'none'} />
@@ -809,8 +821,8 @@ function SidebarFiltersSection({
                     type="button"
                     className="filter-star-clear"
                     onClick={() => setMinRatingFilter(0)}
-                    title="Clear rating filter"
-                    aria-label="Clear rating filter"
+                    title={t('sidebar.clearRatingFilter')}
+                    aria-label={t('sidebar.clearRatingFilter')}
                   >
                     <X size={13} />
                   </button>
@@ -848,6 +860,7 @@ export default function Sidebar({
   theme,
   onToggleTheme,
 }: SidebarProps) {
+  const t = useT();
   const directory = useStore((s) => s.directory);
   const themeKeybind = useStore((s) => s.settings.keyToggleTheme);
   const directories = useStore((s) => s.directories);
@@ -921,19 +934,19 @@ export default function Sidebar({
     if (refocus) switcherRef.current?.focus();
   }, []);
   const sessionName = directories.length > 1
-    ? `${folderName(directories[0])} + ${directories.length - 1} more`
-    : directory ? folderName(directory) : 'No folder open';
+    ? t('sidebar.sessionMoreFolders', { name: folderName(directories[0]), count: directories.length - 1 })
+    : directory ? folderName(directory) : t('sidebar.noFolderOpen');
   const switcherItems: AppMenuItem[] = [
-    { key: 'open', label: 'Open Another Folder...', icon: FolderOpen, detail: `${modKeyName()}+O`, onSelect: () => void handleSelectDir() },
+    { key: 'open', label: t('sidebar.openAnotherFolder'), icon: FolderOpen, detail: `${modKeyName()}+O`, onSelect: () => void handleSelectDir() },
     {
       key: 'add',
-      label: 'Add Folder to Session...',
+      label: t('sidebar.addFolderToSession'),
       icon: FolderPlus,
       onSelect: () => void runAppCommand('File > Add Folder to Session'),
     },
     {
       key: 'remove',
-      label: 'Remove from Session',
+      label: t('sidebar.removeFromSession'),
       icon: FolderMinus,
       // One folder is closed with Close Session instead.
       disabled: directories.length < 2,
@@ -944,8 +957,8 @@ export default function Sidebar({
       })),
     },
     { type: 'separator', key: 'sep-session' },
-    { key: 'rescan', label: 'Rescan', icon: RefreshCw, detail: 'F5', disabled: isScanning, onSelect: onRescan },
-    { key: 'close', label: 'Close Session', icon: X, onSelect: onCloseSession },
+    { key: 'rescan', label: t('sidebar.rescan'), icon: RefreshCw, detail: 'F5', disabled: isScanning, onSelect: onRescan },
+    { key: 'close', label: t('sidebar.closeSession'), icon: X, onSelect: onCloseSession },
   ];
 
   const handleBatchDelete = () => {
@@ -961,11 +974,11 @@ export default function Sidebar({
   };
 
   const statusStatItems: { key: StatusFilter; label: string; value: number; className: string }[] = [
-    { key: 'all', label: 'All', value: stats.total, className: 'stat-total' },
-    { key: 'pending', label: 'Pending', value: stats.pending, className: 'stat-pending' },
-    { key: 'keep', label: 'Keep', value: stats.keep, className: 'stat-keep' },
-    { key: 'skipped', label: 'Skipped', value: stats.skipped, className: 'stat-skipped' },
-    { key: 'delete', label: 'Delete', value: stats.delete, className: 'stat-delete' },
+    { key: 'all', label: t('sidebar.statusAll'), value: stats.total, className: 'stat-total' },
+    { key: 'pending', label: t('sidebar.statusPending'), value: stats.pending, className: 'stat-pending' },
+    { key: 'keep', label: t('sidebar.statusKeep'), value: stats.keep, className: 'stat-keep' },
+    { key: 'skipped', label: t('sidebar.statusSkipped'), value: stats.skipped, className: 'stat-skipped' },
+    { key: 'delete', label: t('sidebar.statusDelete'), value: stats.delete, className: 'stat-delete' },
   ];
   const reviewedPercent = stats.total > 0 ? Math.round(((stats.total - stats.pending) / stats.total) * 100) : 0;
   const showReview = filteredVideoCount > 0 && !duplicateGroupsMode;
@@ -973,23 +986,23 @@ export default function Sidebar({
     <div className="sidebar-delete-card">
       <Trash2 size={16} aria-hidden="true" />
       <span className="sidebar-delete-summary">
-        <span className="sidebar-delete-count">{stats.delete.toLocaleString()} marked</span>
-        <span className="sidebar-delete-size">{formatSize(stats.deleteSize)} to free up</span>
+        <span className="sidebar-delete-count">{t('sidebar.markedCount', { count: formatNumber(stats.delete) })}</span>
+        <span className="sidebar-delete-size">{t('sidebar.toFreeUp', { size: formatSize(stats.deleteSize) })}</span>
       </span>
       <button
         type="button"
         className="sidebar-delete-btn"
         onClick={handleBatchDelete}
         disabled={isDeleting || isScanning}
-        aria-label={isScanning || isDeleting ? undefined : `Delete ${stats.delete} videos (${formatSize(stats.deleteSize)})`}
+        aria-label={isScanning || isDeleting ? undefined : t('sidebar.deleteVideosAria', { count: stats.delete, size: formatSize(stats.deleteSize) })}
       >
-        {isScanning ? 'Scanning...' : isDeleting ? 'Deleting...' : 'Delete'}
+        {isScanning ? t('sidebar.scanning') : isDeleting ? t('sidebar.deleting') : t('sidebar.statusDelete')}
       </button>
     </div>
   ) : null;
   const reviewLabel = filteredVideoCount === videoCount
-    ? `Review ${filteredVideoCount.toLocaleString()} ${filteredVideoCount === 1 ? 'video' : 'videos'}`
-    : `Review ${filteredVideoCount.toLocaleString()} filtered`;
+    ? t(filteredVideoCount === 1 ? 'sidebar.reviewVideosOne' : 'sidebar.reviewVideosOther', { count: formatNumber(filteredVideoCount) })
+    : t('sidebar.reviewFiltered', { count: formatNumber(filteredVideoCount) });
   const hasFolders = useStore((s) => hasSubfoldersOrMultipleRoots(s.videos, s.directories));
   const hasFolderFilter = useStore((s) => s.folderFilter !== null);
   const showDuplicatesWorkspace = duplicatesEnabled || (duplicateGroupsMode && !partialClipsMode);
@@ -999,7 +1012,7 @@ export default function Sidebar({
 
   if (sidebarCollapsed) {
     return (
-      <aside className="sidebar sidebar-collapsed" aria-label="Collapsed sidebar">
+      <aside className="sidebar sidebar-collapsed" aria-label={t('sidebar.collapsedSidebar')}>
         <button
           ref={expandBtnRef}
           type="button"
@@ -1008,8 +1021,8 @@ export default function Sidebar({
             pendingSidebarFocusRef.current = 'collapse';
             setSidebarCollapsed(false);
           }}
-          title="Expand sidebar"
-          aria-label="Expand sidebar"
+          title={t('sidebar.expandSidebar')}
+          aria-label={t('sidebar.expandSidebar')}
         >
           <PanelLeftOpen size={17} />
         </button>
@@ -1021,8 +1034,8 @@ export default function Sidebar({
               type="button"
               className={`sidebar-rail-btn${!duplicateGroupsMode ? ' active' : ''}`}
               onClick={() => { setPartialClipsMode(false); setDuplicateGroupsMode(false); }}
-              title="Library"
-              aria-label="Library workspace"
+              title={t('sidebar.library')}
+              aria-label={t('sidebar.libraryWorkspace')}
               aria-pressed={!duplicateGroupsMode}
             >
               <Library size={17} />
@@ -1032,8 +1045,8 @@ export default function Sidebar({
                 type="button"
                 className={`sidebar-rail-btn${duplicateGroupsMode && !partialClipsMode ? ' active' : ''}`}
                 onClick={() => { setPartialClipsMode(false); setDuplicateGroupsMode(true); }}
-                title={duplicateGroupCount > 0 ? `Duplicates (${duplicateGroupCount.toLocaleString()})` : 'Duplicates'}
-                aria-label="Duplicates workspace"
+                title={duplicateGroupCount > 0 ? t('sidebar.duplicatesWithCount', { count: formatNumber(duplicateGroupCount) }) : t('sidebar.duplicates')}
+                aria-label={t('sidebar.duplicatesWorkspace')}
                 aria-pressed={duplicateGroupsMode && !partialClipsMode}
               >
                 <CopyCheck size={17} />
@@ -1044,8 +1057,8 @@ export default function Sidebar({
                 type="button"
                 className={`sidebar-rail-btn${duplicateGroupsMode && partialClipsMode ? ' active' : ''}`}
                 onClick={() => { setPartialClipsMode(true); setDuplicateGroupsMode(true); }}
-                title={partialClips !== null ? `Partial clips (${partialEntryCount})` : 'Partial clips'}
-                aria-label="Partial clips workspace"
+                title={partialClips !== null ? t('sidebar.partialClipsWithCount', { count: partialEntryCount }) : t('sidebar.partialClips')}
+                aria-label={t('sidebar.partialClipsWorkspace')}
                 aria-pressed={duplicateGroupsMode && partialClipsMode}
               >
                 <Scissors size={17} />
@@ -1061,8 +1074,8 @@ export default function Sidebar({
               type="button"
               className={`sidebar-rail-btn${folderPaneOpen ? ' active' : ''}`}
               onClick={onToggleFolderPane}
-              title={folderPaneOpen ? 'Hide folder explorer' : 'Show folder explorer'}
-              aria-label="Toggle folder explorer"
+              title={t(folderPaneOpen ? 'sidebar.hideFolderExplorer' : 'sidebar.showFolderExplorer')}
+              aria-label={t('sidebar.toggleFolderExplorer')}
               aria-pressed={Boolean(folderPaneOpen)}
             >
               <FolderTreeIcon size={16} />
@@ -1078,8 +1091,8 @@ export default function Sidebar({
               type="button"
               className="sidebar-rail-btn"
               onClick={() => useStore.getState().setTagManagerOpen(true)}
-              title="Manage tags"
-              aria-label="Manage tags"
+              title={t('tags.manageTags')}
+              aria-label={t('tags.manageTags')}
             >
               <Tag size={16} />
               {hasTagFilter && <span className="sidebar-rail-dot" aria-hidden="true" />}
@@ -1094,8 +1107,8 @@ export default function Sidebar({
               type="button"
               className={`sidebar-rail-btn${statusFilter === 'all' ? ' active' : ''}`}
               onClick={() => setStatusFilter('all')}
-              title={`All (${stats.total})`}
-              aria-label="Show all videos"
+              title={t('sidebar.allWithCount', { count: stats.total })}
+              aria-label={t('sidebar.showAllVideos')}
               aria-pressed={statusFilter === 'all'}
             >
               <Layers size={16} />
@@ -1104,8 +1117,8 @@ export default function Sidebar({
               type="button"
               className={`sidebar-rail-btn${statusFilter === 'pending' ? ' active' : ''}`}
               onClick={() => setStatusFilter('pending')}
-              title={`Pending (${stats.pending})`}
-              aria-label="Show pending videos"
+              title={t('sidebar.pendingWithCount', { count: stats.pending })}
+              aria-label={t('sidebar.showPendingVideos')}
               aria-pressed={statusFilter === 'pending'}
             >
               <Clock size={16} />
@@ -1114,8 +1127,8 @@ export default function Sidebar({
               type="button"
               className={`sidebar-rail-btn sidebar-rail-keep${statusFilter === 'keep' ? ' active' : ''}`}
               onClick={() => setStatusFilter('keep')}
-              title={`Keep (${stats.keep})`}
-              aria-label="Show keep videos"
+              title={t('sidebar.keepWithCount', { count: stats.keep })}
+              aria-label={t('sidebar.showKeepVideos')}
               aria-pressed={statusFilter === 'keep'}
             >
               <Check size={16} />
@@ -1124,8 +1137,8 @@ export default function Sidebar({
               type="button"
               className={`sidebar-rail-btn sidebar-rail-delete${statusFilter === 'delete' ? ' active' : ''}`}
               onClick={() => setStatusFilter('delete')}
-              title={`Delete (${stats.delete})`}
-              aria-label="Show delete videos"
+              title={t('sidebar.deleteWithCount', { count: stats.delete })}
+              aria-label={t('sidebar.showDeleteVideos')}
               aria-pressed={statusFilter === 'delete'}
             >
               <Trash2 size={16} />
@@ -1153,8 +1166,8 @@ export default function Sidebar({
             className="sidebar-rail-btn sidebar-rail-danger"
             onClick={handleBatchDelete}
             disabled={isDeleting || isScanning}
-            title={isScanning ? 'Scanning...' : `Delete ${stats.delete} marked videos (${formatSize(stats.deleteSize)})`}
-            aria-label={`Delete ${stats.delete} ${stats.delete === 1 ? 'video' : 'videos'} (${formatSize(stats.deleteSize)})`}
+            title={isScanning ? t('sidebar.scanning') : t('sidebar.deleteMarkedVideosTitle', { count: stats.delete, size: formatSize(stats.deleteSize) })}
+            aria-label={t(stats.delete === 1 ? 'sidebar.deleteVideoAriaOne' : 'sidebar.deleteVideoAriaOther', { count: stats.delete, size: formatSize(stats.deleteSize) })}
           >
             <Trash2 size={16} />
             <span className="sidebar-rail-badge" aria-hidden="true">
@@ -1167,8 +1180,8 @@ export default function Sidebar({
           type="button"
           className="sidebar-rail-btn"
           onClick={onToggleTheme}
-          title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
-          aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
+          title={t(theme === 'dark' ? 'sidebar.switchToLightMode' : 'sidebar.switchToDarkMode')}
+          aria-label={t(theme === 'dark' ? 'sidebar.switchToLightMode' : 'sidebar.switchToDarkMode')}
         >
           {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
         </button>
@@ -1177,8 +1190,8 @@ export default function Sidebar({
           type="button"
           className="sidebar-rail-btn"
           onClick={onOpenSettings}
-          title={`Preferences (${modKeyName()}+,)`}
-          aria-label="Preferences"
+          title={t('sidebar.preferencesWithKeybind', { keybind: `${modKeyName()}+,` })}
+          aria-label={t('sidebar.preferences')}
         >
           <Settings size={16} />
         </button>
@@ -1198,8 +1211,8 @@ export default function Sidebar({
             <button
               className={`sidebar-icon-btn ${globalMute ? 'active' : ''}`}
               onClick={onToggleGlobalMute}
-              title={`${globalMute ? 'Unmute' : 'Mute'} in-app playback (${globalMuteLabel})`}
-              aria-label="Mute in-app playback"
+              title={t(globalMute ? 'sidebar.unmutePlaybackTitle' : 'sidebar.mutePlaybackTitle', { label: globalMuteLabel })}
+              aria-label={t('sidebar.mutePlayback')}
               aria-pressed={globalMute}
             >
               {globalMute ? <VolumeX size={15} /> : <Volume2 size={15} />}
@@ -1208,16 +1221,16 @@ export default function Sidebar({
           <button
             className="sidebar-icon-btn"
             onClick={onToggleTheme}
-            title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode (${formatKeybind(themeKeybind ?? DEFAULT_KEYBINDS.keyToggleTheme)})`}
-            aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
+            title={t(theme === 'dark' ? 'sidebar.switchToLightModeWithKeybind' : 'sidebar.switchToDarkModeWithKeybind', { keybind: formatKeybind(themeKeybind ?? DEFAULT_KEYBINDS.keyToggleTheme) })}
+            aria-label={t(theme === 'dark' ? 'sidebar.switchToLightMode' : 'sidebar.switchToDarkMode')}
           >
             {theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
           </button>
           <button
             className="sidebar-icon-btn"
             onClick={onOpenDocumentation}
-            title="Open documentation"
-            aria-label="Open documentation"
+            title={t('sidebar.openDocumentation')}
+            aria-label={t('sidebar.openDocumentation')}
           >
             <CircleHelp size={15} />
           </button>
@@ -1229,8 +1242,8 @@ export default function Sidebar({
               pendingSidebarFocusRef.current = 'expand';
               setSidebarCollapsed(true);
             }}
-            title="Collapse sidebar"
-            aria-label="Collapse sidebar"
+            title={t('sidebar.collapseSidebar')}
+            aria-label={t('sidebar.collapseSidebar')}
           >
             <PanelLeftClose size={15} />
           </button>
@@ -1239,14 +1252,14 @@ export default function Sidebar({
 
       {showWorkspaceSwitcher && (
         <div className="sidebar-workspace-bar">
-          <div role="group" className="workspace-switcher" aria-label="Workspace">
+          <div role="group" className="workspace-switcher" aria-label={t('sidebar.workspace')}>
             <button
               type="button"
               className={`workspace-tab${!duplicateGroupsMode ? ' active' : ''}`}
               onClick={() => { setPartialClipsMode(false); setDuplicateGroupsMode(false); }}
               aria-pressed={!duplicateGroupsMode}
             >
-              <span className="workspace-tab-label">Library</span>
+              <span className="workspace-tab-label">{t('sidebar.library')}</span>
               <span className="workspace-tab-top">
                 <Library size={14} aria-hidden="true" />
               </span>
@@ -1258,11 +1271,11 @@ export default function Sidebar({
                 onClick={() => { setPartialClipsMode(false); setDuplicateGroupsMode(true); }}
                 aria-pressed={duplicateGroupsMode && !partialClipsMode}
               >
-                <span className="workspace-tab-label">Duplicates</span>
+                <span className="workspace-tab-label">{t('sidebar.duplicates')}</span>
                 <span className="workspace-tab-top">
                   <CopyCheck size={14} aria-hidden="true" />
                   {duplicateGroupCount > 0 && (
-                    <span className="workspace-tab-badge">{duplicateGroupCount.toLocaleString()}</span>
+                    <span className="workspace-tab-badge">{formatNumber(duplicateGroupCount)}</span>
                   )}
                 </span>
               </button>
@@ -1274,11 +1287,11 @@ export default function Sidebar({
                 onClick={() => { setPartialClipsMode(true); setDuplicateGroupsMode(true); }}
                 aria-pressed={duplicateGroupsMode && partialClipsMode}
               >
-                <span className="workspace-tab-label">Clips</span>
+                <span className="workspace-tab-label">{t('sidebar.clips')}</span>
                 <span className="workspace-tab-top">
                   <Scissors size={14} aria-hidden="true" />
                   {partialClips !== null && partialEntryCount > 0 && (
-                    <span className="workspace-tab-badge">{partialEntryCount.toLocaleString()}</span>
+                    <span className="workspace-tab-badge">{formatNumber(partialEntryCount)}</span>
                   )}
                 </span>
               </button>
@@ -1288,7 +1301,7 @@ export default function Sidebar({
       )}
 
       {/* One switcher for the session: the title bar shows the full path, this names the folder and holds what you do with it. */}
-      <section className="sidebar-section sidebar-session-section" aria-label="Folder">
+      <section className="sidebar-section sidebar-session-section" aria-label={t('sidebar.folder')}>
         <button
           ref={switcherRef}
           type="button"
@@ -1310,14 +1323,14 @@ export default function Sidebar({
               onChange={(e) => setIncludeSubfolders(e.target.checked)}
             />
             <span className="session-subfolders-box" />
-            <span>Include subfolders</span>
+            <span>{t('sidebar.includeSubfolders')}</span>
           </label>
           {showFolderPaneToggle && (
             <button
               type="button"
               className={`session-recents-btn${folderPaneOpen ? ' active' : ''}`}
-              title={folderPaneOpen ? 'Hide folder explorer' : 'Show folder explorer'}
-              aria-label="Toggle folder explorer"
+              title={t(folderPaneOpen ? 'sidebar.hideFolderExplorer' : 'sidebar.showFolderExplorer')}
+              aria-label={t('sidebar.toggleFolderExplorer')}
               aria-pressed={Boolean(folderPaneOpen)}
               onClick={onToggleFolderPane}
             >
@@ -1329,8 +1342,8 @@ export default function Sidebar({
             <button
               type="button"
               className={`session-recents-btn${showRecents ? ' active' : ''}`}
-              title="Recent folders"
-              aria-label="Recent folders"
+              title={t('sidebar.recentFolders')}
+              aria-label={t('sidebar.recentFolders')}
               aria-expanded={showRecents}
               aria-controls="sidebar-recents-list"
               onClick={() => setShowRecents((v) => !v)}
@@ -1361,8 +1374,8 @@ export default function Sidebar({
                   </button>
                   <button
                     className="recents-remove-btn"
-                    title={`Remove ${recents.name(recent)} from recent folders`}
-                    aria-label={`Remove ${recents.name(recent)} from recent folders`}
+                    title={t('sidebar.removeRecent', { name: recents.name(recent) })}
+                    aria-label={t('sidebar.removeRecent', { name: recents.name(recent) })}
                     onClick={() => recents.remove(recent)}
                   >
                     <X size={12} />
@@ -1377,13 +1390,13 @@ export default function Sidebar({
                 setShowRecents(false);
               }}
             >
-              Clear all recent folders
+              {t('sidebar.clearAllRecent')}
             </button>
           </div>
         )}
         {switcherAt && (
           <AppMenu
-            label="Folder"
+            label={t('sidebar.folder')}
             items={switcherItems}
             x={switcherAt.x}
             y={switcherAt.y}
@@ -1415,8 +1428,8 @@ export default function Sidebar({
       {stats.total > 0 && !duplicateGroupsMode && (
         <section className="sidebar-section sidebar-library-section">
           <div className="status-heading">
-            <h3 className="sidebar-section-title">Status</h3>
-            <span className="status-reviewed">{reviewedPercent}% reviewed</span>
+            <h3 className="sidebar-section-title">{t('sidebar.status')}</h3>
+            <span className="status-reviewed">{t('sidebar.reviewedPercent', { percent: reviewedPercent })}</span>
           </div>
           <div className="status-bar" aria-hidden="true">
             {statusStatItems.filter((item) => item.key !== 'all' && item.value > 0).map((item) => (
@@ -1431,9 +1444,9 @@ export default function Sidebar({
                 className={`stat-item ${item.className} ${statusFilter === item.key ? 'stat-active' : ''}`}
                 onClick={() => setStatusFilter(item.key)}
                 aria-pressed={statusFilter === item.key}
-                title={`Show ${item.label.toLowerCase()} videos`}
+                title={t('sidebar.showStatusVideos', { status: item.label.toLowerCase() })}
               >
-                <span className="stat-value">{item.value.toLocaleString()}</span>
+                <span className="stat-value">{formatNumber(item.value)}</span>
                 <span className="stat-label">{item.label}</span>
               </button>
             ))}
@@ -1455,7 +1468,7 @@ export default function Sidebar({
         {showReview && deleteCard}
 
         <div className="sidebar-footer-row">
-          <button className="settings-icon-btn" onClick={onOpenSettings} title={`Preferences (${modKeyName()}+,)`} aria-label="Preferences">
+          <button className="settings-icon-btn" onClick={onOpenSettings} title={t('sidebar.preferencesWithKeybind', { keybind: `${modKeyName()}+,` })} aria-label={t('sidebar.preferences')}>
             <Settings size={18} />
           </button>
 

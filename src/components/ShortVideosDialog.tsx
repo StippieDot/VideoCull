@@ -7,15 +7,17 @@ import { SettingRow } from './SettingRow';
 import './Dialog.css';
 import './SettingsModal.css';
 import './ShortVideosDialog.css';
+import { formatNumber, t, useT } from '../i18n';
+import type { MessageKey } from '../i18n';
 
 const DEFAULT_THRESHOLD_SECS = '10';
 
-const PRESETS = [
-  { label: '5 s', secs: 5 },
-  { label: '10 s', secs: 10 },
-  { label: '30 s', secs: 30 },
-  { label: '1 min', secs: 60 },
-  { label: '5 min', secs: 300 },
+const PRESETS: Array<{ labelKey: MessageKey; secs: number }> = [
+  { labelKey: 'shortVideos.preset5s', secs: 5 },
+  { labelKey: 'shortVideos.preset10s', secs: 10 },
+  { labelKey: 'shortVideos.preset30s', secs: 30 },
+  { labelKey: 'shortVideos.preset1min', secs: 60 },
+  { labelKey: 'shortVideos.preset5min', secs: 300 },
 ];
 
 /** A maximum-duration filter is the length the person was already looking at, so start from it. */
@@ -24,9 +26,10 @@ function initialThreshold(): string {
   return max !== null && Number.isFinite(max) && max > 0 ? String(Math.round(max * 10) / 10) : DEFAULT_THRESHOLD_SECS;
 }
 
-const videos = (n: number) => `${n.toLocaleString()} ${n === 1 ? 'video' : 'videos'}`;
+const videos = (n: number) => t(n === 1 ? 'shortVideos.videosOne' : 'shortVideos.videosOther', { count: formatNumber(n) });
 
 export default function ShortVideosDialog({ onClose }: { onClose: () => void }) {
+  const t = useT();
   const filteredVideos = useStore((s) => s.filteredVideos);
   const setVideoStatusesBatch = useStore((s) => s.setVideoStatusesBatch);
   const pushToast = useStore((s) => s.pushToast);
@@ -51,8 +54,8 @@ export default function ShortVideosDialog({ onClose }: { onClose: () => void }) 
     if (eligible.length === 0) return;
     const undo = runWithUndoAction(() => setVideoStatusesBatch(eligible.map((video) => video.id), 'delete'));
     pushToast({
-      title: 'Short videos marked',
-      detail: `${videos(eligible.length)} shorter than ${threshold} seconds marked Delete.`,
+      title: t('shortVideos.markedTitle'),
+      detail: t('shortVideos.markedDetail', { videos: videos(eligible.length), threshold }),
       kind: 'success',
       dedupeKey: `short-videos:${threshold}:${eligible.length}`,
       ...undo,
@@ -69,16 +72,16 @@ export default function ShortVideosDialog({ onClose }: { onClose: () => void }) 
 
   const { protectedCounts: left } = selection;
   const leftAlone = ([
-    ['already marked Delete', left.alreadyDelete],
-    ['marked Keep', left.keep],
-    ['skipped', left.skipped],
-    ['rated', left.rated],
-    ['favorited', left.favorite],
-    ['with bookmarks', left.bookmarked],
-    ['with an unknown length', selection.unknownDuration],
-  ] as Array<[string, number]>)
+    ['shortVideos.leftAlreadyDelete', left.alreadyDelete],
+    ['shortVideos.leftKeep', left.keep],
+    ['shortVideos.leftSkipped', left.skipped],
+    ['shortVideos.leftRated', left.rated],
+    ['shortVideos.leftFavorited', left.favorite],
+    ['shortVideos.leftBookmarked', left.bookmarked],
+    ['shortVideos.leftUnknownLength', selection.unknownDuration],
+  ] as Array<[MessageKey, number]>)
     .filter(([, n]) => n > 0)
-    .map(([label, n]) => `${n.toLocaleString()} ${label}`);
+    .map(([labelKey, n]) => t('shortVideos.leftAloneItem', { count: formatNumber(n), label: t(labelKey) }));
 
   const hasVideos = thresholdValid && selection.eligible.length > 0;
 
@@ -92,8 +95,8 @@ export default function ShortVideosDialog({ onClose }: { onClose: () => void }) 
         onClick={(event) => event.stopPropagation()}
       >
         <div className="dialog-header">
-          <h2 id="short-videos-title">Mark short videos for deletion</h2>
-          <button className="dialog-close-btn" onClick={onClose} title="Close (Esc)" aria-label="Close">
+          <h2 id="short-videos-title">{t('shortVideos.title')}</h2>
+          <button className="dialog-close-btn" onClick={onClose} title={t('shortVideos.closeTitle')} aria-label={t('shortVideos.close')}>
             <X size={20} />
           </button>
         </div>
@@ -101,13 +104,13 @@ export default function ShortVideosDialog({ onClose }: { onClose: () => void }) 
         <div className="short-videos-body">
           <div className="settings-card">
             <SettingRow
-              label="Shorter than"
-              help="Only videos in the current view are considered."
+              label={t('shortVideos.shorterThan')}
+              help={t('shortVideos.shorterThanHelp')}
               details={
                 <>
-                  {!thresholdValid && <span className="help-text">Enter a length above 0 seconds.</span>}
-                  <div className="short-videos-presets" role="group" aria-label="Common lengths">
-                    {PRESETS.map(({ label, secs }) => (
+                  {!thresholdValid && <span className="help-text">{t('shortVideos.enterLength')}</span>}
+                  <div className="short-videos-presets" role="group" aria-label={t('shortVideos.commonLengths')}>
+                    {PRESETS.map(({ labelKey, secs }) => (
                       <button
                         key={secs}
                         type="button"
@@ -115,7 +118,7 @@ export default function ShortVideosDialog({ onClose }: { onClose: () => void }) 
                         aria-pressed={threshold === secs}
                         onClick={() => setText(String(secs))}
                       >
-                        {label}
+                        {t(labelKey)}
                       </button>
                     ))}
                   </div>
@@ -135,27 +138,27 @@ export default function ShortVideosDialog({ onClose }: { onClose: () => void }) 
                     onKeyDown={(event) => { if (event.key === 'Enter') apply(); }}
                     aria-invalid={!thresholdValid}
                   />
-                  <span>seconds</span>
+                  <span>{t('shortVideos.seconds')}</span>
                 </div>
               )}
             </SettingRow>
 
             <SettingRow
-              label="Will be marked Delete"
-              help="Delete Marked Videos later deletes every video marked Delete, not just these."
+              label={t('shortVideos.willBeMarked')}
+              help={t('shortVideos.willBeMarkedHelp')}
               details={hasVideos && (
-                <button type="button" className="short-videos-link" onClick={showFirst}>Show them in the grid first</button>
+                <button type="button" className="short-videos-link" onClick={showFirst}>{t('shortVideos.showFirst')}</button>
               )}
             >
               {() => (
                 <span className="short-videos-value" aria-live="polite">
-                  {hasVideos ? `${videos(selection.eligible.length)} (${formatSize(selection.eligibleBytes)})` : 'None'}
+                  {hasVideos ? t('shortVideos.eligibleSummary', { videos: videos(selection.eligible.length), size: formatSize(selection.eligibleBytes) }) : t('shortVideos.none')}
                 </span>
               )}
             </SettingRow>
 
             {thresholdValid && leftAlone.length > 0 && (
-              <SettingRow label="Left alone" help={leftAlone.join(', ')}>
+              <SettingRow label={t('shortVideos.leftAlone')} help={leftAlone.join(t('shortVideos.leftAloneSeparator'))}>
                 {() => null}
               </SettingRow>
             )}
@@ -163,9 +166,9 @@ export default function ShortVideosDialog({ onClose }: { onClose: () => void }) 
         </div>
 
         <div className="settings-footer">
-          <button className="btn-cancel" onClick={onClose}>Cancel</button>
+          <button className="btn-cancel" onClick={onClose}>{t('shortVideos.cancel')}</button>
           <button className="btn-save" disabled={selection.eligible.length === 0} onClick={apply}>
-            {selection.eligible.length > 0 ? `Mark ${videos(selection.eligible.length)}` : 'Mark videos'}
+            {selection.eligible.length > 0 ? t('shortVideos.markVideosCount', { videos: videos(selection.eligible.length) }) : t('shortVideos.markVideos')}
           </button>
         </div>
       </div>

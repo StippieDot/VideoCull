@@ -1,11 +1,20 @@
 import { RotateCcw } from 'lucide-react';
 import type { AppSettings } from '../../types';
-import { ALL_SHORTCUTS, describeShortcut, findConflict, type Keybind, type KeybindSettingKey, type ShortcutGroup } from '../../keybinds';
+import { ALL_SHORTCUTS, describeShortcut, findConflict, shortcutSectionLabel, type Keybind, type KeybindSettingKey, type ShortcutGroup } from '../../keybinds';
 import { DEFAULT_KEYBINDS } from '../../keybind-defaults';
 import { modKeyName } from '../../utils';
+import { useT, type MessageKey } from '../../i18n';
 import KeybindInput from '../KeybindInput';
 
 const KEYBIND_GROUPS: ShortcutGroup[] = ['Review mode', 'Global'];
+
+// Group values must match the shortcut definitions; only the headings shown
+// here are translated. Descriptions are translated in the definitions
+// themselves (src/keybinds.ts).
+const KEYBIND_GROUP_LABEL_KEYS: Record<ShortcutGroup, MessageKey> = {
+  'Review mode': 'settings.shortcuts.groupReviewMode',
+  Global: 'settings.shortcuts.groupGlobal',
+};
 
 interface ShortcutsTabProps {
   localSettings: AppSettings;
@@ -20,13 +29,14 @@ export default function ShortcutsTab({
   onKeybind,
   onResetKeybinds,
 }: ShortcutsTabProps) {
+  const t = useT();
   return (
     <div className="settings-form">
       <div className="keybind-header-row">
-        <span className="help-text">Click a key to record a new shortcut. Escape cancels recording.</span>
-        <button className="btn-reset-keybinds" onClick={onResetKeybinds} title="Reset all keybinds to defaults">
+        <span className="help-text">{t('settings.shortcuts.hint')}</span>
+        <button className="btn-reset-keybinds" onClick={onResetKeybinds} title={t('settings.shortcuts.resetDefaultsTitle')}>
           <RotateCcw size={13} />
-          Reset defaults
+          {t('settings.shortcuts.resetDefaults')}
         </button>
       </div>
 
@@ -36,10 +46,10 @@ export default function ShortcutsTab({
         const sections = [...new Set(shortcuts.map((s) => s.section))];
         return (
           <section key={group} className="settings-subsection">
-            <h3 className="settings-subsection-title">{group}</h3>
+            <h3 className="settings-subsection-title">{t(KEYBIND_GROUP_LABEL_KEYS[group])}</h3>
             {sections.map((section) => (
               <div key={section} className="keybind-group">
-                <h4 className="keybind-group-title">{section}</h4>
+                <h4 className="keybind-group-title">{shortcutSectionLabel(section)}</h4>
                 {shortcuts.filter((s) => s.section === section).map((shortcut) => {
                   const bind = (localSettings[shortcut.id] ?? DEFAULT_KEYBINDS[shortcut.id]) as Keybind;
                   const conflict = findConflict(shortcut.id, bind, currentBinds, localSettings.seekStepSecs);
@@ -48,7 +58,7 @@ export default function ShortcutsTab({
                       <label className="keybind-label">
                         {describeShortcut(shortcut.description, localSettings.seekStepSecs)}
                         {shortcut.context === 'not-playing' && (
-                          <span className="keybind-context-tag">not playing</span>
+                          <span className="keybind-context-tag">{t('settings.shortcuts.notPlaying')}</span>
                         )}
                       </label>
                       <KeybindInput
@@ -58,7 +68,7 @@ export default function ShortcutsTab({
                       />
                       {conflict && (
                         <span className="help-text keybind-conflict-text">
-                          Conflicts with {conflict}
+                          {t('settings.shortcuts.conflictsWith', { name: conflict })}
                         </span>
                       )}
                     </div>
@@ -71,7 +81,7 @@ export default function ShortcutsTab({
       })}
 
       <p className="help-text" style={{ marginTop: 12 }}>
-        <strong>Note:</strong> Esc always closes/stops. System shortcuts ({modKeyName()}+O, F5, etc.) cannot be rebound here.
+        <strong>{t('settings.shortcuts.noteLabel')}</strong>{t('settings.shortcuts.noteText', { modKey: modKeyName() })}
       </p>
     </div>
   );

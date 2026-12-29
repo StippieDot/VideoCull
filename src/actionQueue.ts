@@ -1,6 +1,6 @@
 import type { DuplicateComparisonMode, DuplicateResult, Video } from './types';
 import { rebuildDuplicateGroups } from './duplicateGroupRebuild';
-import { plural } from './utils';
+import { formatNumber, t } from './i18n';
 
 // SYNC NOTE: the progress stages of electron/partial-clips.js.
 export const PARTIAL_CLIP_STAGES = new Set(['Reading sound', 'Searching partial clips', 'Checking pictures']);
@@ -49,13 +49,13 @@ export function queuedActionKey(action: QueuedActionInput | QueuedAction): strin
 export function describeQueuedAction(action: QueuedActionInput | QueuedAction): string {
   switch (action.kind) {
     case 'find-duplicates':
-      return action.checkAllNearMisses ? 'Check remaining near misses' : 'Find Duplicates';
+      return action.checkAllNearMisses ? t('queue.checkRemainingNearMisses') : t('queue.findDuplicates');
     case 'switch-duplicate-method':
-      return `Find Duplicates with ${action.comparisonMode === 'phash' ? 'pHash' : 'Visual Similarity'}`;
+      return t('queue.findDuplicatesWith', { method: action.comparisonMode === 'phash' ? 'pHash' : t('queue.methodVisualSimilarity') });
     case 'find-partial-clips':
-      return 'Find Partial Clips';
+      return t('queue.findPartialClips');
     case 'regenerate-thumbnails':
-      return `Regenerate thumbnails (${plural(action.videoIds.length, 'video')})`;
+      return t(action.videoIds.length === 1 ? 'queue.regenerateThumbnailsOne' : 'queue.regenerateThumbnailsOther', { count: formatNumber(action.videoIds.length) });
   }
 }
 
@@ -66,11 +66,11 @@ export function describeActiveProcessing(state: {
   duplicateStage?: string | null;
   isVerifying?: boolean;
 }): string | null {
-  if (state.isGenerating && state.genPhase === 'metadata') return 'Reading video info';
-  if (state.isGenerating) return 'Generating thumbnails';
-  if (isPartialClipsRunning(state.isFindingDuplicates, state.duplicateStage)) return 'Finding partial clips';
-  if (state.isFindingDuplicates) return 'Finding duplicates';
-  if (state.isVerifying) return 'Checking folders for changes';
+  if (state.isGenerating && state.genPhase === 'metadata') return t('queue.readingVideoInfo');
+  if (state.isGenerating) return t('queue.generatingThumbnails');
+  if (isPartialClipsRunning(state.isFindingDuplicates, state.duplicateStage)) return t('queue.findingPartialClips');
+  if (state.isFindingDuplicates) return t('queue.findingDuplicates');
+  if (state.isVerifying) return t('queue.checkingFolders');
   return null;
 }
 

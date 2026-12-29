@@ -5,10 +5,12 @@ import { countTags, findTagByName, MAX_TAG_NAME_LENGTH, TAG_SLOT_COUNT } from '.
 import type { TagDefinition } from '../types';
 import ModalDialog from './ModalDialog';
 import './Dialog.css';
+import { formatNumber, useT } from '../i18n';
 import './TagManager.css';
 
 /** Create, rename, recolour, order, merge and delete tags. Every change is saved at once. */
 export default function TagManager() {
+  const t = useT();
   const open = useStore((s) => s.tagManagerOpen);
   const setOpen = useStore((s) => s.setTagManagerOpen);
   const close = () => setOpen(false);
@@ -16,8 +18,8 @@ export default function TagManager() {
   return (
     <ModalDialog open={open} onClose={close} ariaLabelledBy="tag-manager-title" className="dialog-window tag-manager" scopeId="tag-manager">
       <div className="dialog-header">
-        <h2 id="tag-manager-title">Manage tags</h2>
-        <button type="button" className="dialog-close-btn" onClick={close} title="Close (Esc)" aria-label="Close">
+        <h2 id="tag-manager-title">{t('tags.manageTags')}</h2>
+        <button type="button" className="dialog-close-btn" onClick={close} title={t('tags.closeWithEsc')} aria-label={t('tags.close')}>
           <X size={16} />
         </button>
       </div>
@@ -27,6 +29,7 @@ export default function TagManager() {
 }
 
 function TagManagerBody() {
+  const t = useT();
   const tags = useStore((s) => s.settings.tags);
   const videos = useStore((s) => s.videos);
   const moveTag = useStore((s) => s.moveTag);
@@ -43,7 +46,7 @@ function TagManagerBody() {
     <div className="tag-manager-body">
       <NewTagForm />
       {tags.length === 0 ? (
-        <p className="tag-manager-hint">No tags yet. Name your first one above.</p>
+        <p className="tag-manager-hint">{t('tags.noTagsYet')}</p>
       ) : (
         <>
           <ul className="tag-manager-list">
@@ -80,12 +83,12 @@ function TagManagerBody() {
                     event.preventDefault();
                     if (next >= 0 && next < tags.length) void moveTag(tag.id, next);
                   }}
-                  title="Drag to reorder, or press the up and down arrow keys"
-                  aria-label={`Move ${tag.name}, place ${index + 1} of ${tags.length}. Use the up and down arrow keys.`}
+                  title={t('tags.dragToReorder')}
+                  aria-label={t('tags.moveTag', { name: tag.name, place: index + 1, total: tags.length })}
                 >
                   <GripVertical size={14} />
                 </button>
-                <span className="tag-manager-slot" title={index < TAG_SLOT_COUNT ? `Shift+${index + 1} adds or removes this tag` : undefined}>
+                <span className="tag-manager-slot" title={index < TAG_SLOT_COUNT ? t('tags.shiftSlotHint', { slot: index + 1 }) : undefined}>
                   {index < TAG_SLOT_COUNT && <kbd>{index + 1}</kbd>}
                 </span>
                 <TagRow tag={tag} count={counts.get(tag.id) ?? 0} />
@@ -93,7 +96,7 @@ function TagManagerBody() {
             ))}
           </ul>
           <p className="tag-manager-hint">
-            The first nine tags are always shown while tagging, and Shift+1 to Shift+9 add or remove them. Counts are for the open folders.
+            {t('tags.firstNineHint')}
           </p>
         </>
       )}
@@ -102,6 +105,7 @@ function TagManagerBody() {
 }
 
 function NewTagForm() {
+  const t = useT();
   const vocabulary = useStore((s) => s.settings.tags);
   const createTag = useStore((s) => s.createTag);
   const [name, setName] = useState('');
@@ -121,20 +125,21 @@ function NewTagForm() {
         className="tag-manager-name"
         value={name}
         maxLength={MAX_TAG_NAME_LENGTH}
-        placeholder="New tag"
-        aria-label="Name of the new tag"
+        placeholder={t('tags.newTag')}
+        aria-label={t('tags.newTagName')}
         data-autofocus
         onChange={(event) => setName(event.target.value)}
       />
       <button type="submit" className="btn btn-accent tag-manager-btn" disabled={!name.trim() || exists}>
-        <Plus size={14} /> Create
+        <Plus size={14} /> {t('tags.create')}
       </button>
-      {exists && <span className="tag-manager-error" role="status">This tag already exists.</span>}
+      {exists && <span className="tag-manager-error" role="status">{t('tags.alreadyExists')}</span>}
     </form>
   );
 }
 
 function TagColorInput({ tag }: { tag: TagDefinition }) {
+  const t = useT();
   const updateTag = useStore((s) => s.updateTag);
   const [color, setColor] = useState(tag.color);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -158,13 +163,14 @@ function TagColorInput({ tag }: { tag: TagDefinition }) {
       type="color"
       className="tag-manager-color"
       value={color}
-      aria-label={`Colour of ${tag.name}`}
+      aria-label={t('tags.colourOf', { name: tag.name })}
       onChange={(event) => setColor(event.target.value)}
     />
   );
 }
 
 function TagRow({ tag, count }: { tag: TagDefinition; count: number }) {
+  const t = useT();
   const tags = useStore((s) => s.settings.tags);
   const updateTag = useStore((s) => s.updateTag);
   const deleteTag = useStore((s) => s.deleteTag);
@@ -179,14 +185,14 @@ function TagRow({ tag, count }: { tag: TagDefinition; count: number }) {
     if (!trimmed || !await updateTag(tag.id, { name: trimmed })) setName(tag.name);
   };
   const cancel = (
-    <button type="button" className="btn btn-ghost tag-manager-btn" onClick={() => setStep('edit')}>Cancel</button>
+    <button type="button" className="btn btn-ghost tag-manager-btn" onClick={() => setStep('edit')}>{t('tags.cancel')}</button>
   );
 
   if (step === 'delete') {
     return (
       <>
-        <span className="tag-manager-question">Delete “{tag.name}” from all videos? This cannot be undone.</span>
-        <button type="button" className="btn btn-danger tag-manager-btn" onClick={() => void deleteTag(tag.id)}>Delete</button>
+        <span className="tag-manager-question">{t('tags.deleteTagQuestion', { name: tag.name })}</span>
+        <button type="button" className="btn btn-danger tag-manager-btn" onClick={() => void deleteTag(tag.id)}>{t('tags.delete')}</button>
         {cancel}
       </>
     );
@@ -195,9 +201,9 @@ function TagRow({ tag, count }: { tag: TagDefinition; count: number }) {
     return (
       <>
         <label className="tag-manager-question tag-manager-merge">
-          <span>Replace “{tag.name}” by</span>
+          <span>{t('tags.replaceTagBy', { name: tag.name })}</span>
           <select value={intoId} onChange={(event) => setIntoId(event.target.value)}>
-            <option value="" disabled>Choose a tag</option>
+            <option value="" disabled>{t('tags.chooseTag')}</option>
             {tags.filter((other) => other.id !== tag.id).map((other) => <option key={other.id} value={other.id}>{other.name}</option>)}
           </select>
         </label>
@@ -206,9 +212,9 @@ function TagRow({ tag, count }: { tag: TagDefinition; count: number }) {
           className="btn btn-accent tag-manager-btn"
           disabled={!intoId}
           onClick={() => void mergeTag(tag.id, intoId)}
-          title="Cannot be undone"
+          title={t('tags.cannotUndo')}
         >
-          Merge
+          {t('tags.merge')}
         </button>
         {cancel}
       </>
@@ -222,23 +228,26 @@ function TagRow({ tag, count }: { tag: TagDefinition; count: number }) {
         className="tag-manager-name"
         value={name}
         maxLength={MAX_TAG_NAME_LENGTH}
-        aria-label={`Name of ${tag.name}`}
+        aria-label={t('tags.nameOf', { name: tag.name })}
         onChange={(event) => setName(event.target.value)}
         onBlur={() => void commitName()}
         onKeyDown={(event) => {
           if (event.key === 'Enter') event.currentTarget.blur();
         }}
       />
-      <span className="tag-manager-count" title={`${count.toLocaleString()} ${count === 1 ? 'video' : 'videos'} in the open folders`}>
-        {count.toLocaleString()}
+      <span
+        className="tag-manager-count"
+        title={t(count === 1 ? 'tags.countInOpenFoldersOne' : 'tags.countInOpenFoldersOther', { count: formatNumber(count) })}
+      >
+        {formatNumber(count)}
       </span>
       <button
         type="button"
         className="tag-manager-icon-btn"
         onClick={() => setStep('merge')}
         disabled={tags.length < 2}
-        title="Merge into another tag"
-        aria-label={`Merge ${tag.name} into another tag`}
+        title={t('tags.mergeIntoAnother')}
+        aria-label={t('tags.mergeNamedIntoAnother', { name: tag.name })}
       >
         <Merge size={14} />
       </button>
@@ -246,8 +255,8 @@ function TagRow({ tag, count }: { tag: TagDefinition; count: number }) {
         type="button"
         className="tag-manager-icon-btn"
         onClick={() => setStep('delete')}
-        title="Delete this tag"
-        aria-label={`Delete ${tag.name}`}
+        title={t('tags.deleteThisTag')}
+        aria-label={t('tags.deleteNamed', { name: tag.name })}
       >
         <Trash2 size={14} />
       </button>

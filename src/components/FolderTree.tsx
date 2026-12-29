@@ -26,6 +26,7 @@ import { formatSize, getFolderPath, isFolderInside, normalizeFolder } from '../u
 import ContextMenu, { copyTextToClipboard } from './ContextMenu';
 import { buildCopyPathSuccessDetail, buildFolderHeaderMenu } from './contextMenuBuilders';
 import { revealInExplorer } from '../appCommands';
+import { formatNumber, useI18n, useT } from '../i18n';
 import './FolderTree.css';
 
 interface FolderTreeProps {
@@ -65,14 +66,15 @@ function FolderPaneRow({
   onRowContextMenu,
   onRowKeyDown,
 }: RowComponentProps<FolderRowData>) {
+  const t = useT();
   const row = rows[index];
   if (!row) return null;
 
   if (row.kind === 'all') {
     const isActive = activeKey === null;
     const allTitle = pendingCount > 0
-      ? `${pendingCount.toLocaleString()} pending of ${totalCount.toLocaleString()} ${totalCount === 1 ? 'video' : 'videos'}`
-      : `${totalCount.toLocaleString()} ${totalCount === 1 ? 'video' : 'videos'}`;
+      ? t(totalCount === 1 ? 'folder.allTitlePendingOne' : 'folder.allTitlePendingOther', { pending: formatNumber(pendingCount), total: formatNumber(totalCount) })
+      : t(totalCount === 1 ? 'folder.videoCountOne' : 'folder.videoCountOther', { count: formatNumber(totalCount) });
 
     return (
       <div style={style} {...ariaAttributes} className="folder-pane-row-wrap">
@@ -84,10 +86,10 @@ function FolderPaneRow({
           title={allTitle}
         >
           <Folders size={14} className="folder-tree-icon" />
-          <span className="folder-tree-name">All folders</span>
+          <span className="folder-tree-name">{t('folder.allFolders')}</span>
           <span className="folder-tree-meta">
             <span className={pendingCount > 0 ? 'folder-tree-pending' : 'folder-tree-total'}>
-              {(pendingCount > 0 ? pendingCount : totalCount).toLocaleString()}
+              {formatNumber(pendingCount > 0 ? pendingCount : totalCount)}
             </span>
           </span>
         </button>
@@ -111,12 +113,12 @@ function FolderPaneRow({
           }}
           onKeyDown={(event) => onRowKeyDown(event, node.path, true)}
           aria-pressed={isActive}
-          title={`${node.path} · ${node.directCount.toLocaleString()} root ${node.directCount === 1 ? 'video' : 'videos'}`}
+          title={t(node.directCount === 1 ? 'folder.rootFilesTitleOne' : 'folder.rootFilesTitleOther', { path: node.path, count: formatNumber(node.directCount) })}
         >
           <FileVideo size={14} className="folder-tree-icon" />
-          <span className="folder-tree-name">Root files</span>
+          <span className="folder-tree-name">{t('folder.rootFiles')}</span>
           <span className="folder-tree-meta">
-            <span className="folder-tree-total">{node.directCount.toLocaleString()}</span>
+            <span className="folder-tree-total">{formatNumber(node.directCount)}</span>
           </span>
         </button>
       </div>
@@ -141,7 +143,7 @@ function FolderPaneRow({
             type="button"
             className="folder-tree-chevron"
             onClick={(event) => onToggleExpand(node.key, event)}
-            aria-label={isExpanded ? `Collapse ${node.name}` : `Expand ${node.name}`}
+            aria-label={t(isExpanded ? 'folder.collapseNamed' : 'folder.expandNamed', { name: node.name })}
             aria-expanded={isExpanded}
           >
             {isExpanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
@@ -155,21 +157,21 @@ function FolderPaneRow({
           onClick={() => onSelectFolder(node, isActive)}
           onKeyDown={(event) => onRowKeyDown(event, node.path, false)}
           aria-pressed={isActive}
-          title={`${node.path} · ${node.totalCount.toLocaleString()} ${node.totalCount === 1 ? 'video' : 'videos'} (${formatSize(node.totalBytes)})`}
+          title={t(node.totalCount === 1 ? 'folder.rowTitleOne' : 'folder.rowTitleOther', { path: node.path, count: formatNumber(node.totalCount), size: formatSize(node.totalBytes) })}
         >
           {isActive ? <FolderOpen size={14} className="folder-tree-icon" /> : <Folder size={14} className="folder-tree-icon" />}
           <span className="folder-tree-name">{node.name}</span>
           <span className="folder-tree-meta">
             {node.pendingCount > 0 ? (
-              <span className="folder-tree-pending" title={`${node.pendingCount.toLocaleString()} pending`}>
-                {node.pendingCount.toLocaleString()}
+              <span className="folder-tree-pending" title={t('folder.pendingCount', { count: formatNumber(node.pendingCount) })}>
+                {formatNumber(node.pendingCount)}
               </span>
             ) : (
               <span
                 className="folder-tree-total"
-                title={`${node.totalCount.toLocaleString()} ${node.totalCount === 1 ? 'video' : 'videos'}`}
+                title={t(node.totalCount === 1 ? 'folder.videoCountOne' : 'folder.videoCountOther', { count: formatNumber(node.totalCount) })}
               >
-                {node.totalCount.toLocaleString()}
+                {formatNumber(node.totalCount)}
               </span>
             )}
           </span>
@@ -185,6 +187,8 @@ export default function FolderTree({
   onReviewFolder,
   onRegenerateThumbnails,
 }: FolderTreeProps) {
+  const t = useT();
+  const locale = useI18n((s) => s.locale);
   const videos = useStore((s) => s.videos);
   const directories = useStore((s) => s.directories);
   const folderFilter = useStore((s) => s.folderFilter);
@@ -259,12 +263,12 @@ export default function FolderTree({
       onCopyFolderPath: () => {
         void copyTextToClipboard(targetPath).then(() => {
           pushToast({
-            title: 'Folder path copied',
+            title: t('menu.folderPathCopied'),
             detail: buildCopyPathSuccessDetail(targetPath),
             kind: 'success',
           });
         }).catch(() => {
-          pushToast({ title: 'Copy failed', detail: 'Could not copy folder path.', kind: 'error' });
+          pushToast({ title: t('menu.copyFailed'), detail: t('folder.copyFolderPathFailed'), kind: 'error' });
         });
       },
       onMarkKeep: () => setVideoStatusesBatch(folderVideoIds, 'keep'),
@@ -277,7 +281,7 @@ export default function FolderTree({
         }
       },
     });
-  }, [contextMenu, onRegenerateThumbnails, onReviewFolder, pushToast, resetVideoDecisions, setFolderFilter, setVideoStatusesBatch]);
+  }, [contextMenu, locale, onRegenerateThumbnails, onReviewFolder, pushToast, resetVideoDecisions, setFolderFilter, setVideoStatusesBatch, t]);
 
   const hasHierarchy = hasFolderHierarchy(effectiveTree);
   const { rows, matchingFolderCount, totalFolderCount } = useMemo(
@@ -364,15 +368,15 @@ export default function FolderTree({
   const isSearching = trimmedSearch.length > 0;
   const showFilteredCount = (isSearching || pendingOnly) && matchingFolderCount !== totalFolderCount;
   const countLabel = showFilteredCount
-    ? `${matchingFolderCount.toLocaleString()} / ${totalFolderCount.toLocaleString()}`
-    : totalFolderCount.toLocaleString();
+    ? `${formatNumber(matchingFolderCount)} / ${formatNumber(totalFolderCount)}`
+    : formatNumber(totalFolderCount);
 
   return (
-    <aside className="folder-pane" aria-label="Folder explorer">
+    <aside className="folder-pane" aria-label={t('folder.explorer')}>
       <div className="folder-pane-header">
         <div className="folder-pane-title">
           <FolderTreeIcon size={16} aria-hidden="true" />
-          <span>Folders</span>
+          <span>{t('folder.folders')}</span>
           <span className="folder-pane-count">{countLabel}</span>
         </div>
         <div className="folder-pane-actions">
@@ -381,8 +385,8 @@ export default function FolderTree({
             className="folder-pane-icon-btn"
             onClick={() => setExpandedKeys(new Set())}
             disabled={expandedKeys.size === 0 || isSearching}
-            title="Collapse all folders"
-            aria-label="Collapse all folders"
+            title={t('folder.collapseAll')}
+            aria-label={t('folder.collapseAll')}
           >
             <ChevronsDownUp size={14} />
           </button>
@@ -391,8 +395,8 @@ export default function FolderTree({
               type="button"
               className="folder-pane-icon-btn"
               onClick={onClose}
-              title="Close folder explorer"
-              aria-label="Close folder explorer"
+              title={t('folder.closeExplorer')}
+              aria-label={t('folder.closeExplorer')}
             >
               <X size={14} />
             </button>
@@ -413,15 +417,15 @@ export default function FolderTree({
                 setSearchQuery('');
               }
             }}
-            placeholder="Filter folders"
-            aria-label="Filter folders"
+            placeholder={t('folder.filterFolders')}
+            aria-label={t('folder.filterFolders')}
           />
           {searchQuery && (
             <button
               type="button"
               className="folder-pane-search-clear"
               onClick={() => setSearchQuery('')}
-              aria-label="Clear folder search"
+              aria-label={t('folder.clearSearch')}
             >
               <X size={12} />
             </button>
@@ -434,7 +438,7 @@ export default function FolderTree({
             onClick={() => setPendingOnly((v) => !v)}
             aria-pressed={pendingOnly}
           >
-            Pending only
+            {t('folder.pendingOnly')}
           </button>
           {folderFilter !== null && (
             <button
@@ -442,7 +446,7 @@ export default function FolderTree({
               className="folder-pane-clear"
               onClick={() => setFolderFilter(null)}
             >
-              Clear filter
+              {t('folder.clearFilter')}
             </button>
           )}
         </div>
@@ -451,7 +455,7 @@ export default function FolderTree({
       <div className="folder-pane-body">
         {rows.length === 0 ? (
           <div className="folder-pane-empty">
-            <p>{isSearching ? `No folders match "${trimmedSearch}"` : 'All folders reviewed'}</p>
+            <p>{isSearching ? t('folder.noMatch', { query: trimmedSearch }) : t('folder.allReviewed')}</p>
             <button
               type="button"
               className="folder-pane-empty-reset"
@@ -460,7 +464,7 @@ export default function FolderTree({
                 setPendingOnly(false);
               }}
             >
-              Reset
+              {t('folder.reset')}
             </button>
           </div>
         ) : (

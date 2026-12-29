@@ -195,7 +195,8 @@
       "publisherDisplayName": "StippieDot",
       "displayName": "VideoCull",
       "languages": [
-        "en-US"
+        "en-US",
+        "ja-JP"
       ],
       "capabilities": [
         "runFullTrust",

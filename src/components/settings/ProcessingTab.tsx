@@ -1,4 +1,5 @@
 import type { AppSettings } from '../../types';
+import { useT } from '../../i18n';
 import { SettingRow, SwitchRow } from '../SettingRow';
 
 interface ProcessingTabProps {
@@ -12,46 +13,47 @@ export default function ProcessingTab({
   autoConcurrency,
   onChange,
 }: ProcessingTabProps) {
+  const t = useT();
   return (
     <div className="settings-form">
-      <span className="help-text">Changes apply to the next run. Existing thumbnails stay until you rescan or regenerate them.</span>
+      <span className="help-text">{t('settings.processing.note')}</span>
 
       <section className="settings-subsection">
-        <h3 className="settings-subsection-title">Thumbnails</h3>
+        <h3 className="settings-subsection-title">{t('settings.processing.thumbnails')}</h3>
         <div className="settings-card settings-card-grid">
           <SettingRow
-            label="Thumbnails per video"
-            help="Raising this rebuilds the thumbnails of videos that need more frames. Lowering it keeps the extra frames, so raising it again reuses them."
+            label={t('settings.processing.thumbsPerVideo')}
+            help={t('settings.processing.thumbsPerVideoHelp')}
           >
             {(id) => (
               <select id={id} value={localSettings.thumbsPerVideo} onChange={(e) => onChange('thumbsPerVideo', Number(e.target.value))}>
-                <option value={1}>1 Frame</option>
-                <option value={2}>2 Frames</option>
-                <option value={4}>4 Frames</option>
-                <option value={6}>6 Frames</option>
-                <option value={9}>9 Frames</option>
+                <option value={1}>{t('settings.processing.frameCountOne', { count: 1 })}</option>
+                <option value={2}>{t('settings.processing.frameCountOther', { count: 2 })}</option>
+                <option value={4}>{t('settings.processing.frameCountOther', { count: 4 })}</option>
+                <option value={6}>{t('settings.processing.frameCountOther', { count: 6 })}</option>
+                <option value={9}>{t('settings.processing.frameCountOther', { count: 9 })}</option>
               </select>
             )}
           </SettingRow>
           <SettingRow
-            label="Skip intro blackframes (delay)"
-            help="Takes the first thumbnail later, to skip black fade-ins."
+            label={t('settings.processing.skipIntro')}
+            help={t('settings.processing.skipIntroHelp')}
           >
             {(id) => (
               <div className="flex-row">
                 <input id={id} type="number" min="0" max="60" value={localSettings.skipIntroDelaySecs} onChange={(e) => onChange('skipIntroDelaySecs', Number(e.target.value))} className="number-input" />
-                <span>seconds</span>
+                <span>{t('settings.unit.seconds')}</span>
               </div>
             )}
           </SettingRow>
           <SettingRow
-            label="Single thumbnail for short videos"
-            help="Videos shorter than this get one thumbnail. Set 0 to give every video the full set. Existing thumbnails keep their frames; use Regenerate Thumbnails to rebuild them."
+            label={t('settings.processing.singleThumbnail')}
+            help={t('settings.processing.singleThumbnailHelp')}
           >
             {(id) => (
               <div className="flex-row">
                 <input id={id} type="number" min="0" max="600" value={localSettings.singleThumbnailBelowSecs} onChange={(e) => onChange('singleThumbnailBelowSecs', Math.max(0, Number(e.target.value) || 0))} className="number-input" />
-                <span>seconds</span>
+                <span>{t('settings.unit.seconds')}</span>
               </div>
             )}
           </SettingRow>
@@ -59,13 +61,13 @@ export default function ProcessingTab({
       </section>
 
       <section className="settings-subsection settings-section-divider">
-        <h3 className="settings-subsection-title">FFmpeg</h3>
+        <h3 className="settings-subsection-title">{t('settings.processing.ffmpeg')}</h3>
         <div className="settings-card">
           <SettingRow
-            label="Parallel FFmpeg processes"
+            label={t('settings.processing.parallelProcesses')}
             help={localSettings.maxConcurrent === 'auto' && autoConcurrency
-              ? `Auto runs up to ${autoConcurrency} at once on this PC.`
-              : 'How many FFmpeg processes run at once.'}
+              ? t('settings.processing.parallelHelpAuto', { count: autoConcurrency })
+              : t('settings.processing.parallelHelp')}
           >
             {(id) => (
               <select
@@ -75,33 +77,33 @@ export default function ProcessingTab({
               >
                 <option value="auto">
                   {autoConcurrency
-                    ? `Auto (${autoConcurrency} process${autoConcurrency === 1 ? '' : 'es'}, CPU + RAM aware)`
-                    : 'Auto (CPU + RAM aware)'}
+                    ? t(autoConcurrency === 1 ? 'settings.processing.autoOptionOne' : 'settings.processing.autoOptionOther', { count: autoConcurrency })
+                    : t('settings.processing.autoOptionUnknown')}
                 </option>
-                <option value={1}>1 Process (Slower, stable)</option>
-                <option value={2}>2 Processes</option>
-                <option value={3}>3 Processes</option>
-                <option value={4}>4 Processes</option>
-                <option value={6}>6 Processes</option>
-                <option value={8}>8 Processes</option>
-                <option value={12}>12 Processes</option>
-                <option value={16}>16 Processes</option>
-                <option value={24}>24 Processes</option>
-                <option value={32}>32 Processes</option>
+                <option value={1}>{t('settings.processing.processOptionOne', { count: 1 })}</option>
+                <option value={2}>{t('settings.processing.processOptionOther', { count: 2 })}</option>
+                <option value={3}>{t('settings.processing.processOptionOther', { count: 3 })}</option>
+                <option value={4}>{t('settings.processing.processOptionOther', { count: 4 })}</option>
+                <option value={6}>{t('settings.processing.processOptionOther', { count: 6 })}</option>
+                <option value={8}>{t('settings.processing.processOptionOther', { count: 8 })}</option>
+                <option value={12}>{t('settings.processing.processOptionOther', { count: 12 })}</option>
+                <option value={16}>{t('settings.processing.processOptionOther', { count: 16 })}</option>
+                <option value={24}>{t('settings.processing.processOptionOther', { count: 24 })}</option>
+                <option value={32}>{t('settings.processing.processOptionOther', { count: 32 })}</option>
               </select>
             )}
           </SettingRow>
         </div>
         <div className="settings-card settings-card-grid">
           <SwitchRow
-            label="Limit each FFmpeg process to 1 CPU thread (Recommended)"
-            help="Runs more single-threaded processes instead of fewer multi-threaded ones, which is usually faster for thumbnails."
+            label={t('settings.processing.limitCpuThreads')}
+            help={t('settings.processing.limitCpuThreadsHelp')}
             checked={localSettings.cpuThreadsLimited}
             onChange={(checked) => onChange('cpuThreadsLimited', checked)}
           />
           <SwitchRow
-            label="Enable Hardware Acceleration (Beta)"
-            help="Decodes with the GPU instead of the CPU. Can fail on older formats."
+            label={t('settings.processing.hardwareAccel')}
+            help={t('settings.processing.hardwareAccelHelp')}
             checked={localSettings.hardwareAccel}
             onChange={(checked) => onChange('hardwareAccel', checked)}
           />
@@ -109,18 +111,18 @@ export default function ProcessingTab({
       </section>
 
       <section className="settings-subsection settings-section-divider">
-        <h3 className="settings-subsection-title">Power</h3>
+        <h3 className="settings-subsection-title">{t('settings.processing.power')}</h3>
         <div className="settings-card">
           <SwitchRow
-            label="Keep the PC awake while processing"
-            help="Stops the PC from going to sleep on its own while processing runs, so long runs finish unattended. The screen can still turn off, and choosing Sleep yourself still works."
+            label={t('settings.processing.keepAwake')}
+            help={t('settings.processing.keepAwakeHelp')}
             checked={localSettings.keepAwakeWhileProcessing}
             onChange={(checked) => onChange('keepAwakeWhileProcessing', checked)}
           />
           <div className="settings-row">
             <div className="settings-row-text">
-              <span className="settings-row-label">When processing finishes</span>
-              <span className="help-text">To sleep or shut down after a long run, choose Actions &gt; When Processing Finishes or select the processing status in the title bar while processing runs. It applies to that run only.</span>
+              <span className="settings-row-label">{t('settings.processing.whenFinished')}</span>
+              <span className="help-text">{t('settings.processing.whenFinishedHelp')}</span>
             </div>
           </div>
         </div>

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { calcThumbGrid } from '../utils';
+import { useT } from '../i18n';
 import './ThumbnailStrip.css';
 
 interface ThumbnailStripProps {
@@ -12,6 +13,7 @@ interface ThumbnailStripProps {
 }
 
 export default function ThumbnailStrip({ thumbnails, osThumbnail, compact = false, onFrameClick, frameTitle }: ThumbnailStripProps) {
+  const t = useT();
   if (!thumbnails || thumbnails.length === 0) {
     if (osThumbnail) {
       return (
@@ -21,7 +23,7 @@ export default function ThumbnailStrip({ thumbnails, osThumbnail, compact = fals
             src={osThumbnail}
             decoding="async"
             draggable={false}
-            alt="OS Preview"
+            alt={t('app.osPreview')}
             style={{ gridColumn: 'span 3', gridRow: 'span 2', objectFit: 'cover' }}
           />
         </div>
@@ -45,7 +47,7 @@ export default function ThumbnailStrip({ thumbnails, osThumbnail, compact = fals
         <FadingThumbImage
           key={thumb}
           src={`thumb://local/${encodeURIComponent(thumb)}`}
-          alt={`Frame ${i + 1}`}
+          alt={t('app.frameNumber', { index: i + 1 })}
           title={frameTitle?.(i)}
           onClick={onFrameClick ? (event) => onFrameClick(i, event) : undefined}
         />
@@ -55,6 +57,7 @@ export default function ThumbnailStrip({ thumbnails, osThumbnail, compact = fals
 }
 
 function FadingThumbImage({ src, alt, title, onClick }: { src: string; alt: string; title?: string; onClick?: (event: React.MouseEvent) => void }) {
+  const t = useT();
   const [loaded, setLoaded] = useState(false);
   const imageRef = useRef<HTMLImageElement>(null);
 
@@ -78,7 +81,7 @@ function FadingThumbImage({ src, alt, title, onClick }: { src: string; alt: stri
   );
   if (!onClick) return image;
   return (
-    <button type="button" className="thumb-frame-btn" onClick={onClick} title={title} aria-label={`Play from ${alt}`}>
+    <button type="button" className="thumb-frame-btn" onClick={onClick} title={title} aria-label={t('app.playFromFrame', { frame: alt })}>
       {image}
     </button>
   );

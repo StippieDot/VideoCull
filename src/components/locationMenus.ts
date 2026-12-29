@@ -17,7 +17,8 @@ import {
 import type { DuplicateGroup, FolderFilter, Video, VideoStatus } from '../types';
 import { trimSeparators, type AppMenuItem } from './AppMenu';
 import { sameSessionFolders, sessionKey, sessionLabel, shownFolders } from '../sessions';
-import { formatDuration, formatResolutionLabel, formatSize, fileManagerName, folderInsideTest, foldPathCase, getFolderLabel, getFolderPath, isFolderInside, modKeyName, normalizeFolder, plural } from '../utils';
+import { formatDuration, formatResolutionLabel, formatSize, fileManagerName, folderInsideTest, foldPathCase, getFolderLabel, getFolderPath, isFolderInside, modKeyName, normalizeFolder } from '../utils';
+import { formatNumber, t, type MessageKey } from '../i18n';
 
 export type LocationMenuItem = AppMenuItem;
 
@@ -76,9 +77,13 @@ function countToReview(videos: Video[]): number {
 /** "212 videos · 40 to review · 3.2 GB" for everything in the folder and its subfolders. */
 export function describeFolder(videos: Video[], folder: string): string {
   const inside = videos.filter((video) => isInsideFolder(video, folder));
-  if (inside.length === 0) return 'No videos in this session';
+  if (inside.length === 0) return t('location.noVideosInSession');
   const bytes = inside.reduce((sum, video) => sum + video.sizeBytes, 0);
-  return `${plural(inside.length, 'video')} · ${countToReview(inside).toLocaleString()} to review · ${formatSize(bytes)}`;
+  return t(inside.length === 1 ? 'location.folderSummaryOne' : 'location.folderSummaryOther', {
+    count: formatNumber(inside.length),
+    toReview: formatNumber(countToReview(inside)),
+    size: formatSize(bytes),
+  });
 }
 
 export interface FolderEntry {
@@ -89,7 +94,9 @@ export interface FolderEntry {
 }
 
 function folderDetail(entry: FolderEntry): string {
-  return entry.toReview > 0 ? `${entry.toReview.toLocaleString()} to review` : plural(entry.count, 'video');
+  return entry.toReview > 0
+    ? t('location.toReview', { count: formatNumber(entry.toReview) })
+    : t(entry.count === 1 ? 'folder.videoCountOne' : 'folder.videoCountOther', { count: formatNumber(entry.count) });
 }
 
 /** Whether any video lies in a folder below `parent`. */
@@ -153,7 +160,7 @@ export function buildSubfolderMenu(videos: Video[], parent: string, scope: PathS
     {
       type: 'item',
       key: 'all',
-      label: `All of ${lastPart(parent)}`,
+      label: t('location.allOfFolder', { name: lastPart(parent) }),
       detail: folderDetail(allEntry),
       muted: allEntry.toReview === 0,
       checked: sameFolder(shown, parent),
@@ -193,7 +200,7 @@ export function buildRootsMenu(
       {
         type: 'item',
         key: 'all',
-        label: 'All Loaded Folders',
+        label: t('location.allLoadedFolders'),
         detail: folderDetail(all),
         muted: all.toReview === 0,
         checked: scope.filterPath === null,
@@ -214,7 +221,7 @@ export function buildRootsMenu(
       }),
       ...(others.length > 0 ? [
         SEPARATOR('sep-recent'),
-        { type: 'heading' as const, key: 'recent', label: 'Open Recent' },
+        { type: 'heading' as const, key: 'recent', label: t('location.openRecent') },
         ...others.map((folders): LocationMenuItem => ({
           type: 'item',
           key: `recent:${sessionKey(folders)}`,
@@ -283,37 +290,37 @@ export function buildFolderMenu(context: FolderMenuContext, actions: LocationAct
   const items: LocationMenuItem[] = [];
 
   if (mode === 'grid' && hasOwnVideos) {
-    items.push({ type: 'item', key: 'review', label: 'Review This Folder', icon: Play, onSelect: () => actions.reviewFolder(folder) });
+    items.push({ type: 'item', key: 'review', label: t('location.reviewThisFolder'), icon: Play, onSelect: () => actions.reviewFolder(folder) });
   }
   if (mode === 'review' && hasOwnVideos) {
     if (context.canNarrowReview) {
-      items.push({ type: 'item', key: 'review-only', label: 'Review Only This Folder', icon: Filter, onSelect: () => actions.reviewOnlyFolder(folder) });
+      items.push({ type: 'item', key: 'review-only', label: t('location.reviewOnlyThisFolder'), icon: Filter, onSelect: () => actions.reviewOnlyFolder(folder) });
     }
-    items.push({ type: 'item', key: 'show-in-grid', label: 'Show Folder in Grid', icon: LayoutGrid, onSelect: () => actions.showFolderInGrid(folder) });
+    items.push({ type: 'item', key: 'show-in-grid', label: t('location.showFolderInGrid'), icon: LayoutGrid, onSelect: () => actions.showFolderInGrid(folder) });
   }
   const { filter } = context;
   if (mode === 'grid' && filter && normalizeFolder(filter.path) === normalizeFolder(folder)) {
     items.push({
       type: 'item',
       key: 'subfolders',
-      label: 'Include Subfolders',
+      label: t('location.includeSubfolders'),
       checked: filter.includeSubfolders,
       onSelect: () => actions.setIncludeSubfolders(!filter.includeSubfolders),
     });
   }
   if (mode === 'grid' && folderVideos.length > 0) {
-    items.push({ type: 'item', key: 'thumbs', label: 'Regenerate Thumbnails and Metadata', icon: RefreshCw, onSelect: () => actions.regenerateThumbnails(folderVideos) });
+    items.push({ type: 'item', key: 'thumbs', label: t('location.regenerateThumbnails'), icon: RefreshCw, onSelect: () => actions.regenerateThumbnails(folderVideos) });
   }
   items.push(
     SEPARATOR('sep-path'),
-    { type: 'item', key: 'reveal', label: `Reveal in ${fileManagerName()}`, icon: FolderOpen, onSelect: () => actions.reveal(folder) },
-    { type: 'item', key: 'copy', label: 'Copy Path', icon: Copy, onSelect: () => actions.copyPath(folder) },
+    { type: 'item', key: 'reveal', label: t('location.revealIn', { fileManager: fileManagerName() }), icon: FolderOpen, onSelect: () => actions.reveal(folder) },
+    { type: 'item', key: 'copy', label: t('location.copyPath'), icon: Copy, onSelect: () => actions.copyPath(folder) },
   );
 
   const firstFolder = context.filteredVideos[0] && getFolderPath(context.filteredVideos[0]);
   if (mode === 'grid' && context.filteredVideos.some((video) => getFolderPath(video) !== firstFolder)) {
     items.push(SEPARATOR('sep-go'), {
-      type: 'item', key: 'go-to', label: 'Go to Folder...', icon: FolderTree, detail: `${modKeyName()}+G`, onSelect: actions.openFolderSearch,
+      type: 'item', key: 'go-to', label: t('location.goToFolder'), icon: FolderTree, detail: `${modKeyName()}+G`, onSelect: actions.openFolderSearch,
     });
   }
 
@@ -334,13 +341,18 @@ export function buildParentsMenu(folder: string, actions: LocationActions): Loca
     kind: 'folder',
     title: folder,
     items: [
-      { type: 'item', key: 'reveal', label: `Reveal in ${fileManagerName()}`, icon: FolderOpen, onSelect: () => actions.reveal(folder) },
-      { type: 'item', key: 'copy', label: 'Copy Path', icon: Copy, onSelect: () => actions.copyPath(folder) },
+      { type: 'item', key: 'reveal', label: t('location.revealIn', { fileManager: fileManagerName() }), icon: FolderOpen, onSelect: () => actions.reveal(folder) },
+      { type: 'item', key: 'copy', label: t('location.copyPath'), icon: Copy, onSelect: () => actions.copyPath(folder) },
     ],
   };
 }
 
-const STATUS_LABELS: Record<VideoStatus, string> = { pending: 'To review', keep: 'Keep', delete: 'Delete', skipped: 'Skipped' };
+const STATUS_LABEL_KEYS: Record<VideoStatus, MessageKey> = {
+  pending: 'location.statusToReview',
+  keep: 'sidebar.statusKeep',
+  delete: 'sidebar.statusDelete',
+  skipped: 'sidebar.statusSkipped',
+};
 
 export function buildVideoMenu(video: Video, canNarrowReview: boolean, actions: LocationActions): LocationMenu {
   const folder = getFolderPath(video);
@@ -348,18 +360,18 @@ export function buildVideoMenu(video: Video, canNarrowReview: boolean, actions: 
     formatSize(video.sizeBytes),
     video.durationSecs ? formatDuration(video.durationSecs) : '',
     formatResolutionLabel(video.width, video.height),
-    STATUS_LABELS[video.status],
+    t(STATUS_LABEL_KEYS[video.status]),
   ].filter(Boolean);
   const items: LocationMenuItem[] = [
-    { type: 'item', key: 'reveal', label: `Reveal in ${fileManagerName()}`, icon: FolderOpen, onSelect: () => actions.reveal(video.path) },
-    { type: 'item', key: 'external', label: 'Play Externally', icon: ExternalLink, onSelect: () => actions.playExternally(video.path) },
-    { type: 'item', key: 'copy', label: 'Copy Path', icon: Copy, onSelect: () => actions.copyPath(video.path) },
+    { type: 'item', key: 'reveal', label: t('location.revealIn', { fileManager: fileManagerName() }), icon: FolderOpen, onSelect: () => actions.reveal(video.path) },
+    { type: 'item', key: 'external', label: t('location.playExternally'), icon: ExternalLink, onSelect: () => actions.playExternally(video.path) },
+    { type: 'item', key: 'copy', label: t('location.copyPath'), icon: Copy, onSelect: () => actions.copyPath(video.path) },
     SEPARATOR('sep-folder'),
   ];
   if (canNarrowReview) {
-    items.push({ type: 'item', key: 'review-only', label: 'Review Only This Folder', icon: Filter, onSelect: () => actions.reviewOnlyFolder(folder) });
+    items.push({ type: 'item', key: 'review-only', label: t('location.reviewOnlyThisFolder'), icon: Filter, onSelect: () => actions.reviewOnlyFolder(folder) });
   }
-  items.push({ type: 'item', key: 'show-in-grid', label: 'Show Folder in Grid', icon: LayoutGrid, onSelect: () => actions.showFolderInGrid(folder) });
+  items.push({ type: 'item', key: 'show-in-grid', label: t('location.showFolderInGrid'), icon: LayoutGrid, onSelect: () => actions.showFolderInGrid(folder) });
   return { kind: 'video', title: lastPart(video.path), detail: facts.join(' · '), items };
 }
 
@@ -382,15 +394,15 @@ export function reclaimableBytes(groups: DuplicateGroup[], videosById: Map<strin
 export function buildPartialClipsMenu(entryCount: number, groupCount: number, actions: LocationActions): LocationMenu {
   return {
     kind: 'duplicates',
-    title: 'Partial clips',
-    detail: `${entryCount} ${entryCount === 1 ? 'entry' : 'entries'}`,
+    title: t('sidebar.partialClips'),
+    detail: t(entryCount === 1 ? 'location.entryCountOne' : 'location.entryCountOther', { count: entryCount }),
     items: [
-      { type: 'item', key: 'go-to', label: 'Go to Entry...', icon: ListOrdered, onSelect: actions.goToGroup },
+      { type: 'item', key: 'go-to', label: t('location.goToEntry'), icon: ListOrdered, onSelect: actions.goToGroup },
       SEPARATOR('sep-go-to'),
-      { type: 'item', key: 'groups', label: `Show Duplicate Groups (${groupCount})`, icon: LayoutGrid, onSelect: actions.showDuplicateGroups },
-      { type: 'item', key: 'settings', label: 'Duplicate Settings', icon: Settings, onSelect: actions.openDuplicateSettings },
+      { type: 'item', key: 'groups', label: t('location.showDuplicateGroups', { count: groupCount }), icon: LayoutGrid, onSelect: actions.showDuplicateGroups },
+      { type: 'item', key: 'settings', label: t('sidebar.duplicateSettings'), icon: Settings, onSelect: actions.openDuplicateSettings },
       SEPARATOR('sep-back'),
-      { type: 'item', key: 'back', label: 'Back to Grid', icon: ArrowLeft, onSelect: actions.backToGrid },
+      { type: 'item', key: 'back', label: t('sidebar.backToGrid'), icon: ArrowLeft, onSelect: actions.backToGrid },
     ],
   };
 }
@@ -401,16 +413,20 @@ export function buildDuplicatesMenu(groups: DuplicateGroup[], videos: Video[], o
   const reclaim = reclaimableBytes(groups, new Map(videos.map((video) => [video.id, video])));
   return {
     kind: 'duplicates',
-    title: 'Duplicates',
-    detail: `${plural(groups.length, 'group')} · ${plural(videoCount, 'video')} · ${formatSize(reclaim)} to reclaim`,
+    title: t('sidebar.duplicates'),
+    detail: t('location.duplicatesDetail', {
+      groups: t(groups.length === 1 ? 'location.groupCountOne' : 'location.groupCountOther', { count: formatNumber(groups.length) }),
+      videos: t(videoCount === 1 ? 'folder.videoCountOne' : 'folder.videoCountOther', { count: formatNumber(videoCount) }),
+      size: formatSize(reclaim),
+    }),
     items: [
-      { type: 'item', key: 'go-to', label: 'Go to Group...', icon: ListOrdered, onSelect: actions.goToGroup },
+      { type: 'item', key: 'go-to', label: t('location.goToGroup'), icon: ListOrdered, onSelect: actions.goToGroup },
       SEPARATOR('sep-go-to'),
-      { type: 'item', key: 'find', label: 'Find Duplicates Again', icon: ScanSearch, onSelect: actions.findDuplicates },
-      { type: 'item', key: 'switch', label: `Find Again with ${otherMethod}`, icon: Shuffle, onSelect: actions.switchDuplicateMethod },
-      { type: 'item', key: 'settings', label: 'Duplicate Settings', icon: Settings, onSelect: actions.openDuplicateSettings },
+      { type: 'item', key: 'find', label: t('location.findDuplicatesAgain'), icon: ScanSearch, onSelect: actions.findDuplicates },
+      { type: 'item', key: 'switch', label: t('location.findAgainWithMethod', { method: otherMethod }), icon: Shuffle, onSelect: actions.switchDuplicateMethod },
+      { type: 'item', key: 'settings', label: t('sidebar.duplicateSettings'), icon: Settings, onSelect: actions.openDuplicateSettings },
       SEPARATOR('sep-back'),
-      { type: 'item', key: 'back', label: 'Back to Grid', icon: ArrowLeft, onSelect: actions.backToGrid },
+      { type: 'item', key: 'back', label: t('sidebar.backToGrid'), icon: ArrowLeft, onSelect: actions.backToGrid },
     ],
   };
 }

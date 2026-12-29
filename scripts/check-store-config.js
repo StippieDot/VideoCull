@@ -16,7 +16,7 @@ assert.equal(appx.publisher, store.publisher, 'AppX publisher must match product
 assert.equal(appx.publisherDisplayName, store.publisherDisplayName, 'AppX publisher display name must match product metadata');
 assert.equal(appx.displayName, product.displayName, 'AppX display name must match product identity');
 assert.equal(appx.applicationId, 'VideoCull', 'AppX application ID must remain stable');
-assert.deepEqual(appx.languages, ['en-US'], 'Store package must declare en-US');
+assert.deepEqual(appx.languages, ['en-US', 'ja-JP'], 'Store package must declare every language the app offers');
 assert.deepEqual(
   appx.capabilities,
   ['runFullTrust', 'unvirtualizedResources'],

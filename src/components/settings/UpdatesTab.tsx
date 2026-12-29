@@ -1,5 +1,6 @@
 import { RefreshCw } from 'lucide-react';
 import type { AppSettings, DistributionInfo, UpdateInfo } from '../../types';
+import { useT } from '../../i18n';
 import { SwitchRow } from '../SettingRow';
 
 interface UpdatesTabProps {
@@ -17,33 +18,34 @@ export default function UpdatesTab({
   updateInfo,
   onChange,
 }: UpdatesTabProps) {
+  const t = useT();
   const isStore = distributionInfo?.channel === 'microsoft-store';
   // macOS builds are not signed yet, which self-updating requires (see updatesEnabled in electron/main.js).
   if (isStore || window.electronAPI?.platform === 'darwin') {
     return (
       <div className="settings-form">
         <div className="form-group">
-          <label>Current Version</label>
+          <label>{t('settings.updates.currentVersion')}</label>
           <span className="version-display">v{appVersionLabel}</span>
         </div>
         <div className="form-group">
-          <label>{isStore ? 'Microsoft Store edition' : 'Updates'}</label>
-          <span className="help-text">{isStore ? 'Updates are managed and installed by Microsoft Store.' : 'This version does not update itself yet. Download new versions from GitHub Releases.'}</span>
+          <label>{t(isStore ? 'settings.updates.microsoftStoreEdition' : 'settings.tab.updates')}</label>
+          <span className="help-text">{t(isStore ? 'settings.updates.storeManaged' : 'settings.updates.noSelfUpdate')}</span>
         </div>
       </div>
     );
   }
 
   const statusLabel: Record<string, string> = {
-    idle: 'Not checked yet',
-    checking: 'Checking for updates…',
-    available: `Update available: v${updateInfo.version}`,
-    downloading: `Downloading… ${updateInfo.percent ?? 0}%`,
-    ready: `v${updateInfo.version} ready to install`,
-    scheduled: `v${updateInfo.version} will install when VideoCull exits`,
-    deferred: `v${updateInfo.version} postponed until the next launch`,
-    'up-to-date': "You're up to date",
-    error: `Error: ${updateInfo.message ?? 'unknown'}`,
+    idle: t('settings.updates.statusIdle'),
+    checking: t('settings.updates.statusChecking'),
+    available: t('settings.updates.statusAvailable', { version: updateInfo.version ?? '' }),
+    downloading: t('settings.updates.statusDownloading', { percent: updateInfo.percent ?? 0 }),
+    ready: t('settings.updates.statusReady', { version: updateInfo.version ?? '' }),
+    scheduled: t('settings.updates.statusScheduled', { version: updateInfo.version ?? '' }),
+    deferred: t('settings.updates.statusDeferred', { version: updateInfo.version ?? '' }),
+    'up-to-date': t('settings.updates.statusUpToDate'),
+    error: t('settings.updates.statusError', { message: updateInfo.message ?? t('settings.updates.unknownError') }),
   };
   const hasDownloadedUpdate = updateInfo.status === 'ready' || updateInfo.status === 'scheduled' || updateInfo.status === 'deferred';
   const isBusy = updateInfo.status === 'checking' || updateInfo.status === 'downloading' || updateInfo.status === 'available';
@@ -53,7 +55,7 @@ export default function UpdatesTab({
       <div className="settings-card">
         <div className="settings-row">
           <div className="settings-row-text">
-            <span className="settings-row-label">Version <span className="version-display">v{appVersionLabel}</span></span>
+            <span className="settings-row-label">{t('settings.updates.version')} <span className="version-display">v{appVersionLabel}</span></span>
             <span className={`update-status-label update-status-${updateInfo.status}`}>
               {statusLabel[updateInfo.status] ?? updateInfo.status}
             </span>
@@ -71,7 +73,7 @@ export default function UpdatesTab({
                 disabled={isBusy}
               >
                 <RefreshCw size={14} />
-                {updateInfo.status === 'checking' ? 'Checking…' : 'Check for updates'}
+                {t(updateInfo.status === 'checking' ? 'settings.updates.checkingButton' : 'settings.updates.checkForUpdates')}
               </button>
             )}
             {hasDownloadedUpdate && (
@@ -80,14 +82,14 @@ export default function UpdatesTab({
                   className="btn-install-update"
                   onClick={() => void window.electronAPI?.installUpdate()}
                 >
-                  Update now to v{updateInfo.version}
+                  {t('settings.updates.updateNow', { version: updateInfo.version ?? '' })}
                 </button>
                 {updateInfo.status !== 'scheduled' && (
                   <button
                     className="btn-check-updates"
                     onClick={() => void window.electronAPI?.scheduleUpdateOnExit()}
                   >
-                    Install on exit
+                    {t('settings.updates.installOnExit')}
                   </button>
                 )}
                 {updateInfo.status !== 'deferred' && (
@@ -95,7 +97,7 @@ export default function UpdatesTab({
                     className="btn-check-updates"
                     onClick={() => void window.electronAPI?.deferUpdate()}
                   >
-                    Ask me later
+                    {t('settings.updates.askMeLater')}
                   </button>
                 )}
               </>
@@ -103,8 +105,8 @@ export default function UpdatesTab({
           </div>
         </div>
         <SwitchRow
-          label="Automatically check for updates on startup"
-          help="Downloads updates in the background. Nothing installs until you choose Update now or Install on exit. Takes effect after a restart."
+          label={t('settings.updates.autoCheck')}
+          help={t('settings.updates.autoCheckHelp')}
           checked={localSettings.autoUpdates}
           onChange={(checked) => onChange('autoUpdates', checked)}
         />

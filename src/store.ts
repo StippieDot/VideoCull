@@ -27,6 +27,7 @@ import {
   normalizeFolder,
 } from './utils';
 import { getPreloadedColorTheme } from './theme';
+import { applyLanguageSetting, t } from './i18n';
 import { buildUndoEntry, editsFor, reviewFieldsOf, STATUS_LABELS, type ReviewEdit } from './undo-history';
 import {
   applyKeeperOrderToGroups,
@@ -55,7 +56,11 @@ function indexVideosById(videos: Video[]): Record<string, Video> {
   return byId;
 }
 
-export const DUPLICATE_METHOD_NAMES: Record<DuplicateComparisonMode, string> = { phash: 'pHash', visual: 'Visual Similarity' };
+// Getters so the names follow the current language.
+export const DUPLICATE_METHOD_NAMES: Record<DuplicateComparisonMode, string> = {
+  get phash() { return t('logic.duplicateMethodPhash'); },
+  get visual() { return t('logic.duplicateMethodVisual'); },
+};
 
 /** The method other than the one the shown duplicates were found with (or the setting, before any run). */
 export function otherDuplicateMethod(state: Pick<VideoStore, 'lastDuplicateMethod' | 'settings'>): DuplicateComparisonMode {
@@ -673,8 +678,8 @@ export function saveSettingsQuietly(): void {
     if (ok) return;
     console.error('[store] Settings could not be saved');
     useStore.getState().pushToast({
-      title: 'Settings not saved',
-      detail: 'VideoCull could not write its settings file. Recent changes may be lost after a restart.',
+      title: t('store.settingsNotSavedTitle'),
+      detail: t('store.settingsNotSavedDetail'),
       kind: 'error',
       dedupeKey: 'settings-save-failed',
     });
@@ -778,11 +783,11 @@ function moveThroughHistory(get: StoreGet, set: StoreSet, direction: 'undo' | 'r
 
   const opposite = direction === 'undo' ? 'redo' : 'undo';
   state.pushToast({
-    title: direction === 'undo' ? 'Undone' : 'Redone',
+    title: direction === 'undo' ? t('store.undone') : t('store.redone'),
     detail: entry.label,
     kind: 'info',
     replaceKey: 'undo-history',
-    actionLabel: direction === 'undo' ? 'Redo' : 'Undo',
+    actionLabel: direction === 'undo' ? t('common.redo') : t('common.undo'),
     action: () => { get()[opposite](); },
   });
   return entry;
@@ -800,7 +805,7 @@ export function runWithUndoAction(edit: () => void): { actionLabel?: string; act
   const entry = top();
   if (!entry || entry === previous) return {};
   return {
-    actionLabel: 'Undo',
+    actionLabel: t('common.undo'),
     action: () => {
       const state = useStore.getState();
       if (top() === entry) state.undo();
@@ -817,7 +822,7 @@ async function saveTagVocabulary(get: StoreGet, set: StoreSet, change: (tags: Ta
   set({ settings: { ...get().settings, tags: change(before) } });
   if (await persistSettings()) return true;
   set({ settings: { ...get().settings, tags: before } });
-  get().pushToast({ title: failureTitle, detail: 'VideoCull could not save its settings.', kind: 'error' });
+  get().pushToast({ title: failureTitle, detail: t('store.settingsSaveFailedDetail'), kind: 'error' });
   return false;
 }
 
@@ -827,15 +832,15 @@ async function restoreTags(get: StoreGet, set: StoreSet, found: TagDefinition[])
     const result = restoreFoundTags(tags, found);
     renamed = result.renamed;
     return result.vocabulary;
-  }, 'Tags not restored');
+  }, t('store.tagsNotRestored'));
   if (!saved) return;
   for (const { found: restored, existing } of renamed) {
     get().pushToast({
-      title: `Restored as "${restored.name}"`,
-      detail: `A tag named "${existing.name}" already exists. Merge them to keep one tag.`,
+      title: t('store.tagRestoredAs', { name: restored.name }),
+      detail: t('store.tagNameExistsMergeDetail', { name: existing.name }),
       kind: 'info',
       durationMs: 15000,
-      actionLabel: 'Merge',
+      actionLabel: t('common.merge'),
       action: () => { void get().mergeTag(restored.id, existing.id); },
     });
   }
@@ -856,7 +861,7 @@ async function retireTag(get: StoreGet, set: StoreSet, tagId: string, intoId: st
   });
   if (!await persistSettings()) {
     set({ settings: { ...get().settings, tags, tagTombstones, tagMerges } });
-    get().pushToast({ title: intoId ? 'Tags not merged' : 'Tag not deleted', detail: 'VideoCull could not save its settings.', kind: 'error' });
+    get().pushToast({ title: intoId ? t('store.tagsNotMerged') : t('store.tagNotDeleted'), detail: t('store.settingsSaveFailedDetail'), kind: 'error' });
     return false;
   }
   // Videos first, so a filter that moves to the replacing tag finds them.
@@ -975,6 +980,7 @@ const useStore = create<VideoStore>((set, get) => ({
   persistedSettings: {},
   settings: {
     theme: getPreloadedColorTheme(),
+    language: 'auto',
     cacheLocation: 'centralised',
     centralCachePath: null,
     perDriveCachePaths: {},
@@ -1132,8 +1138,8 @@ const useStore = create<VideoStore>((set, get) => ({
     if (missing.length > 0) {
       get().pushToast({
         title: reachable.length === 0
-          ? (missing.length === 1 ? 'Folder unavailable' : 'Folders unavailable')
-          : `${missing.length} ${missing.length === 1 ? 'folder' : 'folders'} not opened`,
+          ? (missing.length === 1 ? t('common.folderUnavailable') : t('common.foldersUnavailable'))
+          : t(missing.length === 1 ? 'store.foldersNotOpenedOne' : 'store.foldersNotOpenedOther', { count: missing.length }),
         detail: missing.map(formatRecentPath).join('\n'),
         kind: 'warning',
         dedupeKey: `recent-unavailable:${sessionKey(session.folders)}`,
@@ -1405,13 +1411,13 @@ const useStore = create<VideoStore>((set, get) => ({
   },
 
   setVideoRating: (videoId, rating) => {
-    recordReviewEdit(get, set, rating === 0 ? 'Clear rating' : `Rate ${rating} ★`, [{ videoId, values: { rating } }]);
+    recordReviewEdit(get, set, rating === 0 ? t('store.clearRating') : t('store.rateRating', { rating }), [{ videoId, values: { rating } }]);
   },
 
   toggleFavorite: (videoId) => {
     const video = get().videos.find((item) => item.id === videoId);
     if (!video) return;
-    recordReviewEdit(get, set, video.favorite ? 'Remove favourite' : 'Favourite', [
+    recordReviewEdit(get, set, video.favorite ? t('store.removeFavourite') : t('store.favourite'), [
       { videoId, values: { favorite: !video.favorite } },
     ]);
   },
@@ -1425,7 +1431,7 @@ const useStore = create<VideoStore>((set, get) => ({
       ...(features.ratings ? { rating: 0 as const } : {}),
       ...(features.favorites ? { favorite: false } : {}),
     };
-    recordReviewEdit(get, set, 'Reset everything', videoIds.map((videoId) => ({ videoId, values })));
+    recordReviewEdit(get, set, t('store.resetEverything'), videoIds.map((videoId) => ({ videoId, values })));
   },
 
   undo: () => moveThroughHistory(get, set, 'undo'),
@@ -1488,7 +1494,7 @@ const useStore = create<VideoStore>((set, get) => ({
     const existing = findTagByName(get().settings.tags, trimmed);
     if (existing) return existing;
     const tag: TagDefinition = { id: createTagId(), name: trimmed, color: nextTagColor(get().settings.tags) };
-    if (!await saveTagVocabulary(get, set, (tags) => [...tags, tag], 'Tag not created')) return null;
+    if (!await saveTagVocabulary(get, set, (tags) => [...tags, tag], t('store.tagNotCreated'))) return null;
     return tag;
   },
 
@@ -1497,12 +1503,12 @@ const useStore = create<VideoStore>((set, get) => ({
     if (patch.name !== undefined && !name) return false;
     const clash = name ? findTagByName(get().settings.tags, name) : undefined;
     if (clash && clash.id !== tagId) {
-      get().pushToast({ title: 'Tag not renamed', detail: `A tag named "${clash.name}" already exists.`, kind: 'warning' });
+      get().pushToast({ title: t('store.tagNotRenamed'), detail: t('store.tagNameExistsDetail', { name: clash.name }), kind: 'warning' });
       return false;
     }
     return saveTagVocabulary(get, set, (tags) => tags.map((tag) => (
       tag.id === tagId ? { ...tag, ...(name ? { name } : {}), ...(patch.color ? { color: patch.color } : {}) } : tag
-    )), 'Tag not changed');
+    )), t('store.tagNotChanged'));
   },
 
   deleteTag: (tagId) => retireTag(get, set, tagId, null),
@@ -1513,7 +1519,7 @@ const useStore = create<VideoStore>((set, get) => ({
     return retireTag(get, set, fromId, intoId);
   },
 
-  moveTag: (tagId, index) => saveTagVocabulary(get, set, (tags) => moveTagTo(tags, tagId, index), 'Tag not moved'),
+  moveTag: (tagId, index) => saveTagVocabulary(get, set, (tags) => moveTagTo(tags, tagId, index), t('store.tagNotMoved')),
 
   toggleTag: (videoIds, tagId) => {
     const { videosById } = get();
@@ -1531,7 +1537,7 @@ const useStore = create<VideoStore>((set, get) => ({
       const video = videosById[videoId];
       return video ? [{ videoId, values: { tags: withTag(video, tag, add, vocabularyById) } }] : [];
     });
-    recordReviewEdit(get, set, `${add ? 'Tag' : 'Untag'} "${tag.name}"`, edits);
+    recordReviewEdit(get, set, t(add ? 'store.tagVideo' : 'store.untagVideo', { name: tag.name }), edits);
   },
 
   reconcileLoadedTags: () => {
@@ -1545,11 +1551,11 @@ const useStore = create<VideoStore>((set, get) => ({
     if (fresh.length === 0 || !settings.features.tags) return;
     for (const tag of fresh) offeredTagIds.add(tag.id);
     get().pushToast({
-      title: `Restore ${fresh.length === 1 ? '1 tag' : `${fresh.length} tags`} found in these folders?`,
+      title: t(fresh.length === 1 ? 'store.restoreFoundTagsOne' : 'store.restoreFoundTagsOther', { count: fresh.length }),
       detail: fresh.map((tag) => tag.name).join(', '),
       kind: 'info',
       durationMs: 15000,
-      actionLabel: 'Restore',
+      actionLabel: t('common.restore'),
       action: () => { void restoreTags(get, set, fresh); },
     });
   },
@@ -2084,7 +2090,7 @@ const useStore = create<VideoStore>((set, get) => ({
     const rounded = Math.round(time * 10) / 10;
     const existing = get().videos.find((v) => v.id === videoId)?.bookmarks ?? [];
     if (existing.includes(rounded)) return;
-    recordReviewEdit(get, set, 'Add bookmark', [
+    recordReviewEdit(get, set, t('store.addBookmark'), [
       { videoId, values: { bookmarks: [...existing, rounded].sort((a, b) => a - b) } },
     ]);
   },
@@ -2092,7 +2098,7 @@ const useStore = create<VideoStore>((set, get) => ({
   removeBookmark: (videoId, time) => {
     const existing = get().videos.find((v) => v.id === videoId)?.bookmarks ?? [];
     if (!existing.includes(time)) return;
-    recordReviewEdit(get, set, 'Remove bookmark', [
+    recordReviewEdit(get, set, t('store.removeBookmark'), [
       { videoId, values: { bookmarks: existing.filter((t) => t !== time) } },
     ]);
   },
@@ -2207,6 +2213,7 @@ const useStore = create<VideoStore>((set, get) => ({
         ...(newSettings.duplicates ?? {}),
       },
     };
+    if (mergedSettings.language !== state.settings.language) applyLanguageSetting(mergedSettings.language);
     const defaultSortChanged = mergedSettings.defaultSortBy !== state.settings.defaultSortBy;
     const defaultSortOrderChanged = mergedSettings.defaultSortOrder !== state.settings.defaultSortOrder;
     const defaultGroupByFolderChanged = mergedSettings.defaultGroupByFolder !== state.settings.defaultGroupByFolder;
@@ -2253,32 +2260,32 @@ const useStore = create<VideoStore>((set, get) => ({
       (!mergedSettings.features.codecBadges && (state.sortBy === 'resolution' || state.sortBy === 'fps' || state.sortBy === 'codec' || state.sortBy === 'bitrate'));
     if (activeFeatureSortDisabled && !defaultSortChanged) {
       get().pushToast({
-        title: 'Sort reset',
-        detail: `${state.sortBy === 'rating' ? 'Rating' : 'Media'} sort was disabled, so sorting changed to Name.`,
+        title: t('store.sortResetTitle'),
+        detail: state.sortBy === 'rating' ? t('store.sortResetRatingDetail') : t('store.sortResetMediaDetail'),
         kind: 'warning',
         dedupeKey: 'settings-sort-reset',
       });
     }
     if (state.minRatingFilter > 0 && !mergedSettings.features.ratings) {
       get().pushToast({
-        title: 'Filter cleared',
-        detail: 'Rating filter was cleared because Ratings is disabled.',
+        title: t('store.filterClearedTitle'),
+        detail: t('store.ratingFilterClearedDetail'),
         kind: 'warning',
         dedupeKey: 'settings-rated-filter-cleared',
       });
     }
     if (state.favoritesFilter && !mergedSettings.features.favorites) {
       get().pushToast({
-        title: 'Filter cleared',
-        detail: 'Favorites filter was cleared because Favorites is disabled.',
+        title: t('store.filterClearedTitle'),
+        detail: t('store.favoritesFilterClearedDetail'),
         kind: 'warning',
         dedupeKey: 'settings-favorites-filter-cleared',
       });
     }
     if (state.incompatibleFilter && !mergedSettings.features.compatibilityCheck) {
       get().pushToast({
-        title: 'Filter cleared',
-        detail: 'Incompatible filter was cleared because compatibility checks are disabled.',
+        title: t('store.filterClearedTitle'),
+        detail: t('store.incompatibleFilterClearedDetail'),
         kind: 'warning',
         dedupeKey: 'settings-incompatible-filter-cleared',
       });
@@ -2329,6 +2336,7 @@ const useStore = create<VideoStore>((set, get) => ({
         sortOrder: fullSettings.defaultSortOrder,
         groupByFolder: fullSettings.defaultGroupByFolder,
       };
+      applyLanguageSetting(fullSettings.language);
       set({
         settings: fullSettings,
         cardScale: fullSettings.defaultCardScale,

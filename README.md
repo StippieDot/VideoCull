@@ -238,6 +238,7 @@ Review shortcuts are customizable in Settings.
 
 | Setting | Options | Default |
 |---------|---------|---------|
+| Language | Auto (system) / English / Japanese | Auto (system) |
 | Cache location | Centralised / Per-drive / Distributed | Centralised |
 | Thumbnails per video | 1, 2, 4, 6, 9 | 6 |
 | Default card scale | 0.5x - 2.0x | 1.0x |

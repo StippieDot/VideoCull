@@ -1,5 +1,6 @@
 import type { ToastInput, ToastKind, Video, VideoReviewChanges, VideoReviewUpdate } from './types';
 import { isFolderInside } from './utils';
+import { t } from './i18n';
 
 const SAVE_RETRY_DELAY_MS = 750;
 const MAX_SAVE_RETRY_ATTEMPTS = 3;
@@ -40,7 +41,7 @@ export function findRootForVideo(video: Video, directories: string[], fallback: 
 }
 
 export function folderLabel(pathValue: string | null | undefined): string {
-  if (!pathValue) return 'folder';
+  if (!pathValue) return t('reviewSave.folderFallback');
   const parts = pathValue.split(/[/\\]/).filter(Boolean);
   return parts.slice(-1)[0] || pathValue;
 }
@@ -138,8 +139,8 @@ async function saveQueuedUpdatesOnce(directory: string, updates: VideoReviewUpda
   }
   markDropped(updates);
   notify({
-    title: 'Decisions not saved',
-    detail: `${plural(updates.length, 'change')} could be lost for "${folderLabel(directory)}".`,
+    title: t('reviewSave.decisionsNotSavedTitle'),
+    detail: t(updates.length === 1 ? 'reviewSave.decisionsNotSavedDetailOne' : 'reviewSave.decisionsNotSavedDetailOther', { count: updates.length, folder: folderLabel(directory) }),
     kind: 'error',
     dedupeKey: `save-exhausted:${directory}`,
   });
@@ -290,8 +291,8 @@ function flushRetryQueue(directory: string) {
         });
         markDropped(retryPayload);
         notify({
-          title: 'Decisions not saved',
-          detail: `${plural(retryPayload.length, 'change')} could be lost for "${folderLabel(directory)}".`,
+          title: t('reviewSave.decisionsNotSavedTitle'),
+          detail: t(retryPayload.length === 1 ? 'reviewSave.decisionsNotSavedDetailOne' : 'reviewSave.decisionsNotSavedDetailOther', { count: retryPayload.length, folder: folderLabel(directory) }),
           kind: 'error',
           dedupeKey: `save-exhausted:${directory}`,
         });
@@ -305,8 +306,8 @@ function flushRetryQueue(directory: string) {
       });
       if (state.attempts === 1) {
         notify({
-          title: 'Saving decisions delayed',
-          detail: `Retrying ${plural(retryPayload.length, 'change')} for "${folderLabel(directory)}".`,
+          title: t('reviewSave.savingDecisionsDelayedTitle'),
+          detail: t(retryPayload.length === 1 ? 'reviewSave.retryingDecisionsDetailOne' : 'reviewSave.retryingDecisionsDetailOther', { count: retryPayload.length, folder: folderLabel(directory) }),
           kind: 'warning',
           dedupeKey: `save-delayed:${directory}`,
         });
@@ -327,8 +328,8 @@ function flushRetryQueue(directory: string) {
         console.error('[store] saveReviewState retry failed permanently', err);
         markDropped(retryPayload);
         notify({
-          title: 'Decisions not saved',
-          detail: `${plural(retryPayload.length, 'change')} could be lost for "${folderLabel(directory)}".`,
+          title: t('reviewSave.decisionsNotSavedTitle'),
+          detail: t(retryPayload.length === 1 ? 'reviewSave.decisionsNotSavedDetailOne' : 'reviewSave.decisionsNotSavedDetailOther', { count: retryPayload.length, folder: folderLabel(directory) }),
           kind: 'error',
           dedupeKey: `save-exhausted:${directory}`,
         });
@@ -342,8 +343,8 @@ function flushRetryQueue(directory: string) {
       });
       if (state.attempts === 1) {
         notify({
-          title: 'Saving decisions delayed',
-          detail: `Retrying ${plural(retryPayload.length, 'change')} for "${folderLabel(directory)}".`,
+          title: t('reviewSave.savingDecisionsDelayedTitle'),
+          detail: t(retryPayload.length === 1 ? 'reviewSave.retryingDecisionsDetailOne' : 'reviewSave.retryingDecisionsDetailOther', { count: retryPayload.length, folder: folderLabel(directory) }),
           kind: 'warning',
           dedupeKey: `save-delayed:${directory}`,
         });
@@ -398,8 +399,8 @@ export function persistReviewState(
 
         console.warn('[store] saveReviewState returned false', { count: rootUpdates.length });
         notify({
-          title: 'Saving decisions delayed',
-          detail: `Retrying ${plural(rootUpdates.length, 'change')} for "${folderLabel(root)}".`,
+          title: t('reviewSave.savingDecisionsDelayedTitle'),
+          detail: t(rootUpdates.length === 1 ? 'reviewSave.retryingDecisionsDetailOne' : 'reviewSave.retryingDecisionsDetailOther', { count: rootUpdates.length, folder: folderLabel(root) }),
           kind: 'warning',
           dedupeKey: `save-delayed:${root}`,
         });
@@ -408,8 +409,8 @@ export function persistReviewState(
       .catch((err) => {
         console.error('[store] saveReviewState failed', err);
         notify({
-          title: 'Saving decisions delayed',
-          detail: `Retrying ${plural(rootUpdates.length, 'change')} for "${folderLabel(root)}".`,
+          title: t('reviewSave.savingDecisionsDelayedTitle'),
+          detail: t(rootUpdates.length === 1 ? 'reviewSave.retryingDecisionsDetailOne' : 'reviewSave.retryingDecisionsDetailOther', { count: rootUpdates.length, folder: folderLabel(root) }),
           kind: 'warning',
           dedupeKey: `save-delayed:${root}`,
         });

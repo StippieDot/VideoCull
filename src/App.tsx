@@ -43,6 +43,7 @@ import { formatRecentPath, isFolderInside, normalizeFolder } from './utils';
 import { getDefaultSortOrder } from './listColumns';
 import { completeDevInteractionOnNextPaint, recordReactCommit } from './perf-dev';
 import { applyDocumentTheme } from './theme';
+import { applyLanguageSetting, useT } from './i18n';
 import './App.css';
 import { openVideoExternally, revealInExplorer } from './appCommands';
 import { sameSessionFolders } from './sessions';
@@ -68,6 +69,7 @@ function blurPointerActivatedButton(event: MouseEvent) {
 const FOLDER_PANE_AUTO_COLLAPSE_WIDTH = 1440;
 
 export default function App() {
+  const t = useT();
   const directory = useStore((s) => s.directory);
   const directories = useStore((s) => s.directories);
   const videoCount = useStore((s) => s.videos.length);
@@ -282,8 +284,8 @@ export default function App() {
     state.updateSettings({ globalMute: nextGlobalMute });
     saveSettingsQuietly();
     pushToast({
-      title: nextGlobalMute ? 'Muted' : 'Audio on',
-      detail: nextGlobalMute ? 'In-app video playback is muted.' : 'In-app video playback can use audio.',
+      title: nextGlobalMute ? t('app.muted') : t('app.audioOn'),
+      detail: nextGlobalMute ? t('app.mutedDetail') : t('app.audioOnDetail'),
       kind: 'info',
       dedupeKey: 'global-mute-toggle',
     });
@@ -295,8 +297,8 @@ export default function App() {
     state.updateSettings({ theme: nextTheme });
     saveSettingsQuietly();
     pushToast({
-      title: nextTheme === 'light' ? 'Light mode' : 'Dark mode',
-      detail: `VideoCull now uses the ${nextTheme} theme.`,
+      title: nextTheme === 'light' ? t('app.lightMode') : t('app.darkMode'),
+      detail: nextTheme === 'light' ? t('app.lightThemeDetail') : t('app.darkThemeDetail'),
       kind: 'info',
       dedupeKey: 'theme-toggle',
     });
@@ -308,16 +310,18 @@ export default function App() {
       if (!scheduled) throw new Error('No downloaded update is ready');
       setUpdateBannerDismissed(true);
       pushToast({
-        title: 'Update scheduled',
-        detail: `VideoCull v${updateInfo.version ?? 'the latest version'} will install when the app closes.`,
+        title: t('app.updateScheduled'),
+        detail: updateInfo.version
+          ? t('app.updateScheduledDetail', { version: updateInfo.version })
+          : t('app.updateScheduledDetailLatest'),
         kind: 'info',
         dedupeKey: 'update-scheduled',
       });
     } catch (err) {
       console.warn('[app] Failed to schedule update:', err);
       pushToast({
-        title: 'Could not schedule update',
-        detail: 'Try updating now or check for updates again.',
+        title: t('app.couldNotScheduleUpdate'),
+        detail: t('app.couldNotScheduleUpdateDetail'),
         kind: 'error',
         dedupeKey: 'update-schedule-failed',
       });
@@ -332,8 +336,8 @@ export default function App() {
     } catch (err) {
       console.warn('[app] Failed to defer update:', err);
       pushToast({
-        title: 'Could not defer update',
-        detail: 'The update choice could not be saved for this session.',
+        title: t('app.couldNotDeferUpdate'),
+        detail: t('app.couldNotDeferUpdateDetail'),
         kind: 'error',
         dedupeKey: 'update-defer-failed',
       });
@@ -363,6 +367,7 @@ export default function App() {
   }, []);
 
   useEffect(() => window.electronAPI?.onSettingsChanged?.((patch) => {
+    if (patch.language !== undefined) applyLanguageSetting(patch.language);
     // Already on disk: update the baseline too, so the next save does not send these keys back.
     useStore.setState((state) => ({
       settings: { ...state.settings, ...patch },
@@ -465,9 +470,9 @@ export default function App() {
           if (activeVideos.length === 0) break;
           try {
             await copyTextToClipboard(activeVideos.map((video) => video.path).join('\n'));
-            pushToast({ title: activeVideos.length === 1 ? 'Path copied' : `${activeVideos.length} paths copied`, kind: 'success' });
+            pushToast({ title: activeVideos.length === 1 ? t('app.pathCopied') : t('app.pathsCopied', { count: activeVideos.length }), kind: 'success' });
           } catch {
-            pushToast({ title: 'Copy failed', detail: 'The path could not be copied to the clipboard.', kind: 'error' });
+            pushToast({ title: t('app.copyFailed'), detail: t('app.copyFailedDetail'), kind: 'error' });
           }
           break;
         }
@@ -539,8 +544,8 @@ export default function App() {
             setWhatsNew(releases);
           } else {
             pushToast({
-              title: 'No highlights yet',
-              detail: appVersion ? `There are no What's New highlights for v${appVersion}.` : 'There are no What\'s New highlights for this version.',
+              title: t('app.noHighlightsYet'),
+              detail: appVersion ? t('app.noHighlightsDetailVersion', { version: appVersion }) : t('app.noHighlightsDetail'),
               kind: 'info',
               dedupeKey: 'whats-new-empty',
             });
@@ -562,7 +567,7 @@ export default function App() {
         }
         case 'clear-cache': {
           if (state.directories.length > 0) {
-            const confirmed = window.confirm('Are you sure you want to clear the cache for all loaded folders? All manual review decisions will be lost.');
+            const confirmed = window.confirm(t('app.clearCacheConfirm'));
             if (confirmed) {
               let clearedCount = 0;
               let failedCount = 0;
@@ -573,7 +578,7 @@ export default function App() {
                 } else {
                   failedCount += 1;
                   pushToast({
-                    title: 'Cache clear failed',
+                    title: t('app.cacheClearFailed'),
                     detail: formatRecentPath(dir),
                     kind: 'error',
                     dedupeKey: `cache-clear-failed:${dir}`,
@@ -581,10 +586,10 @@ export default function App() {
                 }
               }
               pushToast({
-                title: failedCount > 0 ? 'Cache clear incomplete' : 'Cache cleared',
+                title: failedCount > 0 ? t('app.cacheClearIncomplete') : t('app.cacheCleared'),
                 detail: failedCount > 0
-                  ? `${clearedCount} cleared, ${failedCount} failed.`
-                  : `${clearedCount} ${clearedCount === 1 ? 'folder' : 'folders'} will be rebuilt.`,
+                  ? t('app.cacheClearResultDetail', { cleared: clearedCount, failed: failedCount })
+                  : t(clearedCount === 1 ? 'app.cacheRebuildDetailOne' : 'app.cacheRebuildDetailOther', { count: clearedCount }),
                 kind: failedCount > 0 ? 'warning' : 'success',
                 dedupeKey: `cache-cleared:${state.directories.join('|')}`,
               });
@@ -636,8 +641,8 @@ export default function App() {
       handleMenuAction(action).catch((err) => {
         console.warn(`[app] Menu action "${action}" failed:`, err);
         useStore.getState().pushToast({
-          title: 'Menu action failed',
-          detail: 'The action could not be completed. See the log for details.',
+          title: t('app.menuActionFailed'),
+          detail: t('app.menuActionFailedDetail'),
           kind: 'error',
           dedupeKey: 'menu-action-failed',
         });
@@ -822,8 +827,8 @@ export default function App() {
     if (!result.valid || !result.isDirectory) {
       const isShortcut = droppedPath.toLowerCase().endsWith('.lnk');
       pushToast(isShortcut
-        ? 'Shortcuts are not supported. Please drop the actual folder.'
-        : 'Please drop a valid folder path. Files are not supported.', 'error');
+        ? t('app.dropShortcutUnsupported')
+        : t('app.dropInvalidFolder'), 'error');
       return;
     }
     handleDirectoryPicked(droppedPath);
@@ -843,13 +848,13 @@ export default function App() {
     setTimeout(() => {
       pushToast(changed
         ? {
-          title: 'Folder added',
+          title: t('app.folderAdded'),
           detail: formatRecentPath(folderPath),
           kind: 'success',
           dedupeKey: `folder-added:${folderPath}`,
         }
         : {
-          title: 'Folder already covered',
+          title: t('app.folderAlreadyCovered'),
           detail: formatRecentPath(folderPath),
           kind: 'info',
           dedupeKey: `folder-covered:${folderPath}`,
@@ -870,8 +875,8 @@ export default function App() {
     setPendingQueueConfirm(null);
     if (added) {
       pushToast({
-        title: 'Action queued',
-        detail: `${describeQueuedAction(queued)} will start automatically when current processing finishes.`,
+        title: t('app.actionQueued'),
+        detail: t('app.actionQueuedDetail', { action: describeQueuedAction(queued) }),
         kind: 'info',
         dedupeKey: `queued:${queuedActionKey(queued)}`,
       });
@@ -997,8 +1002,10 @@ export default function App() {
         <button
           className={`app-global-mute ${globalMute ? 'active' : ''}`}
           onClick={toggleGlobalMute}
-          title={`${globalMute ? 'Unmute' : 'Mute'} in-app playback (${formatKeybind(globalMuteKeybind)})`}
-          aria-label={globalMute ? 'Unmute in-app playback' : 'Mute in-app playback'}
+          title={globalMute
+            ? t('app.unmutePlaybackTitle', { key: formatKeybind(globalMuteKeybind) })
+            : t('app.mutePlaybackTitle', { key: formatKeybind(globalMuteKeybind) })}
+          aria-label={globalMute ? t('app.unmutePlayback') : t('app.mutePlayback')}
         >
           {globalMute ? <VolumeX size={17} /> : <Volume2 size={17} />}
         </button>
@@ -1115,13 +1122,13 @@ export default function App() {
           {isScanning && videoCount === 0 && (
             <div className="scanning-overlay">
               <div className="scanning-spinner" />
-              <p>Scanning for videos...</p>
+              <p>{t('app.scanningForVideos')}</p>
             </div>
           )}
           {isScanning && videoCount > 0 && (
             <div className="scanning-overlay">
               <div className="scanning-spinner" />
-              <p>Scanning folders...</p>
+              <p>{t('app.scanningFolders')}</p>
             </div>
           )}
         </main>
@@ -1131,8 +1138,8 @@ export default function App() {
       {isDragOver && (
         <div className="drag-overlay">
           <div className="drag-overlay-inner">
-            <span className="drag-overlay-icon">Folder</span>
-            <span>Drop folder to open</span>
+            <span className="drag-overlay-icon">{t('app.dropFolderIcon')}</span>
+            <span>{t('app.dropFolderToOpen')}</span>
           </div>
         </div>
       )}
@@ -1149,14 +1156,14 @@ export default function App() {
             onClick={(e) => e.stopPropagation()}
             onKeyDown={handleDropModalKeyDown}
           >
-            <p className="drop-modal-title" id="drop-modal-title">Open folder</p>
+            <p className="drop-modal-title" id="drop-modal-title">{t('app.openFolder')}</p>
             <p className="drop-modal-path" id="drop-modal-path" title={dropModalPath}>
               {dropModalPath.split(/[/\\]/).slice(-2).join(' / ')}
             </p>
             <div className="drop-modal-actions">
-              <button className="btn btn-primary" autoFocus onClick={handleDropModalOpenNew}>Open as new</button>
-              <button className="btn btn-ghost" onClick={handleDropModalAddSession}>Add to session</button>
-              <button className="btn btn-ghost" onClick={() => setDropModalPath(null)}>Cancel</button>
+              <button className="btn btn-primary" autoFocus onClick={handleDropModalOpenNew}>{t('app.openAsNew')}</button>
+              <button className="btn btn-ghost" onClick={handleDropModalAddSession}>{t('app.addToSession')}</button>
+              <button className="btn btn-ghost" onClick={() => setDropModalPath(null)}>{t('app.cancel')}</button>
             </div>
           </div>
         </div>
@@ -1174,19 +1181,19 @@ export default function App() {
             onKeyDown={handleQueueModalKeyDown}
           >
             <p className="drop-modal-title" id="queue-confirm-title">
-              {pendingQueueConfirm.runNow ? 'Queue or run now?' : 'Queue action?'}
+              {pendingQueueConfirm.runNow ? t('app.queueOrRunNowTitle') : t('app.queueActionTitle')}
             </p>
             <p className="permanent-delete-warning" id="queue-confirm-detail">
-              <strong>{pendingQueueConfirm.activeLabel}</strong> is currently running.{' '}
+              <strong>{pendingQueueConfirm.activeLabel}</strong>{t('app.queueRunningSuffix')}{' '}
               {pendingQueueConfirm.runNow
                 ? pendingQueueConfirm.action.waitForVerify
-                  ? `Queue "${describeQueuedAction(pendingQueueConfirm.action)}" to start automatically when it finishes, or run it now using the cached list.`
-                  : `Queue "${describeQueuedAction(pendingQueueConfirm.action)}" to start automatically when it finishes, or run it now in parallel.`
-                : `Queue "${describeQueuedAction(pendingQueueConfirm.action)}" to start automatically when it finishes?`}
+                  ? t('app.queueDetailCached', { action: describeQueuedAction(pendingQueueConfirm.action) })
+                  : t('app.queueDetailParallel', { action: describeQueuedAction(pendingQueueConfirm.action) })
+                : t('app.queueDetailOnly', { action: describeQueuedAction(pendingQueueConfirm.action) })}
             </p>
             <div className="drop-modal-actions">
               <button type="button" className="btn btn-ghost" onClick={() => setPendingQueueConfirm(null)}>
-                Cancel
+                {t('app.cancel')}
               </button>
               {pendingQueueConfirm.runNow && (
                 <button
@@ -1198,7 +1205,7 @@ export default function App() {
                     runNow?.();
                   }}
                 >
-                  Run now
+                  {t('app.runNow')}
                 </button>
               )}
               <button
@@ -1207,7 +1214,7 @@ export default function App() {
                 autoFocus
                 onClick={handleConfirmQueueAction}
               >
-                Queue after
+                {t('app.queueAfter')}
               </button>
             </div>
           </div>
@@ -1219,16 +1226,16 @@ export default function App() {
       {/* Update-ready banner */}
       {updateInfo.status === 'ready' && !updateBannerDismissed && !isPrivate && (
         <div className="update-banner">
-          <span>VideoCull v{updateInfo.version} is ready to install.</span>
+          <span>{t('app.updateReady', { version: updateInfo.version ?? '' })}</span>
           <div className="update-banner-actions">
             <button className="update-banner-btn primary" onClick={() => void window.electronAPI?.installUpdate()}>
-              Update now
+              {t('app.updateNow')}
             </button>
             <button className="update-banner-btn" onClick={() => void handleScheduleUpdateOnExit()}>
-              Install on exit
+              {t('app.installOnExit')}
             </button>
             <button className="update-banner-btn" onClick={() => void handleAskForUpdateLater()}>
-              Ask me later
+              {t('app.askMeLater')}
             </button>
           </div>
         </div>

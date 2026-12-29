@@ -30,6 +30,7 @@ import {
   normalizeFolder,
 } from './utils';
 import { mergeVerifiedScan } from './verifiedScan';
+import { t } from './i18n';
 
 const CURRENT_METADATA_VERSION = 2;
 const METADATA_FAILURE_RETRY_MS = 24 * 60 * 60 * 1000;
@@ -156,8 +157,8 @@ export function createSessionController(callbacks: SessionControllerCallbacks) {
     const key = queuedActionKey(action);
     if (state.queuedActions.some((entry) => queuedActionKey(entry) === key)) {
       state.pushToast({
-        title: 'Already queued',
-        detail: `${describeQueuedAction(action)} is already waiting in the queue.`,
+        title: t('session.alreadyQueuedTitle'),
+        detail: t('session.alreadyQueuedDetail', { action: describeQueuedAction(action) }),
         kind: 'info',
         dedupeKey: `queue-already:${key}`,
       });
@@ -173,8 +174,8 @@ export function createSessionController(callbacks: SessionControllerCallbacks) {
     const scopeVideos = duplicateSettings.defaultScope === 'filtered' ? state.filteredVideos : state.videos;
     if (scopeVideos.length < 2) {
       state.pushToast({
-        title: 'Not enough videos',
-        detail: 'Duplicate detection needs at least two videos in scope.',
+        title: t('session.notEnoughVideosTitle'),
+        detail: t('session.duplicateDetectionNeedsTwoDetail'),
         kind: 'warning',
       });
       return;
@@ -193,16 +194,16 @@ export function createSessionController(callbacks: SessionControllerCallbacks) {
         const count = pruned.stats?.duplicateVideoCount ?? 0;
         const pending = pruned.stats?.verification?.pending ?? 0;
         latest.pushToast({
-          title: count > 0 ? 'Duplicates found' : 'No duplicates found',
-          detail: `${count > 0 ? `${pruned.stats?.groupCount ?? 0} duplicate groups detected.` : 'No mostly identical videos matched.'}${pending > 0 ? ` ${describeUncheckedNearMisses(pending)}.` : ''}`,
+          title: count > 0 ? t('session.duplicatesFoundTitle') : t('session.noDuplicatesFoundTitle'),
+          detail: `${count > 0 ? t('session.duplicateGroupsDetectedDetail', { count: pruned.stats?.groupCount ?? 0 }) : t('session.noIdenticalVideosDetail')}${pending > 0 ? t('session.uncheckedNearMissesSuffix', { detail: describeUncheckedNearMisses(pending) }) : ''}`,
           kind: count > 0 ? 'success' : 'info',
-          ...(pending > 0 ? { actionLabel: 'Check them', action: () => void findDuplicates({ restart: true, checkAllNearMisses: true }) } : {}),
+          ...(pending > 0 ? { actionLabel: t('session.checkThemAction'), action: () => void findDuplicates({ restart: true, checkAllNearMisses: true }) } : {}),
         });
       } else if (result.status === 'cancelled') {
         latest.clearQueuedActions();
-        latest.pushToast({ title: 'Duplicate detection cancelled', kind: 'info' });
+        latest.pushToast({ title: t('session.duplicateDetectionCancelledTitle'), kind: 'info' });
       } else {
-        latest.pushToast({ title: 'Duplicate detection failed', detail: result.error ?? 'Unexpected error.', kind: 'error' });
+        latest.pushToast({ title: t('session.duplicateDetectionFailedTitle'), detail: result.error ?? t('common.unexpectedError'), kind: 'error' });
       }
     } finally {
       if (duplicateRunId === duplicateRunIdCounter) {
@@ -229,7 +230,7 @@ export function createSessionController(callbacks: SessionControllerCallbacks) {
     if (activeLabel) {
       if (!checkAllNearMisses && state.isFindingDuplicates && !isPartialClipsRunning(state.isFindingDuplicates, state.duplicateProgress?.stage)) {
         state.pushToast({
-          title: 'Duplicate detection is already running',
+          title: t('session.duplicateDetectionAlreadyRunningTitle'),
           kind: 'info',
           dedupeKey: 'duplicates-already-running',
         });
@@ -257,7 +258,7 @@ export function createSessionController(callbacks: SessionControllerCallbacks) {
     const scope = duplicateSettings.defaultScope === 'filtered' ? 'filtered' : 'all';
     const scopeVideos = scope === 'filtered' ? state.filteredVideos : state.videos;
     if (scopeVideos.length < 2) {
-      state.pushToast({ title: 'Not enough videos', detail: 'Finding partial clips needs at least two videos in scope.', kind: 'warning' });
+      state.pushToast({ title: t('session.notEnoughVideosTitle'), detail: t('session.partialClipsNeedsTwoDetail'), kind: 'warning' });
       return;
     }
     const skipPairKeys = state.duplicateGroups.flatMap((group) => group.videoIds.flatMap((aId, i) => (
@@ -288,15 +289,20 @@ export function createSessionController(callbacks: SessionControllerCallbacks) {
         const partial = entries.filter((entry) => entry.primary.relation === 'partial').length;
         const soundOnly = entries.length - partial;
         latest.pushToast({
-          title: partial > 0 ? 'Partial clips found' : 'No partial clips found',
-          detail: `${partial} ${partial === 1 ? 'video contains' : 'videos contain'} part of another; ${soundOnly} other ${soundOnly === 1 ? 'pair shares' : 'pairs share'} sound.`,
+          title: partial > 0 ? t('session.partialClipsFoundTitle') : t('session.noPartialClipsFoundTitle'),
+          detail: t(
+            partial === 1
+              ? (soundOnly === 1 ? 'session.partialClipsFoundDetailOneOne' : 'session.partialClipsFoundDetailOneOther')
+              : (soundOnly === 1 ? 'session.partialClipsFoundDetailOtherOne' : 'session.partialClipsFoundDetailOtherOther'),
+            { partial, soundOnly },
+          ),
           kind: partial > 0 ? 'success' : 'info',
         });
       } else if (result.status === 'cancelled') {
         latest.clearQueuedActions();
-        latest.pushToast({ title: 'Finding partial clips cancelled', detail: 'The sound read so far is kept for the next time.', kind: 'info' });
+        latest.pushToast({ title: t('session.partialClipsCancelledTitle'), detail: t('session.partialClipsCancelledDetail'), kind: 'info' });
       } else {
-        latest.pushToast({ title: 'Finding partial clips failed', detail: result.error ?? 'Unexpected error.', kind: 'error' });
+        latest.pushToast({ title: t('session.partialClipsFailedTitle'), detail: result.error ?? t('common.unexpectedError'), kind: 'error' });
       }
     } finally {
       if (runId === duplicateRunIdCounter) {
@@ -337,19 +343,19 @@ export function createSessionController(callbacks: SessionControllerCallbacks) {
       const current = useStore.getState();
       current.updateSettings({ duplicates: { ...current.settings.duplicates, comparisonMode: nextMode } });
       current.saveSettings().catch(() => useStore.getState().pushToast({
-        title: 'Duplicate method not saved',
-        detail: 'It applies until VideoCull closes.',
+        title: t('session.duplicateMethodNotSavedTitle'),
+        detail: t('session.duplicateMethodNotSavedDetail'),
         kind: 'warning',
       }));
       void runFindDuplicates({ restart: true });
     };
     applyMethod(comparisonMode);
     useStore.getState().pushToast({
-      title: `Finding duplicates with ${DUPLICATE_METHOD_NAMES[comparisonMode]}`,
-      detail: 'Saved as the method in Duplicate Settings.',
+      title: t('session.findingDuplicatesWithTitle', { method: DUPLICATE_METHOD_NAMES[comparisonMode] }),
+      detail: t('session.duplicateMethodSavedDetail'),
       kind: 'info',
       ...(previousMode && previousMode !== comparisonMode ? {
-        actionLabel: 'Undo',
+        actionLabel: t('common.undo'),
         action: () => {
           const current = useStore.getState();
           const verifyingOnly = !current.isGenerating && !current.isFindingDuplicates && current.isVerifying;
@@ -384,8 +390,8 @@ export function createSessionController(callbacks: SessionControllerCallbacks) {
     const state = useStore.getState();
     if (state.videos.length < 2 || !state.settings.duplicates.enabled) {
       state.pushToast({
-        title: 'Duplicate detection unavailable',
-        detail: 'It needs at least two videos, duplicate detection enabled and finished metadata.',
+        title: t('session.duplicateDetectionUnavailableTitle'),
+        detail: t('session.duplicateDetectionUnavailableDetail'),
         kind: 'info',
         dedupeKey: 'duplicates-switch-unavailable',
       });
@@ -437,8 +443,8 @@ export function createSessionController(callbacks: SessionControllerCallbacks) {
       callbacks.onClearQueueConfirm();
       if (clearedCount > 0) {
         initialState.pushToast({
-          title: 'Queue cleared',
-          detail: `Cleared ${clearedCount} queued ${clearedCount === 1 ? 'action' : 'actions'} because a new scan started.`,
+          title: t('session.queueClearedTitle'),
+          detail: t(clearedCount === 1 ? 'session.queueClearedDetailOne' : 'session.queueClearedDetailOther', { count: clearedCount }),
           kind: 'info',
           dedupeKey: 'queue-cleared-scan',
         });
@@ -465,7 +471,7 @@ export function createSessionController(callbacks: SessionControllerCallbacks) {
       storeNow.setScanProgress({ found: 0, currentFile: '', opening: true });
     }
 
-    const folderLabel = dirPaths.length === 1 ? formatRecentPath(dirPaths[0]) : `${dirPaths.length} folders`;
+    const folderLabel = dirPaths.length === 1 ? formatRecentPath(dirPaths[0]) : t('session.folderCount', { count: dirPaths.length });
     const expectedThumbCount = (v: Video) => expectedThumbnailCountForDuration(
       v.durationSecs,
       thumbsPerVideo,
@@ -521,8 +527,8 @@ export function createSessionController(callbacks: SessionControllerCallbacks) {
       const unreadableCount = videosAfterMetadata.filter((video) => scannedVideoIds.has(video.id) && hasRecentMetadataFailure(video)).length;
       if (unreadableCount > 0 && scanId === scanIdCounter) {
         useStore.getState().pushToast({
-          title: 'Some videos could not be read',
-          detail: `No new previews for ${unreadableCount} ${unreadableCount === 1 ? 'video' : 'videos'}. To try again, use Regenerate Thumbnails and Metadata.`,
+          title: t('session.someVideosUnreadableTitle'),
+          detail: t(unreadableCount === 1 ? 'session.unreadableVideosDetailOne' : 'session.unreadableVideosDetailOther', { count: unreadableCount }),
           kind: 'warning',
           dedupeKey: `scan-unreadable:${dirPaths.join('|')}`,
           durationMs: 8000,
@@ -564,13 +570,13 @@ export function createSessionController(callbacks: SessionControllerCallbacks) {
           )).length;
           useStore.getState().pushToast(stillIncomplete > 0
             ? {
-              title: 'Some thumbnails failed',
-              detail: `${stillIncomplete} ${stillIncomplete === 1 ? 'video still has' : 'videos still have'} fewer than ${thumbsPerVideo} frames.`,
+              title: t('session.someThumbnailsFailedTitle'),
+              detail: t(stillIncomplete === 1 ? 'session.thumbnailsIncompleteDetailOne' : 'session.thumbnailsIncompleteDetailOther', { count: stillIncomplete, frames: thumbsPerVideo }),
               kind: 'warning',
               dedupeKey: `thumbs-incomplete:${dirPaths.join('|')}`,
             }
             : {
-              title: createdCount > 0 && rebuiltCount === 0 ? 'Thumbnails created' : 'Thumbnails updated',
+              title: createdCount > 0 && rebuiltCount === 0 ? t('session.thumbnailsCreatedTitle') : t('session.thumbnailsUpdatedTitle'),
               detail: describeThumbnailWork(createdCount, rebuiltCount, thumbsPerVideo),
               kind: 'success',
               dedupeKey: `thumbs-updated:${dirPaths.join('|')}`,
@@ -616,8 +622,8 @@ export function createSessionController(callbacks: SessionControllerCallbacks) {
         if (hasReachableFolder) {
           useStore.getState().setIsVerifying(true);
           useStore.getState().pushToast({
-            title: dirPaths.length === 1 ? 'Folder loaded' : 'Folders loaded',
-            detail: `${cachedCount} ${cachedCount === 1 ? 'video' : 'videos'} from the last visit. Checking ${folderLabel} for changes.`,
+            title: dirPaths.length === 1 ? t('session.folderLoadedTitle') : t('session.foldersLoadedTitle'),
+            detail: t(cachedCount === 1 ? 'session.cachedVideosCheckingDetailOne' : 'session.cachedVideosCheckingDetailOther', { count: cachedCount, folder: folderLabel }),
             kind: 'success',
             dedupeKey: `scan-loaded:${dirPaths.join('|')}`,
           });
@@ -683,20 +689,20 @@ export function createSessionController(callbacks: SessionControllerCallbacks) {
         groupsToProcess = normalizedGroups.map((group) => ({ ...group, videos: group.videos.filter((video) => freshIds.has(video.id)) }));
         if (verified.fresh.length > 0 || verified.removedCount > 0) {
           useStore.getState().pushToast({
-            title: 'Folders checked',
-            detail: `${verified.fresh.length} new or changed, ${verified.removedCount} no longer there.`,
+            title: t('session.foldersCheckedTitle'),
+            detail: t('session.foldersCheckedDetail', { fresh: verified.fresh.length, removed: verified.removedCount }),
             kind: 'info',
             dedupeKey: `scan-verified:${dirPaths.join('|')}`,
           });
         } else if (background === 'manual') {
-          useStore.getState().pushToast({ title: 'Folders checked', detail: 'No changes found.', kind: 'info', dedupeKey: `scan-unchanged:${dirPaths.join('|')}` });
+          useStore.getState().pushToast({ title: t('session.foldersCheckedTitle'), detail: t('session.foldersUnchangedDetail'), kind: 'info', dedupeKey: `scan-unchanged:${dirPaths.join('|')}` });
         }
         hasNewVideos = verified.fresh.length > 0;
         offlineCount = verified.offlineCount;
         if (offlineCount > 0) {
           useStore.getState().pushToast({
-            title: offlineFolders.length === 1 ? 'A folder is offline' : 'Some folders are offline',
-            detail: `${verified.offlineCount} ${verified.offlineCount === 1 ? 'video is' : 'videos are'} shown from the last visit, dimmed. Example: ${formatRecentPath(offlineFolders[0])}`,
+            title: offlineFolders.length === 1 ? t('session.folderOfflineTitleOne') : t('session.folderOfflineTitleOther'),
+            detail: t(verified.offlineCount === 1 ? 'session.offlineVideosDetailOne' : 'session.offlineVideosDetailOther', { count: verified.offlineCount, folder: formatRecentPath(offlineFolders[0]) }),
             kind: 'warning',
             dedupeKey: `scan-offline:${dirPaths.join('|')}`,
             durationMs: 8000,
@@ -719,8 +725,8 @@ export function createSessionController(callbacks: SessionControllerCallbacks) {
       useStore.getState().setIsScanning(false);
       if (cachedCount === 0) {
         useStore.getState().pushToast({
-          title: dirPaths.length === 1 ? 'Folder loaded' : 'Folders loaded',
-          detail: `${normalizedVideos.length} ${normalizedVideos.length === 1 ? 'video' : 'videos'} found in ${folderLabel}.`,
+          title: dirPaths.length === 1 ? t('session.folderLoadedTitle') : t('session.foldersLoadedTitle'),
+          detail: t(normalizedVideos.length === 1 ? 'session.videosFoundDetailOne' : 'session.videosFoundDetailOther', { count: normalizedVideos.length, folder: folderLabel }),
           kind: 'success',
           dedupeKey: `scan-loaded:${dirPaths.join('|')}`,
         });
@@ -731,8 +737,8 @@ export function createSessionController(callbacks: SessionControllerCallbacks) {
       if (skippedFileCount > 0) {
         const sample = scanSummaries.flatMap((summary) => summary.skippedFileSamples ?? [])[0];
         useStore.getState().pushToast({
-          title: 'Some files could not be read',
-          detail: `${skippedFileCount} ${skippedFileCount === 1 ? 'file' : 'files'} skipped; their saved decisions were kept.${sample ? ` Example: ${formatRecentPath(sample.path)}` : ''}`,
+          title: t('session.someFilesUnreadableTitle'),
+          detail: `${t(skippedFileCount === 1 ? 'session.skippedFilesDetailOne' : 'session.skippedFilesDetailOther', { count: skippedFileCount })}${sample ? t('session.exampleSuffix', { example: formatRecentPath(sample.path) }) : ''}`,
           kind: 'warning',
           dedupeKey: `scan-skipped-files:${dirPaths.join('|')}`,
           durationMs: 8000,
@@ -741,8 +747,8 @@ export function createSessionController(callbacks: SessionControllerCallbacks) {
       if (skippedDirectoryCount > 0 && offlineCount === 0) {
         const sample = scanSummaries.flatMap((summary) => summary.skippedDirectorySamples ?? [])[0];
         useStore.getState().pushToast({
-          title: 'Some folders were skipped',
-          detail: `${skippedDirectoryCount} ${skippedDirectoryCount === 1 ? 'folder' : 'folders'} could not be scanned.${sample ? ` Example: ${formatRecentPath(sample.path)} (${sample.reason})` : ''}`,
+          title: t('session.someFoldersSkippedTitle'),
+          detail: `${t(skippedDirectoryCount === 1 ? 'session.skippedFoldersDetailOne' : 'session.skippedFoldersDetailOther', { count: skippedDirectoryCount })}${sample ? t('session.exampleWithReasonSuffix', { example: formatRecentPath(sample.path), reason: sample.reason }) : ''}`,
           kind: 'warning',
           dedupeKey: `scan-skipped:${dirPaths.join('|')}`,
           durationMs: 8000,
@@ -753,8 +759,8 @@ export function createSessionController(callbacks: SessionControllerCallbacks) {
         void useStore.getState().restoreDuplicateResults().then((status) => {
           if (status !== 'outdated') return;
           useStore.getState().pushToast({
-            title: 'Saved duplicate results cleared',
-            detail: 'Duplicate settings changed since they were found. Run duplicate detection again.',
+            title: t('session.savedDuplicateResultsClearedTitle'),
+            detail: t('session.savedDuplicateResultsClearedDetail'),
             kind: 'info',
             dedupeKey: 'duplicate-results-outdated',
           });
@@ -800,8 +806,8 @@ export function createSessionController(callbacks: SessionControllerCallbacks) {
                   afterDup.setLastDuplicateMethod(duplicateConfig.comparisonMode);
                 } else if (result.status !== 'cancelled') {
                   afterDup.pushToast({
-                    title: 'Duplicate detection failed',
-                    detail: result.error ?? 'Unexpected error.',
+                    title: t('session.duplicateDetectionFailedTitle'),
+                    detail: result.error ?? t('common.unexpectedError'),
                     kind: 'error',
                   });
                 }
@@ -809,8 +815,8 @@ export function createSessionController(callbacks: SessionControllerCallbacks) {
             } catch (dupErr) {
               if (scanId === scanIdCounter && duplicateRunId === duplicateRunIdCounter) {
                 useStore.getState().pushToast({
-                  title: 'Duplicate detection failed',
-                  detail: dupErr instanceof Error ? dupErr.message : 'Unexpected error.',
+                  title: t('session.duplicateDetectionFailedTitle'),
+                  detail: dupErr instanceof Error ? dupErr.message : t('common.unexpectedError'),
                   kind: 'error',
                 });
               }
@@ -833,8 +839,8 @@ export function createSessionController(callbacks: SessionControllerCallbacks) {
         latest.setIsFindingDuplicates(false);
       }
       latest.pushToast({
-        title: 'Scan failed',
-        detail: dirPaths.length === 1 ? formatRecentPath(dirPaths[0]) : `${dirPaths.length} folders`,
+        title: t('session.scanFailedTitle'),
+        detail: dirPaths.length === 1 ? formatRecentPath(dirPaths[0]) : t('session.folderCount', { count: dirPaths.length }),
         kind: 'error',
       });
     }
@@ -902,10 +908,10 @@ export function createSessionController(callbacks: SessionControllerCallbacks) {
         const failedCount = failedRoots.reduce((sum, entry) => sum + entry.count, 0);
         const rootSummary = failedRoots.length === 1
           ? formatRecentPath(failedRoots[0]!.root)
-          : `${failedRoots.length} folders`;
+          : t('session.folderCount', { count: failedRoots.length });
         useStore.getState().pushToast({
-          title: 'Regeneration failed',
-          detail: `${failedCount} selected ${failedCount === 1 ? 'video was' : 'videos were'} not processed in ${rootSummary}.`,
+          title: t('session.regenerationFailedTitle'),
+          detail: t(failedCount === 1 ? 'session.regenerationFailedInDetailOne' : 'session.regenerationFailedInDetailOther', { count: failedCount, folder: rootSummary }),
           kind: 'error',
           dedupeKey: `thumbs-regenerate-failed:${Array.from(selectedIds).join('|')}`,
         });
@@ -915,22 +921,22 @@ export function createSessionController(callbacks: SessionControllerCallbacks) {
       const incomplete = countIncompleteSelected();
       useStore.getState().pushToast(incomplete > 0
         ? {
-          title: 'Some thumbnails failed',
-          detail: `${incomplete} selected ${incomplete === 1 ? 'video still has' : 'videos still have'} fewer frames than expected.`,
+          title: t('session.someThumbnailsFailedTitle'),
+          detail: t(incomplete === 1 ? 'session.thumbnailsIncompleteSelectedDetailOne' : 'session.thumbnailsIncompleteSelectedDetailOther', { count: incomplete }),
           kind: 'warning',
           dedupeKey: `thumbs-regenerate-incomplete:${Array.from(selectedIds).join('|')}`,
         }
         : {
-          title: 'Thumbnails and metadata regenerated',
-          detail: `${uniqueSelected.length} selected ${uniqueSelected.length === 1 ? 'video was' : 'videos were'} rebuilt.`,
+          title: t('session.thumbnailsRegeneratedTitle'),
+          detail: t(uniqueSelected.length === 1 ? 'session.thumbnailsRegeneratedDetailOne' : 'session.thumbnailsRegeneratedDetailOther', { count: uniqueSelected.length }),
           kind: 'success',
           dedupeKey: `thumbs-regenerated:${Array.from(selectedIds).join('|')}`,
         });
     } catch (err) {
       console.error('Thumbnail regeneration failed:', err);
       useStore.getState().pushToast({
-        title: 'Regeneration failed',
-        detail: `${uniqueSelected.length} selected ${uniqueSelected.length === 1 ? 'video was' : 'videos were'} not processed.`,
+        title: t('session.regenerationFailedTitle'),
+        detail: t(uniqueSelected.length === 1 ? 'session.regenerationFailedDetailOne' : 'session.regenerationFailedDetailOther', { count: uniqueSelected.length }),
         kind: 'error',
       });
     } finally {
@@ -965,7 +971,7 @@ export function createSessionController(callbacks: SessionControllerCallbacks) {
           videoIds: uniqueSelected.map((video) => video.id),
           ...(verifyingOnly ? { waitForVerify: true } : {}),
         },
-        activeLabel ?? 'Duplicate detection',
+        activeLabel ?? t('session.duplicateDetectionLabel'),
         () => void runRegenerateThumbnails(uniqueSelected),
       );
       return;
@@ -1005,8 +1011,8 @@ export function createSessionController(callbacks: SessionControllerCallbacks) {
       }
     })();
     state.pushToast({
-      title: 'Session closed',
-      detail: 'Loaded folders and generated work were cancelled.',
+      title: t('session.sessionClosedTitle'),
+      detail: t('session.sessionClosedDetail'),
       kind: 'info',
     });
   };
@@ -1022,8 +1028,8 @@ export function createSessionController(callbacks: SessionControllerCallbacks) {
     const payload = scope === 'filtered' ? state.filteredVideos : state.videos;
     if (payload.length === 0) {
       state.pushToast({
-        title: 'Nothing to export',
-        detail: scope === 'filtered' ? 'No videos match the current filters.' : 'No videos are loaded.',
+        title: t('session.nothingToExportTitle'),
+        detail: scope === 'filtered' ? t('session.noFilteredVideosDetail') : t('session.noLoadedVideosDetail'),
         kind: 'warning',
         dedupeKey: `export-empty:${scope}`,
       });
@@ -1034,15 +1040,15 @@ export function createSessionController(callbacks: SessionControllerCallbacks) {
     const result = await window.electronAPI.exportReport(payload, roots);
     if (result === 'saved') {
       state.pushToast({
-        title: 'Report exported',
-        detail: `${payload.length} ${payload.length === 1 ? 'video' : 'videos'} included.`,
+        title: t('session.reportExportedTitle'),
+        detail: t(payload.length === 1 ? 'session.reportExportedDetailOne' : 'session.reportExportedDetailOther', { count: payload.length }),
         kind: 'success',
         dedupeKey: `export-saved:${scope}:${payload.length}`,
       });
     } else if (result === 'error') {
       state.pushToast({
-        title: 'Export failed',
-        detail: 'The report could not be written.',
+        title: t('session.exportFailedTitle'),
+        detail: t('session.exportFailedDetail'),
         kind: 'error',
       });
     }
