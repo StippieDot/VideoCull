@@ -66,6 +66,11 @@ export function playsExternally(event?: { ctrlKey: boolean; metaKey: boolean }):
   return useStore.getState().settings.alwaysPlayExternally ? !otherPlayer : otherPlayer;
 }
 
+/** Whether Play opens this video in the default player: by choice, or because Review cannot play it. */
+export function opensExternally(video: Video, event?: { ctrlKey: boolean; metaKey: boolean }): boolean {
+  return !isPlayableInReview(video, useStore.getState().settings.features.compatibilityCheck) || playsExternally(event);
+}
+
 /** Tooltip of a play button that follows playsExternally, for a video Review may not be able to play. */
 export function playButtonTitle(video: Video, settings: AppSettings): string {
   if (!isPlayableInReview(video, settings.features.compatibilityCheck)) return 'Open in external player';

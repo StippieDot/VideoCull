@@ -422,6 +422,19 @@ describe('partial clips list', () => {
     expect(useStore.getState().reviewScopeIds).toContain(CLIP);
   });
 
+  test.each(['the setting', 'an unsupported video'])('the menu leaves out Play when %s makes it open the external player', async (reason) => {
+    useStore.setState((state) => ({
+      partialClips: [clip()],
+      settings: { ...state.settings, alwaysPlayExternally: reason === 'the setting' },
+      videos: state.videos.map((video) => (reason !== 'the setting' ? { ...video, compatible: false } : video)),
+    }));
+    render(<PartialClipsView />);
+    await userEvent.pointer({ keys: '[MouseRight]', target: screen.getByText('highlight.mp4') });
+    expect(screen.queryByRole('menuitem', { name: 'Play' })).toBeNull();
+    expect(screen.getByRole('menuitem', { name: 'Open in Review' })).toBeTruthy();
+    expect(screen.getByRole('menuitem', { name: 'Open in external player' })).toBeTruthy();
+  });
+
   test('cards filter by path and kind, and sort by shared length, score, space to free and size', () => {
     const video = (id: string, durationSecs: number, sizeBytes: number) => makeVideo(id, { filename: `${id}.mp4`, path: `D:\\${id}.mp4`, durationSecs, sizeBytes });
     const videosById = new Map([video('long1', 600, 600), video('clip1', 40, 40), video('long2', 600, 300), video('clip2', 30, 30)].map((v) => [v.id, v]));

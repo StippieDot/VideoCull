@@ -71,7 +71,7 @@ import {
   RESET_EVERYTHING_HINT,
 } from './contextMenuBuilders';
 import './GridMode.css';
-import { openVideoExternally, playsExternally, revealInExplorer } from '../appCommands';
+import { opensExternally, openVideoExternally, playsExternally, revealInExplorer } from '../appCommands';
 
 const BASE_CARD_WIDTH = 450;
 const BASE_CARD_HEIGHT = 360;
@@ -1668,7 +1668,7 @@ export default function GridMode({ onReviewFolder, onRegenerateThumbnails, onCom
   const videoContextMenuItems = useMemo(() => {
     if (!contextMenuVideo) return [];
     return buildLibraryGridVideoMenu({
-      onPlay: () => {
+      onPlay: opensExternally(contextMenuVideo) ? undefined : () => {
         const syntheticEvent = { ctrlKey: false, metaKey: false } as ReactMouseEvent;
         handleCardPlay(contextMenuVideo, syntheticEvent);
       },

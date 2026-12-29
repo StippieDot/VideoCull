@@ -6,8 +6,8 @@ import { DUPLICATE_GROUP_GAP, DUPLICATE_GROUP_HEADER_HEIGHT, DUPLICATE_VIDEO_ROW
 import useStore, { chooseSuggestedKeeperId, KEEPER_RESOLUTION_MARGIN_SHARE, partialClipCopyKey } from '../store';
 import { isPartialClipsRunning, queuedActionKey } from '../actionQueue';
 import type { DuplicateGroup, PartialClip, PartialClipKind, PartialClipSegment, PartialClipSortField, SortOrder, Video } from '../types';
-import { formatDuration, formatFps, formatResolutionLabel, formatSize, isPlayableInReview, resolutionTier } from '../utils';
-import { openVideoExternally, playButtonTitle, playsExternally, revealInExplorer } from '../appCommands';
+import { formatDuration, formatFps, formatResolutionLabel, formatSize, resolutionTier } from '../utils';
+import { opensExternally, openVideoExternally, playButtonTitle, revealInExplorer } from '../appCommands';
 import ContextMenu, { copyTextToClipboard } from './ContextMenu';
 import { buildCopyPathSuccessDetail, buildDuplicateVideoMenu } from './contextMenuBuilders';
 import { bitrateLabel, computeBestFlags, isRowControl, parentPath, type MetricFlags } from './DuplicateGroupsView';
@@ -20,9 +20,8 @@ const SAME_LENGTH_SHARE = 0.95;
 const STATE_ORDER: Record<PartialClip['state'], number> = { confirmed: 0, unconfirmed: 1, differentPicture: 2 };
 
 function playVideo(video: Video, scopeIds: string[], event?: React.MouseEvent) {
-  const { settings, enterReviewAndPlay } = useStore.getState();
-  if (!isPlayableInReview(video, settings.features.compatibilityCheck) || playsExternally(event)) openVideoExternally(video.path);
-  else enterReviewAndPlay(video.id, scopeIds);
+  if (opensExternally(video, event)) openVideoExternally(video.path);
+  else useStore.getState().enterReviewAndPlay(video.id, scopeIds);
 }
 
 function openInReview(video: Video, scopeIds: string[]) {
@@ -1053,7 +1052,7 @@ function PartialClipsView({ onFindPartialClips, onOpenDuplicateSettings }: Parti
 
   const menuVideo = menu ? videosById.get(menu.videoId) : undefined;
   const menuItems = menu && menuVideo ? buildDuplicateVideoMenu({
-    onPlay: () => playVideo(menuVideo, menu.scopeIds),
+    onPlay: opensExternally(menuVideo) ? undefined : () => playVideo(menuVideo, menu.scopeIds),
     onOpenInReview: () => openInReview(menuVideo, menu.scopeIds),
     onOpenExternal: () => openVideoExternally(menuVideo.path),
     onReveal: () => revealInExplorer(menuVideo.path),

@@ -19,7 +19,6 @@ import {
   formatPictureSizeNote,
   formatResolutionLabel,
   formatSize,
-  isPlayableInReview,
   resolutionTier,
 } from '../utils';
 import {
@@ -48,7 +47,7 @@ import {
 } from './contextMenuBuilders';
 import { Ban, Check, CheckCircle2, Columns2, CopyCheck, Play, RefreshCw, SkipForward, SlidersHorizontal, Trash2 } from 'lucide-react';
 import './DuplicateGroupsView.css';
-import { openVideoExternally, playButtonTitle, playsExternally, revealInExplorer } from '../appCommands';
+import { opensExternally, openVideoExternally, playButtonTitle, revealInExplorer } from '../appCommands';
 import { KEEPER_RULE_LABELS } from '../keybind-defaults';
 import { rebuildDuplicateGroups } from '../duplicateGroupRebuild';
 
@@ -680,7 +679,6 @@ function DuplicateGroupsView({
   const reviewMode = useStore((s) => s.reviewMode);
   const setVideoStatusesBatch = useStore((s) => s.setVideoStatusesBatch);
   const enterReviewAndPlay = useStore((s) => s.enterReviewAndPlay);
-  const compatibilityCheck = useStore((s) => s.settings.features.compatibilityCheck);
   const protectKeep = useStore((s) => s.settings.duplicates.protectKeep);
   const protectSkipped = useStore((s) => s.settings.duplicates.protectSkipped);
   const duplicatePathFilter = useStore((s) => s.duplicatePathFilter);
@@ -888,9 +886,9 @@ function DuplicateGroupsView({
 
   const handlePlayVideo = useCallback((videoId: string, scopeIds: string[], event?: React.MouseEvent) => {
     const video = videosById.get(videoId);
-    if (video && (!isPlayableInReview(video, compatibilityCheck) || playsExternally(event))) openVideoExternally(video.path);
+    if (video && opensExternally(video, event)) openVideoExternally(video.path);
     else openReview(videoId, scopeIds, true);
-  }, [compatibilityCheck, openReview, videosById]);
+  }, [openReview, videosById]);
 
   const selectSuggestedDuplicates = () => {
     const startedAt = performance.now();
@@ -1339,7 +1337,7 @@ function DuplicateGroupsView({
     }
     if (!contextMenuVideo) return [];
     return buildDuplicateVideoMenu({
-      onPlay: () => handlePlayVideo(contextMenuVideo.id, contextMenuGroup.group.videoIds),
+      onPlay: opensExternally(contextMenuVideo) ? undefined : () => handlePlayVideo(contextMenuVideo.id, contextMenuGroup.group.videoIds),
       onOpenInReview: () => handleOpenInReview(contextMenuVideo.id, contextMenuGroup.group.videoIds),
       onOpenExternal: () => {
         openVideoExternally(contextMenuVideo.path);

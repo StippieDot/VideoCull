@@ -270,6 +270,7 @@
   padding: 0 12px;
   border-bottom: 1px solid var(--border-color);
   cursor: pointer;
+  /* The whole row is a click target: finishing a text selection would also open the video in Review. */
   user-select: none;
 }
 
