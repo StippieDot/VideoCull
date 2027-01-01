@@ -562,6 +562,42 @@ test('exact duplicate pass waits for a processing slot before reading quick sign
   }
 });
 
+test('exact duplicate pass skips a video that cannot be read and still matches the others', async () => {
+  const tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'videocull-duplicates-'));
+  const videos = ['a', 'gone', 'b'].map((id) => ({ ...video(id), path: path.join(tempRoot, `${id}.mp4`), sizeBytes: 4096 }));
+  await Promise.all(videos.filter((item) => item.id !== 'gone').map((item) => fs.writeFile(item.path, Buffer.alloc(4096, 7))));
+  const readErrors = new Map();
+  try {
+    const run = (signatureById) => __test__.findExactGroups(
+      videos, { signatureById, readErrors }, normalizeDuplicateSettings({}), { cancelled: false }, () => {}, { updateVideoSignatures: async () => {} }, {},
+    );
+    assert.deepEqual(await run(new Map()), [['a', 'b']]);
+    assert.deepEqual([...readErrors.keys()], ['gone']);
+
+    // Gone after its quick signature was stored: the whole-file hash is the read that fails.
+    readErrors.clear();
+    const quick = new Map(videos.map(({ id }) => [id, { file_signature_quick: 'same' }]));
+    assert.deepEqual(await run(quick), [['a', 'b']]);
+    assert.deepEqual([...readErrors.keys()], ['gone']);
+  } finally {
+    await fs.rm(tempRoot, { recursive: true, force: true });
+  }
+});
+
+test('exact duplicate pass still fails when the cache cannot be written', async () => {
+  const tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'videocull-duplicates-'));
+  const videos = ['a', 'b'].map((id) => ({ ...video(id), path: path.join(tempRoot, `${id}.mp4`), sizeBytes: 4096 }));
+  await Promise.all(videos.map((item) => fs.writeFile(item.path, Buffer.alloc(4096, 7))));
+  try {
+    await assert.rejects(__test__.findExactGroups(
+      videos, { signatureById: new Map(), readErrors: new Map() }, normalizeDuplicateSettings({}), { cancelled: false }, () => {},
+      { updateVideoSignatures: async () => { throw new Error('disk full'); } }, {},
+    ), /disk full/);
+  } finally {
+    await fs.rm(tempRoot, { recursive: true, force: true });
+  }
+});
+
 test('exact duplicate pass stops before cache writes after cancellation', async () => {
   const tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'videocull-duplicates-'));
   const folder = path.join(tempRoot, 'videos');

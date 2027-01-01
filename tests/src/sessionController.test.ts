@@ -169,6 +169,23 @@ describe('sessionController regression tests', () => {
       expect(state.duplicateRun?.videos.map((video) => video.id)).toEqual(['a', 'b']);
     });
 
+    test.each([
+      [0, '1 duplicate groups detected.'],
+      [1, '1 duplicate groups detected. 1 video could not be read and was skipped.'],
+      [3, '1 duplicate groups detected. 3 videos could not be read and were skipped.'],
+    ])('the duplicate result says that %i videos were skipped', async (skippedVideoCount, detail) => {
+      const { api, controller } = setup(() => Promise.resolve({ videos: [] }));
+      useStore.getState().setVideos([ready('a'), ready('b')]);
+      Object.assign(api, {
+        findDuplicates: vi.fn().mockResolvedValue({
+          status: 'ok', settingsKey: 'key', groups: [group('a', 'b')],
+          stats: { groupCount: 1, duplicateVideoCount: 2, exactGroupCount: 1, similarityGroupCount: 0, skippedVideoCount },
+        }),
+      });
+      await controller.findDuplicates();
+      expect(useStore.getState().toasts.find((toast) => toast.title === 'Duplicates found')?.detail).toBe(detail);
+    });
+
     test('duplicate detection after a scan leaves out a file that was rewritten while it ran', async () => {
       const videos = ['a', 'b', 'changed'].map((id) => ready(id, { date: 1 }));
       const { api, controller } = setup(() => Promise.resolve({ videos }));
