@@ -78,6 +78,7 @@ const {
   escapeHtml,
   filterLoadedDeletionPaths,
   filterValidCacheSaveVideos,
+  foldersLeavingWithRoot,
   formatBytes,
   formatDate,
   formatDuration,
@@ -1877,9 +1878,13 @@ ipcMain.handle('unload-directory', async (_event, dirPath) => {
   if (libraryRegistry.hasFollowedLinks()) return false;
   processingRuns.cancelKinds('thumbnails', 'metadata', 'duplicate');
   const cacheOptions = await getCacheOptions();
-  // Late writes for the removed folder are refused; scanning it again allows its cache once more.
-  for (const folderPath of await getKnownCacheFolders([dirPath])) cacheService.blockFolder(folderPath, cacheOptions);
+  const knownFolders = await getKnownCacheFolders();
   libraryRegistry.removeRoot(dirPath);
+  // Late writes for the removed folder are refused; scanning it again allows its cache once more. The
+  // folders that stay loaded keep theirs: nothing scans them again, so they would stay refused.
+  for (const folderPath of foldersLeavingWithRoot(dirPath, knownFolders, libraryRegistry.loadedRoots())) {
+    cacheService.blockFolder(folderPath, cacheOptions);
+  }
   if (currentScanDir === dirPath) currentScanDir = libraryRegistry.loadedRoots().values().next().value;
   activeCacheRoots = new Set([...activeCacheRoots].filter((cacheRoot) => !isFolderInsideSync(cacheRoot, dirPath)));
   return true;
