@@ -118,6 +118,7 @@ export function pruneDuplicateResultToActiveVideos(
       duplicateVideoCount: survivingIds.size,
       exactGroupCount,
       similarityGroupCount: groups.length - exactGroupCount,
+      ...(result.stats.skippedVideoCount ? { skippedVideoCount: result.stats.skippedVideoCount } : {}),
       ...(result.stats.verification ? { verification: result.stats.verification } : {}),
     }
     : undefined;

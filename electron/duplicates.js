@@ -59,6 +59,7 @@ const SAMPLE_RETRY_OFFSETS_SECS = [0, 0.25, -0.25, 0.75, -0.75];
 // SYNC NOTE: same literal as CACHE_UNAVAILABLE_CODE in cache-service.js, which is not required here
 // because the cache is injected.
 const CACHE_UNAVAILABLE_CODE = 'CACHE_UNAVAILABLE';
+const MISSING_CHECK_BATCH_SIZE = 16;
 const CACHE_LOAD_BATCH_SIZE = 16;
 const CACHE_LOAD_PROGRESS_INTERVAL_MS = 100;
 const duplicateSessionCache = createDuplicateSessionCache();
@@ -359,10 +360,23 @@ async function loadDuplicateCacheState(videos, settings, run, cacheAccess, cache
   return { fingerprintKey, signatureById, completeById, failedIds, comparisonRows };
 }
 
+/**
+ * Groups of byte-identical videos. A video that cannot be read (removed outside the app, a locked file) is
+ * left out and its error noted in `duplicateState.readErrors`, so one file never ends the whole run.
+ */
 async function findExactGroups(videos, duplicateState, settings, run, sendProgress, cacheAccess, cacheOptions) {
   duplicateLog('Starting exact duplicate pass', { videos: videos.length });
   progress(sendProgress, 'Checking exact matches', { current: 0, total: videos.length });
-  const signatureById = duplicateState.signatureById;
+  const { signatureById, readErrors } = duplicateState;
+  const readOrSkip = async (video, read) => {
+    try {
+      return await withProcessingSlot(video, run, read);
+    } catch (err) {
+      if (err instanceof DuplicateCancelledError || run?.cancelled) throw new DuplicateCancelledError();
+      readErrors.set(video.id, err);
+      return null;
+    }
+  };
   const bySize = groupBy(videos.filter((video) => video.sizeBytes > 0), (video) => String(video.sizeBytes));
   const exactGroups = [];
   let processed = 0;
@@ -387,7 +401,11 @@ async function findExactGroups(videos, duplicateState, settings, run, sendProgre
       for (const video of durationGroup) {
         await waitForDuplicateProcessing(run);
         const cached = signatureById.get(video.id);
-        const quick = cached?.file_signature_quick || await withProcessingSlot(video, run, () => runDuplicateActivity(run, () => quickSignature(video)));
+        const quick = cached?.file_signature_quick || await readOrSkip(video, () => runDuplicateActivity(run, () => quickSignature(video)));
+        if (!quick) {
+          processed++;
+          continue;
+        }
         if (cached?.file_signature_quick) quickCacheHits++;
         if (!cached?.file_signature_quick) {
           assertNotCancelled(run);
@@ -404,7 +422,8 @@ async function findExactGroups(videos, duplicateState, settings, run, sendProgre
         const fullRows = [];
         for (const row of quickGroup) {
           await waitForDuplicateProcessing(run);
-          const full = row.cachedFull || await withProcessingSlot(row.video, run, () => hashWholeFile(row.video, run));
+          const full = row.cachedFull || await readOrSkip(row.video, () => hashWholeFile(row.video, run));
+          if (!full) continue;
           if (row.cachedFull) fullCacheHits++;
           if (!row.cachedFull) {
             assertNotCancelled(run);
@@ -432,6 +451,17 @@ async function findExactGroups(videos, duplicateState, settings, run, sendProgre
     fullCacheHits,
   });
   return exactGroups;
+}
+
+/** Notes every other video that is gone in `readErrors`; only needed once a read has failed. */
+async function findMissingVideos(videos, readErrors, run) {
+  for (let i = 0; i < videos.length; i += MISSING_CHECK_BATCH_SIZE) {
+    await waitForDuplicateProcessing(run);
+    await Promise.all(videos.slice(i, i + MISSING_CHECK_BATCH_SIZE).map(async (video) => {
+      if (readErrors.has(video.id)) return;
+      await fs.access(video.path).catch((err) => { readErrors.set(video.id, err); });
+    }));
+  }
 }
 
 async function extractGrayFramesWithArgs(args, expectedFrameCount, run) {
@@ -1695,13 +1725,30 @@ async function findDuplicates({ videos, settings: rawSettings, cacheAccess, cach
   const duplicateState = await loadDuplicateCacheState(safeVideos, settings, run, cacheAccess, cacheOptions, sendProgress);
   duplicateLog('Cache data ready', { folders: groupVideosByFolder(safeVideos).size });
 
-  const exactGroups = await findExactGroups(safeVideos, duplicateState, settings, run, sendProgress, cacheAccess, cacheOptions);
-  const representativeIndex = buildExactRepresentativeIndex(exactGroups, safeVideos, settings);
+  const readErrors = new Map();
+  let exactGroups = await findExactGroups(safeVideos, { ...duplicateState, readErrors }, settings, run, sendProgress, cacheAccess, cacheOptions);
+  let readableVideos = safeVideos;
+  if (readErrors.size > 0) {
+    // One missing file is often not the only one. Fingerprinting the others would store each of them as
+    // damaged, and they would stay out of later runs after the files, or their drive, are back.
+    await findMissingVideos(safeVideos, readErrors, run);
+    readableVideos = safeVideos.filter((video) => !readErrors.has(video.id));
+    duplicateLog('Videos skipped because they could not be read', {
+      count: readErrors.size,
+      examples: Array.from(readErrors.values()).slice(0, 8).map((err) => err?.message || String(err)),
+    });
+    // Nothing left to compare, as with an unplugged drive: an error keeps the earlier results on screen.
+    if (readableVideos.length < 2) throw readErrors.values().next().value;
+    exactGroups = exactGroups
+      .map((ids) => ids.filter((id) => !readErrors.has(id)))
+      .filter((ids) => ids.length >= 2);
+  }
+  const representativeIndex = buildExactRepresentativeIndex(exactGroups, readableVideos, settings);
   const representativeVideos = representativeIndex.representativeVideos;
   duplicateLog('Representative reduction prepared', {
-    videos: safeVideos.length,
+    videos: readableVideos.length,
     representatives: representativeVideos.length,
-    reducedBy: safeVideos.length - representativeVideos.length,
+    reducedBy: readableVideos.length - representativeVideos.length,
   });
   await backfillFingerprints(
     representativeVideos,
@@ -1790,8 +1837,8 @@ async function findDuplicates({ videos, settings: rawSettings, cacheAccess, cach
   progress(sendProgress, 'Building groups', { current: 0, total: 1 });
   const groups = buildGroups(exactGroups, similarityPairs, videosById, settings, {
     revalidateSimilarity: createSimilarityRevalidator(settings, comparisonData),
-    unreadableSamplesByVideo: unreadableSamplesByVideo(duplicateState.comparisonRows, safeVideos, settings, representativeIndex),
-    pictureSizesByVideo: pictureSizesByVideo(duplicateState.comparisonRows, safeVideos, representativeIndex),
+    unreadableSamplesByVideo: unreadableSamplesByVideo(duplicateState.comparisonRows, readableVideos, settings, representativeIndex),
+    pictureSizesByVideo: pictureSizesByVideo(duplicateState.comparisonRows, readableVideos, representativeIndex),
   });
   progress(sendProgress, 'Building groups', { current: 1, total: 1 });
   const result = {
@@ -1805,6 +1852,7 @@ async function findDuplicates({ videos, settings: rawSettings, cacheAccess, cach
       duplicateVideoCount: groups.reduce((sum, group) => sum + group.videoIds.length, 0),
       exactGroupCount: groups.filter((group) => group.matchType === 'exact').length,
       similarityGroupCount: groups.filter((group) => group.matchType !== 'exact').length,
+      skippedVideoCount: readErrors.size,
       ...(verification ? { verification } : {}),
     },
   };

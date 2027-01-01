@@ -193,9 +193,10 @@ export function createSessionController(callbacks: SessionControllerCallbacks) {
         latest.setLastDuplicateMethod(duplicateSettings.comparisonMode);
         const count = pruned.stats?.duplicateVideoCount ?? 0;
         const pending = pruned.stats?.verification?.pending ?? 0;
+        const skipped = pruned.stats?.skippedVideoCount ?? 0;
         latest.pushToast({
           title: count > 0 ? t('session.duplicatesFoundTitle') : t('session.noDuplicatesFoundTitle'),
-          detail: `${count > 0 ? t('session.duplicateGroupsDetectedDetail', { count: pruned.stats?.groupCount ?? 0 }) : t('session.noIdenticalVideosDetail')}${pending > 0 ? t('session.uncheckedNearMissesSuffix', { detail: describeUncheckedNearMisses(pending) }) : ''}`,
+          detail: `${count > 0 ? t('session.duplicateGroupsDetectedDetail', { count: pruned.stats?.groupCount ?? 0 }) : t('session.noIdenticalVideosDetail')}${pending > 0 ? t('session.uncheckedNearMissesSuffix', { detail: describeUncheckedNearMisses(pending) }) : ''}${skipped > 0 ? t(skipped === 1 ? 'session.skippedVideosSuffixOne' : 'session.skippedVideosSuffixOther', { count: skipped }) : ''}`,
           kind: count > 0 ? 'success' : 'info',
           ...(pending > 0 ? { actionLabel: t('session.checkThemAction'), action: () => void findDuplicates({ restart: true, checkAllNearMisses: true }) } : {}),
         });

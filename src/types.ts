@@ -477,6 +477,8 @@ export interface DuplicateResult {
     duplicateVideoCount: number;
     exactGroupCount: number;
     similarityGroupCount: number;
+    /** Videos left out because their file could not be read, for example because it is gone. */
+    skippedVideoCount?: number;
     /** Near misses double-checked with frames around the sample times; absent when that is off. */
     verification?: DuplicateVerificationStats;
   };
