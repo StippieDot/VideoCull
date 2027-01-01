@@ -48,6 +48,24 @@ async function isTypeScriptSource(filePath) {
   }
 }
 
+// On drives without Mac file attributes (exFAT, FAT32, many network shares) macOS stores those of "clip.mp4"
+// in a small file named "._clip.mp4". Checked by content too, so a real video with such a name stays.
+const APPLE_DOUBLE_MAGIC = 0x00051607;
+
+async function isAppleDoubleFile(filePath) {
+  let handle;
+  try {
+    handle = await fs.open(filePath, 'r');
+    const magic = Buffer.alloc(4);
+    const { bytesRead } = await handle.read(magic, 0, 4, 0);
+    return bytesRead === 4 && magic.readUInt32BE(0) === APPLE_DOUBLE_MAGIC;
+  } catch {
+    return false;
+  } finally {
+    await handle?.close().catch(() => {});
+  }
+}
+
 function makeVideoId(filePath, sizeBytes) {
   return crypto.createHash('md5').update(`${filePath}:${sizeBytes}`).digest('hex').slice(0, 16);
 }
@@ -199,10 +217,11 @@ async function scanDirectory(dirPath, includeSubfolders, onProgress, options = {
       if (pendingVideoEntries.length === 0) return;
       const pending = pendingVideoEntries;
       pendingVideoEntries = [];
-      const isSource = await Promise.all(pending.map(({ entryName, fullPath }) => (
-        SOURCE_CODE_EXTENSION.test(entryName) && isTypeScriptSource(fullPath)
+      const isNoVideo = await Promise.all(pending.map(async ({ entryName, fullPath }) => (
+        (entryName.startsWith('._') && await isAppleDoubleFile(fullPath))
+        || (SOURCE_CODE_EXTENSION.test(entryName) && await isTypeScriptSource(fullPath))
       )));
-      const batch = pending.filter((_, index) => !isSource[index]);
+      const batch = pending.filter((_, index) => !isNoVideo[index]);
       await beforeRead();
       const scannedVideos = await statVideoEntries(batch, options.statPath);
       assertNotCancelled();
