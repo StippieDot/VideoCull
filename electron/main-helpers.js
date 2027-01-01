@@ -455,6 +455,16 @@ function isSameFolderSync(a, b) {
   return pathKey(a) === pathKey(b);
 }
 
+/** Like `formatDate` in src/utils.ts: English follows the system's regional format. */
+function formatDate(timestampMs, locale) {
+  if (!timestampMs) return '--';
+  return new Date(timestampMs).toLocaleDateString(locale === 'ja' ? 'ja-JP' : undefined, {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
+}
+
 function sanitizeFollowedLinks(links) {
   if (!Array.isArray(links)) return [];
   return links.filter((entry) => (
@@ -786,6 +796,7 @@ module.exports = {
   detectCompatibility,
   escapeHtml,
   formatBytes,
+  formatDate,
   formatDuration,
   getDriveKeyForPath,
   getFilePathFromProtocolRequest,

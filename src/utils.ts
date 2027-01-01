@@ -1,5 +1,5 @@
 import type { FolderFilter, ResolutionBucket, Video } from './types';
-import { currentLocale, t } from './i18n';
+import { intlLocale, t } from './i18n';
 
 /**
  * Format bytes to a human-readable string.
@@ -100,7 +100,7 @@ export function formatDuration(seconds: number | null | undefined): string {
  */
 export function formatDate(timestampMs: number | null | undefined): string {
   if (!timestampMs) return '--';
-  return new Date(timestampMs).toLocaleDateString(currentLocale() === 'ja' ? 'ja-JP' : 'nl-NL', {
+  return new Date(timestampMs).toLocaleDateString(intlLocale(), {
     day: '2-digit',
     month: 'short',
     year: 'numeric',
