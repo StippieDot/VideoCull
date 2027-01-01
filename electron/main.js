@@ -19,6 +19,7 @@ const {
 } = require('./processor');
 const cache = require('./cache');
 const { migrateCacheMoves } = require('./cache-migration');
+const { createDeferredCacheMoves, isFolderAvailable } = require('./deferred-cache-moves');
 const { createCacheService } = require('./cache-service');
 const { createGracefulShutdown } = require('./graceful-shutdown');
 const { createProcessingRuns } = require('./processing-runs');
@@ -78,11 +79,11 @@ const {
   escapeHtml,
   filterLoadedDeletionPaths,
   filterValidCacheSaveVideos,
-  formatBytes,
   foldersLeavingWithRoot,
+  formatBytes,
+  formatDate,
   formatDuration,
   getDriveKeyForPath,
-  formatDate,
   getFilePathFromProtocolRequest,
   getRangeDetails,
   isFolderInsideSync,
@@ -757,6 +758,7 @@ const THUMB_DIR = '.video-cull-thumbs';
 const CONFIG_FILE = 'settings.json';
 const CACHE_INDEX_FILE = 'cache-index.json';
 const DISTRIBUTED_INDEX_FILE = 'distributed-index.json';
+const DEFERRED_CACHE_MOVES_FILE = 'deferred-cache-moves.json';
 const LEGACY_TRANSITION_FILE = 'legacy-install-transition.json';
 const ATOMIC_SAVE_SYNC_LIMIT = 1000;
 let activeCacheIndexBatch = null;
@@ -1089,6 +1091,21 @@ function getCacheMigrationMoves(folderPath, fromOptions, toOptions) {
     },
   ];
 }
+
+const deferredCacheMoves = createDeferredCacheMoves({
+  read: async () => {
+    const stored = await readJsonFile(DEFERRED_CACHE_MOVES_FILE, { moves: [] });
+    return Array.isArray(stored?.moves) ? stored.moves.filter((entry) => typeof entry?.folderPath === 'string' && entry.from) : [];
+  },
+  write: (moves) => writeJsonFile(DEFERRED_CACHE_MOVES_FILE, { moves }),
+  move: async ({ folderPath, from }) => {
+    await migrateCacheMoves(getCacheMigrationMoves(folderPath, normalizeCacheSettings(from), await getCacheOptions()), {
+      onCleanupError: (error, move) => log.warn(`[cache] Deferred cache copied but source cleanup failed for ${move.source}:`, error),
+    });
+    log.info(`[cache] Moved the cache of ${folderPath} that was left behind when the cache location changed`);
+  },
+  onError: (error, { folderPath }) => log.warn(`[cache] The cache of ${folderPath} is still in its earlier location:`, error),
+});
 
 async function getKnownCacheIndex(loadedDirs = []) {
   if (activeCacheIndexBatch) {
@@ -1880,6 +1897,11 @@ ipcMain.handle('unload-directory', async (_event, dirPath) => {
   const cacheOptions = await getCacheOptions();
   const knownFolders = await getKnownCacheFolders();
   libraryRegistry.removeRoot(dirPath);
+  // Late writes for the removed folder are refused; scanning it again allows its cache once more. The
+  // folders that stay loaded keep theirs: nothing scans them again, so they would stay refused.
+  for (const folderPath of foldersLeavingWithRoot(dirPath, knownFolders, libraryRegistry.loadedRoots())) {
+    cacheService.blockFolder(folderPath, cacheOptions);
+  }
   if (currentScanDir === dirPath) currentScanDir = libraryRegistry.loadedRoots().values().next().value;
   activeCacheRoots = new Set([...activeCacheRoots].filter((cacheRoot) => !isFolderInsideSync(cacheRoot, dirPath)));
   return true;
@@ -1897,11 +1919,6 @@ ipcMain.handle('load-cached-folder', async (_event, dirPath, includeSubfolders) 
   const sessionToken = processingRuns.beginScan();
   // Do not stall local cache reads on a cold mount's stat; settle reachability at the end with a short cap.
   const reachablePromise = fs.stat(dirPath).then((stats) => stats.isDirectory(), () => false);
-  // Late writes for the removed folder are refused; scanning it again allows its cache once more. The
-  // folders that stay loaded keep theirs: nothing scans them again, so they would stay refused.
-  for (const folderPath of foldersLeavingWithRoot(dirPath, knownFolders, libraryRegistry.loadedRoots())) {
-    cacheService.blockFolder(folderPath, cacheOptions);
-  }
   const followLinks = await shouldFollowLinks();
   const cacheOptions = await getCacheOptions();
   const { knownFolders, followedLinks: allStoredLinks } = await getKnownCacheIndex();
@@ -2004,6 +2021,10 @@ ipcMain.handle('scan-directory',(_event, dirPath, includeSubfolders) => powerMan
   currentScanDiagnostics = scanDiagnostics;
   activeCacheIndexBatch = await createCacheIndexBatch();
   const cacheOptions = await getCacheOptions();
+  // Before anything creates a new cache for these folders; the scan also opens the caches of parent folders.
+  await deferredCacheMoves.resume((folderPath) => (
+    isSameFolderSync(folderPath, dirPath) || isFolderInsideSync(folderPath, dirPath) || isFolderInsideSync(dirPath, folderPath)
+  )).catch((error) => log.warn('[cache] Could not update the list of caches still to move:', error));
   assertScanCurrent(scanToken);
   const cachePaths = await prepareCacheFolder(dirPath, cacheOptions, { publish: false, cacheRoots: scanCacheRoots });
   assertScanCurrent(scanToken);
@@ -3182,8 +3203,6 @@ ipcMain.handle('migrate-cache-settings', async (_event, _oldSettings, newSetting
 
   const fromOptions = normalizeCacheSettings(persistedSettings);
   const toOptions = normalizeCacheSettings(newSettings);
-  const targetRoots = new Set(knownFolders.map((folderPath) => cache.resolveCachePaths(folderPath, toOptions).cacheRootDir));
-
   const t = currentTranslator();
   const { response } = await dialog.showMessageBox(mainWindow, {
     type: 'question',
@@ -3209,6 +3228,24 @@ ipcMain.handle('migrate-cache-settings', async (_event, _oldSettings, newSetting
     await cacheService.beginTransition();
     transitionStarted = true;
 
+    const waiting = new Map((await deferredCacheMoves.list()).map((entry) => [pathKey(entry.folderPath), entry.from]));
+    const currentLocation = {
+      cacheLocation: fromOptions.mode,
+      centralCachePath: fromOptions.centralCachePath,
+      perDriveCachePaths: fromOptions.perDriveCachePaths,
+    };
+    const sourceOf = (folderPath) => waiting.get(pathKey(folderPath)) ?? currentLocation;
+    // A cache kept with or near its videos can only be read or written while that folder is there. Creating
+    // it would bring a deleted folder back, and one unplugged drive would stop the move of all the others.
+    const unavailable = new Set();
+    await mapWithConcurrency(knownFolders, CACHE_IO_CONCURRENCY, async (folderPath) => {
+      if (toOptions.mode === 'centralised' && normalizeCacheSettings(sourceOf(folderPath)).mode === 'centralised') return;
+      if (!await isFolderAvailable(folderPath)) unavailable.add(folderPath);
+    });
+    const availableFolders = knownFolders.filter((folderPath) => !unavailable.has(folderPath));
+    const targetRoots = new Set((toOptions.mode === 'centralised' ? knownFolders : availableFolders)
+      .map((folderPath) => cache.resolveCachePaths(folderPath, toOptions).cacheRootDir));
+
     for (const targetRoot of targetRoots) {
       const writable = await testWritableDirectory(targetRoot);
       if (!writable.ok) {
@@ -3219,10 +3256,13 @@ ipcMain.handle('migrate-cache-settings', async (_event, _oldSettings, newSetting
     if (response === 1) {
       await commitCacheLocationSettings(newSettings);
       for (const folderPath of knownFolders) {
-        const fromPaths = cache.resolveCachePaths(folderPath, fromOptions);
-        await cacheService.deleteDb(folderPath, fromOptions);
+        const sourceOptions = normalizeCacheSettings(sourceOf(folderPath));
+        if (sourceOptions.mode !== 'centralised' && unavailable.has(folderPath)) continue;
+        const fromPaths = cache.resolveCachePaths(folderPath, sourceOptions);
+        await cacheService.deleteDb(folderPath, sourceOptions);
         await fs.rm(fromPaths.thumbRootDir, { recursive: true, force: true });
       }
+      await deferredCacheMoves.replace([]);
       if (toOptions.mode === 'distributed') {
         await writeJsonFile(DISTRIBUTED_INDEX_FILE, { knownDistributedPaths: knownFolders });
       } else {
@@ -3233,9 +3273,18 @@ ipcMain.handle('migrate-cache-settings', async (_event, _oldSettings, newSetting
       return { status: 'fresh', migrated: 0, errors: [] };
     }
 
-    const moves = knownFolders.flatMap((folderPath) => (
-      getCacheMigrationMoves(folderPath, fromOptions, toOptions)
+    const moves = availableFolders.flatMap((folderPath) => (
+      getCacheMigrationMoves(folderPath, normalizeCacheSettings(sourceOf(folderPath)), toOptions)
     ));
+    // A folder without a cache has nothing to move later. One kept in the folder itself cannot be checked now.
+    const deferred = (await mapWithConcurrency(Array.from(unavailable), CACHE_IO_CONCURRENCY, async (folderPath) => {
+      const from = sourceOf(folderPath);
+      const sourceOptions = normalizeCacheSettings(from);
+      const hasCache = sourceOptions.mode !== 'centralised'
+        || await fs.stat(cache.resolveCachePaths(folderPath, sourceOptions).dbPath).then(() => true, () => false);
+      return hasCache ? { folderPath, from } : null;
+    })).filter(Boolean);
+    const waitingBefore = await deferredCacheMoves.list();
     const { promoted } = await migrateCacheMoves(moves, {
       beforeSourceCleanup: async () => {
         if (toOptions.mode === 'distributed') {
@@ -3245,7 +3294,13 @@ ipcMain.handle('migrate-cache-settings', async (_event, _oldSettings, newSetting
         }
         const existingIndex = await readJsonFile(CACHE_INDEX_FILE, { knownFolders: [] });
         await writeJsonFile(CACHE_INDEX_FILE, { ...existingIndex, knownFolders });
-        await commitCacheLocationSettings(newSettings);
+        await deferredCacheMoves.replace(deferred);
+        try {
+          await commitCacheLocationSettings(newSettings);
+        } catch (error) {
+          await deferredCacheMoves.replace(waitingBefore);
+          throw error;
+        }
       },
       onCleanupError: (error, move) => {
         log.warn(`[cache] Migrated cache copied but source cleanup failed for ${move.source}:`, error);
@@ -3256,6 +3311,7 @@ ipcMain.handle('migrate-cache-settings', async (_event, _oldSettings, newSetting
     return {
       status: 'migrated',
       migrated: new Set(promoted.map((move) => move.folderPath)).size,
+      deferred: deferred.length,
       errors: [],
     };
   } catch (error) {

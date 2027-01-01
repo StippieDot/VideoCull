@@ -142,6 +142,22 @@ describe('SettingsModal integration behavior', () => {
     expect(useStore.getState().isSettingsModalOpen).toBe(true);
   });
 
+  test('a cache move that left unavailable folders alone is saved and says so', async () => {
+    electronAPI.migrateCacheSettings.mockResolvedValue({ status: 'migrated', migrated: 2, deferred: 1, errors: [] });
+    render(<SettingsModal initialTab="library" />);
+
+    const [cacheStorageSelect] = screen.getAllByRole('combobox');
+    await userEvent.selectOptions(cacheStorageSelect, 'per-drive');
+    await userEvent.click(screen.getByRole('button', { name: /save preferences/i }));
+
+    await waitFor(() => expect(useStore.getState().isSettingsModalOpen).toBe(false));
+    expect(useStore.getState().settings.cacheLocation).toBe('per-drive');
+    expect(useStore.getState().toasts.find((toast) => toast.title === 'Cache migrated')).toMatchObject({
+      kind: 'warning',
+      detail: '2 cache folders moved. 1 folder is not available now. Its cache moves when you open the folder again.',
+    });
+  });
+
   test('saves update-setting changes through the store and closes the modal', async () => {
     render(<SettingsModal initialTab="updates" />);
 

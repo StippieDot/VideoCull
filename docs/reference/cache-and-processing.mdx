@@ -48,6 +48,8 @@ When using a custom central folder, choose **Use Default** to return to VideoCul
 - **Start fresh** leaves the new location empty; the next scan rebuilds metadata and thumbnails.
 - **Cancel** leaves both settings and cache layout unchanged.
 
+Folders that are not available during the migration, such as those on an unplugged drive, are left alone. Their cache stays where it is and moves the next time you open the folder. The message after the migration tells you how many folders that concerns. With **Start fresh**, a cache stored with or near videos on an unplugged drive is not removed.
+
 Do not disconnect a source or destination drive during migration. If a partial migration is reported, read the error before rescanning or deleting the old cache manually.
 
 The default cache is the `video-cache` folder in the VideoCull profile:

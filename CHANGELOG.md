@@ -24,6 +24,7 @@ All notable changes to VideoCull will be documented here.
 ### Fixed
 - **Find Duplicates works after removing a folder**: removing one of several folders from the session no longer makes **Find Duplicates** and **Find partial clips** fail for the folders that are still open.
 - **One missing file no longer stops Find Duplicates**: a video that was removed outside VideoCull, or that cannot be read, is skipped and the result says how many were. Before, the whole search failed.
+- **Changing the cache location copes with unavailable folders**: a deleted video folder is no longer created again as an empty folder, and one unplugged drive no longer blocks the change for all other folders. The cache of such a folder moves the next time you open it, with your decisions.
 - **Dates follow your regional format**: dates in Review, the list and exported reports were always written the Dutch way in English, and in Japanese reports too.
 - **No more unreadable `._` videos from Mac drives**: the hidden companion files macOS writes next to videos on exFAT and network drives are left out.
 - **Clearer playback errors**: when the built-in player cannot decode a video, it shows the reason it was given instead of always blaming the audio codec.

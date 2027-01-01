@@ -1176,7 +1176,7 @@ export interface ElectronAPI {
     oldSettings: AppSettings,
     newSettings: AppSettings,
     loadedDirs: string[]
-  ) => Promise<{ status: 'unchanged' | 'no-cache' | 'cancelled' | 'fresh' | 'migrated' | 'partial' | 'error'; migrated: number; errors: string[] }>;
+  ) => Promise<{ status: 'unchanged' | 'no-cache' | 'cancelled' | 'fresh' | 'migrated' | 'partial' | 'error'; migrated: number; deferred?: number; errors: string[] }>;
   getCacheLocationInfo: () => Promise<CacheLocationInfo>;
   openCacheFolder: (cachePath: string) => Promise<boolean>;
   copyCachePath: (cachePath: string) => Promise<boolean>;

@@ -301,10 +301,11 @@ export default function SettingsModal({ initialTab = 'general', tabRequestId = 0
         });
         return;
       } else if (result.status === 'migrated') {
+        const deferred = result.deferred ?? 0;
         cacheToast = {
           title: t('settings.toast.cacheMigratedTitle'),
-          detail: t(result.migrated === 1 ? 'settings.toast.cacheFoldersMovedOne' : 'settings.toast.cacheFoldersMovedOther', { count: result.migrated }),
-          kind: 'success',
+          detail: `${t(result.migrated === 1 ? 'settings.toast.cacheFoldersMovedOne' : 'settings.toast.cacheFoldersMovedOther', { count: result.migrated })}${deferred > 0 ? t(deferred === 1 ? 'settings.toast.cacheFoldersDeferredSuffixOne' : 'settings.toast.cacheFoldersDeferredSuffixOther', { count: deferred }) : ''}`,
+          kind: deferred > 0 ? 'warning' : 'success',
         };
       } else if (result.status === 'fresh') {
         cacheToast = {
