@@ -262,3 +262,23 @@ test('scanDirectory aborts when the cancellation guard throws', async () => {
     await fs.rm(tempRoot, { recursive: true, force: true });
   }
 });
+
+test('leaves out the companion files macOS writes next to videos on drives without Mac file attributes', async () => {
+  const tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'videocull-scan-'));
+  try {
+    // AppleDouble header: magic number, version 2, 16 filler bytes, number of entries.
+    const companion = Buffer.concat([Buffer.from([0x00, 0x05, 0x16, 0x07, 0x00, 0x02, 0x00, 0x00]), Buffer.from('Mac OS X        '), Buffer.alloc(4072)]);
+    await fs.writeFile(path.join(tempRoot, 'clip.mp4'), 'video');
+    await fs.writeFile(path.join(tempRoot, '._clip.mp4'), companion);
+    await fs.writeFile(path.join(tempRoot, '._clip.ts'), companion);
+    await fs.writeFile(path.join(tempRoot, '._real video.mp4'), 'a video someone gave such a name');
+
+    const result = await scanDirectory(tempRoot, true, undefined, { includeVisitedDirs: true });
+
+    assert.deepEqual(result.videos.map((video) => video.filename).sort(), ['._real video.mp4', 'clip.mp4']);
+    assert.equal(result.summary.skippedFileCount, 0, 'a companion file is not reported as a read failure');
+    assert.deepEqual(result.incompleteDirs, []);
+  } finally {
+    await fs.rm(tempRoot, { recursive: true, force: true });
+  }
+});
