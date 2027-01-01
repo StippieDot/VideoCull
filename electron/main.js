@@ -79,6 +79,7 @@ const {
   filterLoadedDeletionPaths,
   filterValidCacheSaveVideos,
   formatBytes,
+  foldersLeavingWithRoot,
   formatDuration,
   getDriveKeyForPath,
   formatDate,
@@ -1877,8 +1878,7 @@ ipcMain.handle('unload-directory', async (_event, dirPath) => {
   if (libraryRegistry.hasFollowedLinks()) return false;
   processingRuns.cancelKinds('thumbnails', 'metadata', 'duplicate');
   const cacheOptions = await getCacheOptions();
-  // Late writes for the removed folder are refused; scanning it again allows its cache once more.
-  for (const folderPath of await getKnownCacheFolders([dirPath])) cacheService.blockFolder(folderPath, cacheOptions);
+  const knownFolders = await getKnownCacheFolders();
   libraryRegistry.removeRoot(dirPath);
   if (currentScanDir === dirPath) currentScanDir = libraryRegistry.loadedRoots().values().next().value;
   activeCacheRoots = new Set([...activeCacheRoots].filter((cacheRoot) => !isFolderInsideSync(cacheRoot, dirPath)));
@@ -1897,6 +1897,11 @@ ipcMain.handle('load-cached-folder', async (_event, dirPath, includeSubfolders) 
   const sessionToken = processingRuns.beginScan();
   // Do not stall local cache reads on a cold mount's stat; settle reachability at the end with a short cap.
   const reachablePromise = fs.stat(dirPath).then((stats) => stats.isDirectory(), () => false);
+  // Late writes for the removed folder are refused; scanning it again allows its cache once more. The
+  // folders that stay loaded keep theirs: nothing scans them again, so they would stay refused.
+  for (const folderPath of foldersLeavingWithRoot(dirPath, knownFolders, libraryRegistry.loadedRoots())) {
+    cacheService.blockFolder(folderPath, cacheOptions);
+  }
   const followLinks = await shouldFollowLinks();
   const cacheOptions = await getCacheOptions();
   const { knownFolders, followedLinks: allStoredLinks } = await getKnownCacheIndex();

@@ -455,6 +455,15 @@ function isSameFolderSync(a, b) {
   return pathKey(a) === pathKey(b);
 }
 
+/** `rootFolder` and the known folders inside it, without those another loaded folder still shows. */
+function foldersLeavingWithRoot(rootFolder, knownFolders, remainingRoots) {
+  const isInOrSame = (folder, root) => isSameFolderSync(folder, root) || isFolderInsideSync(folder, root);
+  const roots = Array.from(remainingRoots);
+  return Array.from(new Set([rootFolder, ...knownFolders])).filter((folder) => (
+    isInOrSame(folder, rootFolder) && !roots.some((root) => isInOrSame(folder, root))
+  ));
+}
+
 /** Like `formatDate` in src/utils.ts: English follows the system's regional format. */
 function formatDate(timestampMs, locale) {
   if (!timestampMs) return '--';
@@ -795,6 +804,7 @@ module.exports = {
   createFileIdentity,
   detectCompatibility,
   escapeHtml,
+  foldersLeavingWithRoot,
   formatBytes,
   formatDate,
   formatDuration,

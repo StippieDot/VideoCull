@@ -43,7 +43,8 @@ describe('linked folders and files', () => {
   test('unloading one folder forgets only that folder and keeps the session', () => {
     const body = handlerBody('unload-directory');
     assert.match(body, /!libraryRegistry\.isLoadedRoot\(dirPath\) \|\| libraryRegistry\.rootCount\(\) < 2\) return false/);
-    assert.match(body, /cacheService\.blockFolder\(folderPath, cacheOptions\)/);
+    // foldersLeavingWithRoot leaves out the folders that stay loaded (main-helpers.test.js).
+    assert.match(body, /foldersLeavingWithRoot\(dirPath, knownFolders, libraryRegistry\.loadedRoots\(\)\)\) \{\s+cacheService\.blockFolder\(folderPath, cacheOptions\)/);
     // removeRoot also forgets the folder's videos (library-registry.test.js).
     assert.match(body, /libraryRegistry\.removeRoot\(dirPath\)/);
     // A video another folder reaches through a link is listed again only by a rescan.

@@ -16,6 +16,7 @@ const {
   cacheRelevantSettingsChanged,
   detectCompatibility,
   escapeHtml,
+  foldersLeavingWithRoot,
   formatBytes,
   formatDuration,
   getDriveKeyForPath,
@@ -43,6 +44,18 @@ const {
   updateFollowedLinksForScan,
   videoForDb,
 } = require('../../electron/main-helpers');
+
+test('only the folders that leave with a removed root are returned', () => {
+  const path = require('node:path');
+  const at = (...parts) => path.resolve('/media', ...parts);
+  const known = [at('a'), at('a', 'sub'), at('a', 'shared', 'deep'), at('ab'), at('b'), at('b', 'sub'), at('never-open')];
+  assert.deepEqual(foldersLeavingWithRoot(at('a'), known, new Set([at('b'), at('ab')])), [at('a'), at('a', 'sub'), at('a', 'shared', 'deep')]);
+  // A folder that is also loaded on its own stays, with everything in it.
+  assert.deepEqual(foldersLeavingWithRoot(at('a'), known, new Set([at('a', 'shared')])), [at('a'), at('a', 'sub')]);
+  // Removing a folder inside another loaded one takes nothing away.
+  assert.deepEqual(foldersLeavingWithRoot(at('a', 'sub'), known, new Set([at('a')])), []);
+  assert.deepEqual(foldersLeavingWithRoot(at('new'), known, new Set([at('b')])), [at('new')]);
+});
 
 test('changed file identity does not inherit cached review or media state', () => {
   const video = {
