@@ -8,6 +8,7 @@ import {
   describeThumbnailWork,
   detectVideoCompatibility,
   formatCodecLabel,
+  formatDate,
   formatDeleteConfirmation,
   formatDuration,
   formatFps,
@@ -20,6 +21,8 @@ import {
   getFolderLabel,
   isWebSupported,
 } from '../../src/utils';
+import { applyLanguageSetting } from '../../src/i18n';
+import electronHelpers from '../../electron/main-helpers.js';
 import { makeVideo } from '../helpers/videoFactory';
 
 test('folder labels are relative to the loaded folder, also when that is a drive root', () => {
@@ -41,6 +44,24 @@ test('format helpers produce user-facing strings for common values', () => {
   expect(formatDuration(3661)).toBe('1:01:01');
   expect(formatRecentPath('C:\\Videos\\Trips\\clip.mp4')).toBe('Trips / clip.mp4');
   expect(formatRecentPath('single')).toBe('single');
+});
+
+test('dates follow the chosen language, in the app and in the report', () => {
+  const may = new Date(2026, 4, 3, 12).getTime();
+  const options = { day: '2-digit', month: 'short', year: 'numeric' } as const;
+  // English follows the system's regional format, like numbers do.
+  const systemDate = new Date(may).toLocaleDateString(undefined, options);
+  try {
+    applyLanguageSetting('en');
+    expect(formatDate(may)).toBe(systemDate);
+    expect(electronHelpers.formatDate(may, 'en')).toBe(systemDate);
+    applyLanguageSetting('ja');
+    expect(formatDate(may)).toBe('2026年5月03日');
+    expect(electronHelpers.formatDate(may, 'ja')).toBe('2026年5月03日');
+    expect(electronHelpers.formatDate(null, 'en')).toBe('--');
+  } finally {
+    applyLanguageSetting('auto');
+  }
 });
 
 test('formatRelativeTime buckets minutes, hours, and days', () => {

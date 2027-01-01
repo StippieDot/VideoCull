@@ -79,6 +79,7 @@ const {
   filterLoadedDeletionPaths,
   filterValidCacheSaveVideos,
   formatBytes,
+  formatDate,
   formatDuration,
   getDriveKeyForPath,
   getFilePathFromProtocolRequest,
@@ -1589,15 +1590,6 @@ async function splitDescendantRowsFromParentDb(parentFolder, cacheOptions, paren
 // The DB always stores paths relative to cacheRootDir (e.g. 'thumbs/id/thumb_01.jpg').
 // The renderer always receives absolute paths. main.js converts at the boundary.
 
-function formatDate(timestampMs) {
-  if (!timestampMs) return '--';
-  return new Date(timestampMs).toLocaleDateString('nl-NL', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-  });
-}
-
 async function isPathWithinAnyDir(filePath, dirs, trustFollowedLinks = true) {
   for (const dir of dirs) {
     if (await isPathWithinDir(filePath, dir, trustFollowedLinks)) return true;
@@ -1729,7 +1721,7 @@ function buildReportHtml(videos, dirPaths) {
       <td class="filename" title="${escapeHtml(video.path)}">${escapeHtml(video.filename)}</td>
       <td>${escapeHtml(formatBytes(video.sizeBytes || 0))}</td>
       <td>${escapeHtml(formatDuration(video.durationSecs))}</td>
-      <td>${escapeHtml(formatDate(video.metadataDate || video.date))}</td>
+      <td>${escapeHtml(formatDate(video.metadataDate || video.date, locale))}</td>
       <td><span class="status status-${escapeHtml(video.status)}">${escapeHtml(['keep', 'delete', 'skipped', 'pending'].includes(video.status) ? t(`report.status.${video.status}`) : video.status)}</span></td>
     </tr>`;
 
